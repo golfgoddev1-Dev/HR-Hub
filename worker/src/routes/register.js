@@ -22,9 +22,12 @@ const ROSTER_ERROR_MESSAGE = "ไม่พบรายชื่อนี้ใ�
 const DUPLICATE_MESSAGE = "ท่านได้ลงทะเบียนสำหรับประชุมนี้แล้ว";
 const INVALID_BODY_MESSAGE = "ข้อมูลไม่ถูกต้อง";
 const TURNSTILE_ERROR_MESSAGE = "ยืนยันตัวตนไม่สำเร็จ กรุณาลองใหม่";
+const DEVICE_LOCKED_MESSAGE =
+  "เครื่องนี้ลงทะเบียนไปแล้วสำหรับรอบนี้ กรุณาติดต่อผู้ควบคุมการประชุมเพื่อปลดล็อก";
 
 const DASH = "-";
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+const DEVICE_FP_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_BODY_BYTES = 4 * 1024;
 const REASON_MAX_LENGTH = 200;
 
@@ -45,6 +48,7 @@ const UUID_PATTERN =
 const SESSIONS_TABLE = "meeting_sessions";
 const ATTENDANCE_TABLE = "meeting_attendance";
 const ROSTER_TABLE = "meeting_roster";
+const LOCKS_TABLE = "meeting_device_locks";
 
 register.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
@@ -302,10 +306,10 @@ register.post("/submit", async (c) => {
   }
 
   const verifyingTurnstile = turnstileEnabled(c.env);
-  const allowedKeys = ["t", "employeeId", "statusCode", "shift", "reason"];
+  const allowedKeys = ["t", "employeeId", "statusCode", "deviceFingerprint", "shift", "reason"];
   if (verifyingTurnstile) allowedKeys.push("turnstileToken");
 
-  const hasRequiredKeys = ["t", "employeeId", "statusCode"].every((key) =>
+  const hasRequiredKeys = ["t", "employeeId", "statusCode", "deviceFingerprint"].every((key) =>
     Object.prototype.hasOwnProperty.call(body, key)
   );
   const extraKey = Object.keys(body).some((key) => !allowedKeys.includes(key));
@@ -318,6 +322,8 @@ register.post("/submit", async (c) => {
     typeof body.employeeId === "string" &&
     UUID_PATTERN.test(body.employeeId) &&
     typeof body.statusCode === "string" &&
+    typeof body.deviceFingerprint === "string" &&
+    DEVICE_FP_PATTERN.test(body.deviceFingerprint) &&
     (body.shift === undefined || body.shift === null || typeof body.shift === "string") &&
     (body.reason === undefined || body.reason === null || typeof body.reason === "string");
   if (!shapeOk) return invalidBody(c);
@@ -412,6 +418,17 @@ register.post("/submit", async (c) => {
     const session = await ensureSession(db, type, sessions, state);
     if (!session) return c.json({ ok: false, message: SERVER_ERROR_MESSAGE }, 500);
 
+    const deviceLock = await db.select(LOCKS_TABLE, {
+      columns: "id",
+      filters: [
+        ["session_id", "eq", session.id],
+        ["device_fingerprint", "eq", body.deviceFingerprint],
+        ["unlocked_at", "is", null],
+      ],
+      single: true,
+    });
+    if (deviceLock) return c.json({ ok: false, message: DEVICE_LOCKED_MESSAGE }, 409);
+
     const existing = await db.select(ATTENDANCE_TABLE, {
       columns: "id",
       filters: [
@@ -440,6 +457,16 @@ register.post("/submit", async (c) => {
       }
       throw insertError;
     }
+
+    // A failed lock insert only weakens the anti-abuse check for this one
+    // scan; the registration the person cares about has already succeeded.
+    const { error: lockError } = await db.insert(LOCKS_TABLE, {
+      session_id: session.id,
+      device_fingerprint: body.deviceFingerprint,
+      employee_id: body.employeeId,
+      locked_at: now.toISOString(),
+    });
+    if (lockError) logError("register device lock failed", lockError);
 
     return c.json(
       {
