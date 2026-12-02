@@ -4,6 +4,7 @@ import { computed, reactive, ref } from 'vue'
 
 const LOAD_ERROR_MESSAGE = 'ไม่สามารถโหลดข้อมูลภาพรวมได้ กรุณาลองใหม่'
 const PENDING_ERROR_MESSAGE = 'ไม่สามารถโหลดรายชื่อที่ยังไม่ลงทะเบียนได้ กรุณาลองใหม่'
+const UNLOCK_ERROR_MESSAGE = 'ไม่สามารถปลดล็อกได้ กรุณาลองใหม่'
 
 const PHASE_LABEL = {
   not_open: 'ยังไม่เปิด',
@@ -25,6 +26,10 @@ const errorMessage = ref('')
 const pending = reactive({
   sup: { open: false, loading: false, loaded: false, error: '', items: [] },
   monthly: { open: false, loading: false, loaded: false, error: '', items: [] },
+})
+const locks = reactive({
+  sup: { open: false, loading: false, loaded: false, error: '', unlockError: '', items: [] },
+  monthly: { open: false, loading: false, loaded: false, error: '', unlockError: '', items: [] },
 })
 
 const sup = computed(() => overview.value?.today?.sup ?? null)
@@ -49,6 +54,13 @@ async function requestJson(url) {
 function resetPending() {
   for (const code of ['sup', 'monthly']) {
     pending[code] = { open: false, loading: false, loaded: false, error: '', items: [] }
+  }
+  resetLocks()
+}
+
+function resetLocks() {
+  for (const code of ['sup', 'monthly']) {
+    locks[code] = { open: false, loading: false, loaded: false, error: '', unlockError: '', items: [] }
   }
 }
 
@@ -97,6 +109,76 @@ async function togglePending(code) {
   }
   state.open = true
   if (!state.loaded) await loadPending(code)
+}
+
+function formatLockTime(value) {
+  return new Intl.DateTimeFormat('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(value))
+}
+
+async function loadLocks(code) {
+  const state = locks[code]
+  state.loading = true
+  state.error = ''
+  try {
+    const { ok, data } = await requestJson(`/api/meeting/overview/locks?code=${code}`)
+    if (!ok || data.ok !== true) {
+      state.error = PENDING_ERROR_MESSAGE
+      return
+    }
+    state.items = Array.isArray(data.locks)
+      ? data.locks.map((lock) => ({ ...lock, unlocking: false }))
+      : []
+    state.loaded = true
+  } catch {
+    state.error = PENDING_ERROR_MESSAGE
+  } finally {
+    state.loading = false
+  }
+}
+
+async function toggleLocks(code) {
+  const state = locks[code]
+  if (state.open) {
+    state.open = false
+    return
+  }
+  state.open = true
+  if (!state.loaded) await loadLocks(code)
+}
+
+async function unlockDevice(code, lockId) {
+  const state = locks[code]
+  const item = state.items.find((i) => i.lockId === lockId)
+  if (item) item.unlocking = true
+  state.unlockError = ''
+  try {
+    const response = await fetch('/api/meeting/device-lock/unlock', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lockId }),
+    })
+    let data = {}
+    try {
+      data = await response.json()
+    } catch {
+      data = {}
+    }
+    if (!response.ok || data.ok !== true) {
+      state.unlockError = typeof data.message === 'string' ? data.message : UNLOCK_ERROR_MESSAGE
+      return
+    }
+    state.items = state.items.filter((i) => i.lockId !== lockId)
+  } catch {
+    state.unlockError = UNLOCK_ERROR_MESSAGE
+  } finally {
+    if (item) item.unlocking = false
+  }
 }
 
 function pendingCount(card) {
@@ -187,6 +269,46 @@ loadOverview()
                   </li>
                 </ul>
               </div>
+
+              <div class="pending-row">
+                <span class="pending-text" v-if="!locks.sup.loaded">เครื่องที่ถูกล็อกวันนี้</span>
+                <span class="pending-text" v-else>เครื่องที่ถูกล็อกวันนี้: {{ locks.sup.items.length }} เครื่อง</span>
+                <v-btn size="small" variant="tonal" color="primary" @click="toggleLocks('sup')">
+                  {{ locks.sup.open ? 'ซ่อนรายการ' : 'ดูรายการ' }}
+                </v-btn>
+              </div>
+
+              <div v-if="locks.sup.open" class="pending-box">
+                <div v-if="locks.sup.loading" class="state-box">
+                  <v-progress-circular indeterminate color="primary" size="22" />
+                  <span>กำลังโหลดรายการ…</span>
+                </div>
+                <template v-else-if="locks.sup.error">
+                  <p class="inline-error" role="alert">{{ locks.sup.error }}</p>
+                </template>
+                <template v-else>
+                  <p v-if="locks.sup.unlockError" class="inline-error" role="alert">{{ locks.sup.unlockError }}</p>
+                  <p v-if="!locks.sup.items.length" class="empty-text">ไม่มีเครื่องที่ถูกล็อก</p>
+                  <ul v-else class="pending-list">
+                    <li v-for="lock in locks.sup.items" :key="lock.lockId" class="pending-item lock-item">
+                      <div class="lock-item-info">
+                        <span class="person-name">{{ lock.fullName }}</span>
+                        <span class="person-sub">ลงทะเบียนเมื่อ {{ formatLockTime(lock.lockedAt) }}</span>
+                      </div>
+                      <v-btn
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                        :disabled="lock.unlocking"
+                        :loading="lock.unlocking"
+                        @click="unlockDevice('sup', lock.lockId)"
+                      >
+                        ปลดล็อก
+                      </v-btn>
+                    </li>
+                  </ul>
+                </template>
+              </div>
             </template>
           </section>
 
@@ -239,6 +361,46 @@ loadOverview()
                     <span class="person-sub">{{ person.departmentName }} · {{ person.positionName }}</span>
                   </li>
                 </ul>
+              </div>
+
+              <div class="pending-row">
+                <span class="pending-text" v-if="!locks.monthly.loaded">เครื่องที่ถูกล็อกวันนี้</span>
+                <span class="pending-text" v-else>เครื่องที่ถูกล็อกวันนี้: {{ locks.monthly.items.length }} เครื่อง</span>
+                <v-btn size="small" variant="tonal" color="primary" @click="toggleLocks('monthly')">
+                  {{ locks.monthly.open ? 'ซ่อนรายการ' : 'ดูรายการ' }}
+                </v-btn>
+              </div>
+
+              <div v-if="locks.monthly.open" class="pending-box">
+                <div v-if="locks.monthly.loading" class="state-box">
+                  <v-progress-circular indeterminate color="primary" size="22" />
+                  <span>กำลังโหลดรายการ…</span>
+                </div>
+                <template v-else-if="locks.monthly.error">
+                  <p class="inline-error" role="alert">{{ locks.monthly.error }}</p>
+                </template>
+                <template v-else>
+                  <p v-if="locks.monthly.unlockError" class="inline-error" role="alert">{{ locks.monthly.unlockError }}</p>
+                  <p v-if="!locks.monthly.items.length" class="empty-text">ไม่มีเครื่องที่ถูกล็อก</p>
+                  <ul v-else class="pending-list">
+                    <li v-for="lock in locks.monthly.items" :key="lock.lockId" class="pending-item lock-item">
+                      <div class="lock-item-info">
+                        <span class="person-name">{{ lock.fullName }}</span>
+                        <span class="person-sub">ลงทะเบียนเมื่อ {{ formatLockTime(lock.lockedAt) }}</span>
+                      </div>
+                      <v-btn
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                        :disabled="lock.unlocking"
+                        :loading="lock.unlocking"
+                        @click="unlockDevice('monthly', lock.lockId)"
+                      >
+                        ปลดล็อก
+                      </v-btn>
+                    </li>
+                  </ul>
+                </template>
               </div>
             </template>
           </section>
@@ -500,6 +662,20 @@ loadOverview()
 .person-sub {
   font-size: 13px;
   color: #6b7a75;
+}
+
+.lock-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lock-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .inline-error {
