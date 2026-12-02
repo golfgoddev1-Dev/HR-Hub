@@ -45,4 +45,18 @@ describe('ControllerOverviewPage device locks', () => {
   it('uses lock.lockId as the list key', () => {
     expect(source).toMatch(/:key="lock\.lockId"/)
   })
+
+  it('guards formatLockTime against an invalid lockedAt value', () => {
+    // A bad/missing lockedAt must not reach Intl.DateTimeFormat.format with an
+    // Invalid Date, or it throws RangeError and blanks the whole page render.
+    const fn = source.match(/function formatLockTime\([^)]*\)\s*{[\s\S]*?\n}/)
+    expect(fn).not.toBeNull()
+    expect(fn[0]).toMatch(/Number\.isNaN\(.*getTime\(\)\)/)
+  })
+
+  it('clears a stale unlock error when the locks box is reopened', () => {
+    const fn = source.match(/async function toggleLocks\([^)]*\)\s*{[\s\S]*?\n}/)
+    expect(fn).not.toBeNull()
+    expect(fn[0]).toMatch(/unlockError\s*=\s*''/)
+  })
 })

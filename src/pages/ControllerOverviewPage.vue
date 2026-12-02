@@ -112,12 +112,14 @@ async function togglePending(code) {
 }
 
 function formatLockTime(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
   return new Intl.DateTimeFormat('th-TH', {
     timeZone: 'Asia/Bangkok',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(value))
+  }).format(date)
 }
 
 async function loadLocks(code) {
@@ -148,6 +150,7 @@ async function toggleLocks(code) {
     return
   }
   state.open = true
+  state.unlockError = ''
   if (!state.loaded) await loadLocks(code)
 }
 
