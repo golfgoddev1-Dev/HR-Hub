@@ -8,6 +8,7 @@ import { useRoute } from 'vue-router'
 const LINK_ERROR_MESSAGE = 'ลิงก์ไม่ถูกต้อง กรุณาสแกน QR ใหม่อีกครั้ง'
 const LOAD_ERROR_MESSAGE = 'โหลดข้อมูลการลงทะเบียนไม่สำเร็จ กรุณาลองใหม่'
 const SERVER_ERROR_MESSAGE = 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง'
+const DEVICE_FP_ERROR_MESSAGE = 'ไม่สามารถยืนยันอุปกรณ์ได้ กรุณาลองใหม่ หรือใช้เบราว์เซอร์อื่น'
 const REASON_MAX_LENGTH = 200
 
 const STATUS_COLORS = {
@@ -26,6 +27,8 @@ const dialogOpen = ref(false)
 const submitting = ref(false)
 const submitError = ref('')
 const receipt = ref(null)
+const deviceFingerprint = ref('')
+const fingerprintError = ref(false)
 
 const selectedEmployeeId = ref(null)
 const statusCode = ref('')
@@ -66,6 +69,7 @@ const canSubmit = computed(() => {
   if (needsShift.value && !shifts.value.includes(shift.value)) return false
   const reasonLength = reason.value.trim().length
   if (needsReason.value && (reasonLength < 1 || reasonLength > REASON_MAX_LENGTH)) return false
+  if (!deviceFingerprint.value) return false
   return true
 })
 
@@ -88,6 +92,37 @@ function formatThaiDate(value) {
     month: 'short',
     year: 'numeric',
   }).format(parsed)
+}
+
+function canvasSignature() {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+  ctx.textBaseline = 'top'
+  ctx.font = '14px Arial'
+  ctx.fillText('hr-hub-device-fp', 2, 2)
+  return canvas.toDataURL()
+}
+
+async function computeDeviceFingerprint() {
+  try {
+    const parts = [
+      navigator.userAgent,
+      navigator.platform ?? '',
+      `${screen.width}x${screen.height}`,
+      String(window.devicePixelRatio ?? ''),
+      Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
+      navigator.language ?? '',
+      String(navigator.hardwareConcurrency ?? ''),
+      canvasSignature(),
+    ]
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('|')))
+    deviceFingerprint.value = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+  } catch {
+    fingerprintError.value = true
+  }
 }
 
 async function loadContext() {
@@ -139,6 +174,7 @@ async function submitRegistration() {
         statusCode: statusCode.value,
         shift: needsShift.value ? shift.value : null,
         reason: needsReason.value ? reason.value.trim() : null,
+        deviceFingerprint: deviceFingerprint.value,
       }),
     })
     let data = {}
@@ -168,7 +204,10 @@ watch(statusCode, (value) => {
   if (!reasonStatuses.value.includes(value)) reason.value = ''
 })
 
-onMounted(loadContext)
+onMounted(() => {
+  loadContext()
+  computeDeviceFingerprint()
+})
 </script>
 
 <template>
@@ -341,6 +380,7 @@ onMounted(loadContext)
               <div class="reason-count">{{ reason.length }}/{{ REASON_MAX_LENGTH }}</div>
             </div>
 
+            <p v-if="fingerprintError" class="error-text" role="alert">{{ DEVICE_FP_ERROR_MESSAGE }}</p>
             <p v-if="submitError" class="error-text" role="alert">{{ submitError }}</p>
 
             <button
