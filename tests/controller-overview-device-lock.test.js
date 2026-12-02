@@ -59,4 +59,15 @@ describe('ControllerOverviewPage device locks', () => {
     expect(fn).not.toBeNull()
     expect(fn[0]).toMatch(/unlockError\s*=\s*''/)
   })
+
+  it('drops the row on a 400 (already unlocked by another controller) but keeps it on other failures', () => {
+    const fn = source.match(/async function unlockDevice\([^)]*\)\s*{[\s\S]*?\n}/)
+    expect(fn).not.toBeNull()
+    expect(fn[0]).toMatch(/response\.status\s*===\s*400/)
+    // The 400 branch must still filter the item out of state.items, in
+    // addition to setting unlockError from the worker's message.
+    expect(fn[0]).toMatch(
+      /response\.status\s*===\s*400[\s\S]*?state\.items\s*=\s*state\.items\.filter\(\(i(?:tem)?\)\s*=>\s*i(?:tem)?\.lockId\s*!==\s*lockId\)/
+    )
+  })
 })

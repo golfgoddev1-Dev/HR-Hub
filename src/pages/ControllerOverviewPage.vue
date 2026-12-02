@@ -174,6 +174,11 @@ async function unlockDevice(code, lockId) {
     }
     if (!response.ok || data.ok !== true) {
       state.unlockError = typeof data.message === 'string' ? data.message : UNLOCK_ERROR_MESSAGE
+      // 400 means the worker found no matching active lock - another
+      // controller already unlocked it first - so it is no longer locked.
+      if (response.status === 400) {
+        state.items = state.items.filter((i) => i.lockId !== lockId)
+      }
       return
     }
     state.items = state.items.filter((i) => i.lockId !== lockId)

@@ -33,11 +33,18 @@ describe('RegisterPage device fingerprint', () => {
     expect(source).toMatch(/<p v-if="fingerprintError" class="error-text" role="alert">/)
   })
 
-  it('does not treat an empty canvas signature as a fingerprint failure', () => {
-    expect(source).toMatch(/if\s*\(!ctx\)\s*return\s*['"]{2}/)
-  })
-
   it('never logs the fingerprint or its raw inputs to the console', () => {
     expect(source).not.toMatch(/console\.(log|warn|error|info|debug)\([^)]*(deviceFingerprint|userAgent|canvasSignature|navigator\.)/)
+  })
+
+  it('does not use canvas for the fingerprint', () => {
+    expect(source).not.toMatch(/toDataURL/)
+    expect(source).not.toMatch(/canvasSignature/)
+    expect(source).not.toMatch(/getContext\(['"]2d['"]\)/)
+  })
+
+  it('pins the screen size to a sorted min/max form so rotation does not change it', () => {
+    expect(source).toMatch(/\$\{Math\.min\(screen\.width,\s*screen\.height\)\}x\$\{Math\.max\(screen\.width,\s*screen\.height\)\}/)
+    expect(source).not.toMatch(/\$\{screen\.width\}x\$\{screen\.height\}/)
   })
 })

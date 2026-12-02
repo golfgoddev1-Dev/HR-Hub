@@ -1229,6 +1229,30 @@ test("submit from a locked device for a different employee is rejected", async (
   assert.equal(fake.state.attendance.length, 0);
 });
 
+test("submit from the device that locked on the same employee's earlier registration gets the duplicate message, not device-locked", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({
+    sessions: [supSession()],
+    roster: [rosterRow()],
+    attendance: [{ id: "att-1", session_id: "session-1", employee_id: EMPLOYEE_ID }],
+    deviceLocks: [
+      {
+        session_id: "session-1",
+        device_fingerprint: DEVICE_FP,
+        employee_id: EMPLOYEE_ID,
+        locked_at: NOW_ISO,
+        unlocked_at: null,
+      },
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const res = await submit(validBody(), makeEnv());
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { ok: false, message: DUPLICATE_ERROR });
+  assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 0);
+});
+
 test("submit from a device whose lock was unlocked is accepted again", async (t) => {
   freeze(t);
   const fake = createFakeDb({

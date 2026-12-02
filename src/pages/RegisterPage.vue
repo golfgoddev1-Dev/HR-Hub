@@ -94,27 +94,16 @@ function formatThaiDate(value) {
   }).format(parsed)
 }
 
-function canvasSignature() {
-  const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return ''
-  ctx.textBaseline = 'top'
-  ctx.font = '14px Arial'
-  ctx.fillText('hr-hub-device-fp', 2, 2)
-  return canvas.toDataURL()
-}
-
 async function computeDeviceFingerprint() {
   try {
     const parts = [
       navigator.userAgent,
       navigator.platform ?? '',
-      `${screen.width}x${screen.height}`,
+      `${Math.min(screen.width, screen.height)}x${Math.max(screen.width, screen.height)}`,
       String(window.devicePixelRatio ?? ''),
       Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
       navigator.language ?? '',
       String(navigator.hardwareConcurrency ?? ''),
-      canvasSignature(),
     ]
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('|')))
     deviceFingerprint.value = Array.from(new Uint8Array(digest))
