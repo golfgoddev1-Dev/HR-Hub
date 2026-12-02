@@ -33,6 +33,7 @@ const UNAUTHENTICATED = "ไม่ได้เข้าสู่ระบบ";
 const FORBIDDEN = "ไม่มีสิทธิ์เข้าถึงส่วนนี้";
 
 const SESSION_ID = "session-1";
+const UNLOCK_NOT_FOUND = "ไม่พบรายการล็อกนี้ หรือปลดล็อกไปแล้ว";
 
 // Lazy memo: the hash of the fake session cookie, for the auth lookup.
 let controllerHashPromise = null;
@@ -124,6 +125,8 @@ function createBackend(options = {}) {
     sessionUpserts: [],
     auditLogs: [],
     nextSessionId: options.nextSessionId ?? "saved-session-id",
+    deviceLocks: options.deviceLocks ?? [],
+    lockPatches: [],
   };
 
   const fake = installFetch(async ({ url, init }) => {
@@ -181,6 +184,21 @@ function createBackend(options = {}) {
     if (table === "audit_logs" && method === "POST") {
       state.auditLogs.push(JSON.parse(init.body ?? "{}"));
       return emptyResponse(201);
+    }
+    if (table === "meeting_device_locks" && method === "PATCH") {
+      const body = JSON.parse(init.body ?? "{}");
+      const patched = [];
+      state.deviceLocks = state.deviceLocks.map((row) => {
+        if (!matches(params, row)) return row;
+        const next = { ...row, ...body };
+        patched.push(next);
+        return next;
+      });
+      state.lockPatches.push({ url, init, body, patchedRows: patched.length });
+      if (init.headers?.Prefer?.includes("return=representation")) {
+        return jsonResponse(patched, 200);
+      }
+      return emptyResponse();
     }
 
     return jsonResponse([]);
@@ -728,6 +746,133 @@ test("every route answers 403 for a non-controller session", async (t) => {
     assert.deepEqual(await res.json(), { ok: false, message: FORBIDDEN });
     assert.equal(fake.state.auditLogs.length, 0);
   }
+});
+
+// --- POST /api/meeting/device-lock/unlock -------------------------------------
+
+const LOCK_ID = "223e4567-e89b-42d3-a456-426614174001";
+
+function unlock(body, env, cookie = COOKIE) {
+  return app.request(
+    "/api/meeting/device-lock/unlock",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body),
+    },
+    env
+  );
+}
+
+test("POST /device-lock/unlock requires a session", async (t) => {
+  freeze(t);
+  const fake = createBackend();
+  t.after(() => fake.restore());
+
+  const res = await app.request(
+    "/api/meeting/device-lock/unlock",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lockId: LOCK_ID }),
+    },
+    envFor()
+  );
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { ok: false, message: UNAUTHENTICATED });
+});
+
+test("POST /device-lock/unlock rejects a role other than meeting_controller", async (t) => {
+  freeze(t);
+  const fake = createBackend({ sessionRole: "hr" });
+  t.after(() => fake.restore());
+
+  const res = await unlock({ lockId: LOCK_ID }, envFor());
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { ok: false, message: FORBIDDEN });
+  assert.equal(fake.state.auditLogs.length, 0);
+});
+
+test("POST /device-lock/unlock rejects a malformed lockId", async (t) => {
+  freeze(t);
+  const fake = createBackend();
+  t.after(() => fake.restore());
+
+  const res = await unlock({ lockId: "not-a-uuid" }, envFor());
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { ok: false, message: INVALID_BODY });
+  assert.equal(fake.state.lockPatches.length, 0);
+  assert.equal(fake.state.auditLogs.length, 0);
+});
+
+test("POST /device-lock/unlock reports not-found for an already-unlocked lock", async (t) => {
+  freeze(t);
+  const fake = createBackend({
+    deviceLocks: [
+      {
+        id: LOCK_ID,
+        session_id: SESSION_ID,
+        device_fingerprint: "f".repeat(64),
+        employee_id: EMPLOYEE_ID,
+        locked_at: "2026-01-05T02:00:00.000Z",
+        unlocked_at: "2026-01-05T02:30:00.000Z",
+        unlocked_by: EMPLOYEE_ID,
+      },
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const res = await unlock({ lockId: LOCK_ID }, envFor());
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { ok: false, message: UNLOCK_NOT_FOUND });
+  assert.equal(fake.state.auditLogs.length, 0);
+  assert.equal(fake.state.deviceLocks[0].unlocked_at, "2026-01-05T02:30:00.000Z");
+});
+
+test("POST /device-lock/unlock sets unlocked_at/unlocked_by and writes an audit row", async (t) => {
+  freeze(t);
+  const fake = createBackend({
+    deviceLocks: [
+      {
+        id: LOCK_ID,
+        session_id: SESSION_ID,
+        device_fingerprint: "f".repeat(64),
+        employee_id: EMPLOYEE_ID,
+        locked_at: "2026-01-05T02:00:00.000Z",
+        unlocked_at: null,
+        unlocked_by: null,
+      },
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const res = await unlock({ lockId: LOCK_ID }, envFor());
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+  assert.equal(res.headers.get("cache-control"), "no-store");
+
+  assert.equal(fake.state.deviceLocks[0].unlocked_at, NOW_ISO);
+  assert.equal(fake.state.deviceLocks[0].unlocked_by, EMPLOYEE_ID);
+
+  assert.equal(fake.state.auditLogs.length, 1);
+  assert.deepEqual(fake.state.auditLogs[0], {
+    actor_id: EMPLOYEE_ID,
+    action: "meeting_device_unlocked",
+    entity: "meeting_device_lock",
+    entity_id: LOCK_ID,
+    detail: null,
+  });
+});
+
+test("POST /device-lock/unlock a database failure is 500", async (t) => {
+  freeze(t);
+  t.mock.method(console, "error", () => {});
+  const fake = createBackend({ fail: true });
+  t.after(() => fake.restore());
+
+  const res = await unlock({ lockId: LOCK_ID }, envFor());
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { ok: false, message: SAVE_ERROR });
 });
 
 // --- leakage ------------------------------------------------------------------
