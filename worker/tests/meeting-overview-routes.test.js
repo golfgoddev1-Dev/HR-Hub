@@ -104,6 +104,7 @@ function createBackend(options = {}) {
     sessions: options.sessions ?? [],
     attendance: options.attendance ?? [],
     roster: options.roster ?? [],
+    locks: options.locks ?? [],
     fail: options.fail ?? false,
     sessionRole: options.sessionRole ?? "meeting_controller",
     writes: [],
@@ -156,6 +157,9 @@ function createBackend(options = {}) {
     if (table === "meeting_roster" && method === "GET") {
       return jsonResponse(state.roster.filter((row) => matches(params, row)));
     }
+    if (table === "meeting_device_locks" && method === "GET") {
+      return jsonResponse(state.locks.filter((row) => matches(params, row)));
+    }
 
     state.writes.push({ table, method });
     return jsonResponse([]);
@@ -187,6 +191,20 @@ function rosterMember(employeeId, fullName) {
       departments: { name: "ฝ่ายบุคคล" },
       positions: { name: "เจ้าหน้าที่" },
     },
+  };
+}
+
+/** A device-lock row with the joined employee embed, like the PostgREST response. */
+function lockRow(id, sessionId, employeeId, fullName, extra = {}) {
+  return {
+    id,
+    session_id: sessionId,
+    device_fingerprint: "fingerprint-not-returned",
+    employee_id: employeeId,
+    locked_at: extra.lockedAt ?? "2026-01-05T03:05:00.000Z",
+    unlocked_at: extra.unlockedAt ?? null,
+    unlocked_by: extra.unlockedBy ?? null,
+    employees: { full_name: fullName },
   };
 }
 
@@ -448,6 +466,104 @@ test("pending: a read failure is 500 with the server error message", async (t) =
   t.after(() => fake.restore());
 
   const res = await get("/api/meeting/overview/pending?code=sup");
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { ok: false, message: SERVER_ERROR });
+});
+
+// --- GET /api/meeting/overview/locks -------------------------------------------
+
+test("GET /locks requires a session", async (t) => {
+  freeze(t);
+  const fake = createBackend();
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup", null);
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { ok: false, message: UNAUTHENTICATED });
+});
+
+test("GET /locks rejects a role other than meeting_controller", async (t) => {
+  freeze(t);
+  const fake = createBackend({ sessionRole: "employee" });
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup");
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { ok: false, message: FORBIDDEN });
+});
+
+test("GET /locks returns active locks with the employee's name", async (t) => {
+  freeze(t);
+  const fake = createBackend({
+    sessions: [sessionRowOption("session-sup")],
+    locks: [lockRow("lock-1", "session-sup", "e-somchai", "สมชาย ใจดี")],
+  });
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+
+  const body = await res.json();
+  assert.deepEqual(body, {
+    ok: true,
+    code: "sup",
+    sessionDate: TODAY,
+    locks: [{ lockId: "lock-1", fullName: "สมชาย ใจดี", lockedAt: "2026-01-05T03:05:00.000Z" }],
+  });
+  assert.equal(JSON.stringify(body).includes("fingerprint"), false);
+});
+
+test("GET /locks omits a lock that was already unlocked", async (t) => {
+  freeze(t);
+  const fake = createBackend({
+    sessions: [sessionRowOption("session-sup")],
+    locks: [
+      lockRow("lock-active", "session-sup", "e-somchai", "สมชาย ใจดี"),
+      lockRow("lock-unlocked", "session-sup", "e-apon", "ขจร เดือนดี", {
+        unlockedAt: "2026-01-05T03:10:00.000Z",
+        unlockedBy: "e-controller",
+      }),
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup");
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.locks, [
+    { lockId: "lock-active", fullName: "สมชาย ใจดี", lockedAt: "2026-01-05T03:05:00.000Z" },
+  ]);
+});
+
+test("GET /locks with no session today returns an empty list", async (t) => {
+  freeze(t);
+  const fake = createBackend();
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup");
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, code: "sup", sessionDate: null, locks: [] });
+});
+
+test("locks: the code query is strict like /pending", async (t) => {
+  freeze(t);
+  for (const query of ["", "?code", "?code=admin", "?code=", "?code=sup&extra=1"]) {
+    const fake = createBackend();
+    t.after(() => fake.restore());
+    const res = await get(`/api/meeting/overview/locks${query}`);
+    assert.equal(res.status, 400, query);
+    assert.deepEqual(await res.json(), { ok: false, message: TYPE_ERROR });
+  }
+});
+
+test("locks: a read failure is 500 with the server error message", async (t) => {
+  freeze(t);
+  t.mock.method(console, "error", () => {});
+  const fake = createBackend({ fail: true });
+  t.after(() => fake.restore());
+
+  const res = await get("/api/meeting/overview/locks?code=sup");
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { ok: false, message: SERVER_ERROR });
 });
