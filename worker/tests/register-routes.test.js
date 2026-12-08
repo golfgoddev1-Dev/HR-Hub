@@ -7,7 +7,6 @@ import { sha256Hex } from "../src/crypto.js";
 // Fake project values. Not real credentials, tokens or employee data.
 const TOKEN = "a".repeat(64);
 const OTHER_TOKEN = "b".repeat(64);
-const DEVICE_FP = "c".repeat(64);
 const EMPLOYEE_ID = "123e4567-e89b-42d3-a456-426614174000";
 const EMPLOYEE_ID_2 = "223e4567-e89b-42d3-a456-426614174000";
 
@@ -26,8 +25,6 @@ const ROSTER_ERROR = "ไม่พบรายชื่อนี้ในรา�
 const DUPLICATE_ERROR = "ท่านได้ลงทะเบียนสำหรับประชุมนี้แล้ว";
 const INVALID_BODY = "ข้อมูลไม่ถูกต้อง";
 const TURNSTILE_ERROR = "ยืนยันตัวตนไม่สำเร็จ กรุณาลองใหม่";
-const DEVICE_LOCKED_MESSAGE =
-  "เครื่องนี้ลงทะเบียนไปแล้วสำหรับรอบนี้ กรุณาติดต่อผู้ควบคุมการประชุมเพื่อปลดล็อก";
 const RATE_LIMIT_ERROR = "ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่";
 const BEFORE_MESSAGE = "ยังไม่ถึงเวลาลงทะเบียนเข้าประชุม";
 const AFTER_MESSAGE = "หมดเวลาการลงทะเบียนเข้าประชุมแล้ว";
@@ -148,10 +145,8 @@ function createFakeDb(options = {}) {
     roster: options.roster ?? [],
     employees: options.employees ?? [EMPLOYEE],
     attendance: options.attendance ?? [],
-    deviceLocks: options.deviceLocks ?? [],
     sessionInsertError: options.sessionInsertError ?? null,
     attendanceInsertError: options.attendanceInsertError ?? null,
-    lockInsertError: options.lockInsertError ?? null,
     fail: options.fail === true,
     turnstile: options.turnstile ?? (() => jsonResponse({ success: true })),
     nextSessionId: options.nextSessionId ?? "session-new",
@@ -178,9 +173,6 @@ function createFakeDb(options = {}) {
       if (table === "meeting_attendance") {
         return jsonResponse(state.attendance.filter((r) => matches(params, r)));
       }
-      if (table === "meeting_device_locks") {
-        return jsonResponse(state.deviceLocks.filter((r) => matches(params, r)));
-      }
       return jsonResponse([]);
     }
 
@@ -202,13 +194,6 @@ function createFakeDb(options = {}) {
           );
         }
         state.attendance.push(body);
-        return emptyResponse(201);
-      }
-      if (table === "meeting_device_locks") {
-        if (state.lockInsertError) {
-          return jsonResponse({ code: state.lockInsertError.code }, state.lockInsertError.status);
-        }
-        state.deviceLocks.push(body);
         return emptyResponse(201);
       }
       return emptyResponse(201);
@@ -253,7 +238,6 @@ function validBody(overrides = {}) {
     t: TOKEN,
     employeeId: EMPLOYEE_ID,
     statusCode: "เข้าร่วมประชุม",
-    deviceFingerprint: DEVICE_FP,
     ...overrides,
   };
 }
@@ -1142,196 +1126,3 @@ test("submit: sup ignores a same-day backfill round and matches only the day rou
   assert.equal(JSON.parse(inserts[0].init.body).session_time, "");
 });
 
-// --- device lock -------------------------------------------------------
-
-function supSession(overrides = {}) {
-  return {
-    id: "session-1",
-    meeting_type_id: "type-sup",
-    session_date: "2026-01-05",
-    session_time: "",
-    open_time: "09:00",
-    cutoff_time: "12:00",
-    ...overrides,
-  };
-}
-
-test("submit rejects a missing deviceFingerprint", async (t) => {
-  freeze(t);
-  const fake = createFakeDb();
-  t.after(() => fake.restore());
-
-  const res = await submit(
-    { t: TOKEN, employeeId: EMPLOYEE_ID, statusCode: "เข้าร่วมประชุม" },
-    makeEnv()
-  );
-  assert.equal(res.status, 400);
-  assert.deepEqual(await res.json(), { ok: false, message: INVALID_BODY });
-});
-
-test("submit rejects a malformed deviceFingerprint", async (t) => {
-  freeze(t);
-  const fake = createFakeDb();
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody({ deviceFingerprint: "not-hex" }), makeEnv());
-  assert.equal(res.status, 400);
-  assert.deepEqual(await res.json(), { ok: false, message: INVALID_BODY });
-});
-
-test("submit succeeds and records a device lock", async (t) => {
-  freeze(t);
-  const fake = createFakeDb({
-    sessions: [supSession()],
-    roster: [rosterRow()],
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody(), makeEnv());
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).ok, true);
-
-  assert.deepEqual(fake.state.deviceLocks, [
-    {
-      session_id: "session-1",
-      device_fingerprint: DEVICE_FP,
-      employee_id: EMPLOYEE_ID,
-      locked_at: NOW_ISO,
-    },
-  ]);
-});
-
-test("submit from a locked device for a different employee is rejected", async (t) => {
-  freeze(t);
-  const fake = createFakeDb({
-    sessions: [supSession()],
-    roster: [rosterRow(), rosterRow({ employee_id: EMPLOYEE_ID_2 })],
-    employees: [EMPLOYEE, { ...EMPLOYEE, id: EMPLOYEE_ID_2 }],
-    deviceLocks: [
-      {
-        session_id: "session-1",
-        device_fingerprint: DEVICE_FP,
-        employee_id: EMPLOYEE_ID,
-        locked_at: NOW_ISO,
-        unlocked_at: null,
-      },
-    ],
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(
-    validBody({ employeeId: EMPLOYEE_ID_2, deviceFingerprint: DEVICE_FP }),
-    makeEnv()
-  );
-  assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { ok: false, message: DEVICE_LOCKED_MESSAGE });
-  assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 0);
-  assert.equal(fake.state.attendance.length, 0);
-});
-
-test("submit from the device that locked on the same employee's earlier registration gets the duplicate message, not device-locked", async (t) => {
-  freeze(t);
-  const fake = createFakeDb({
-    sessions: [supSession()],
-    roster: [rosterRow()],
-    attendance: [{ id: "att-1", session_id: "session-1", employee_id: EMPLOYEE_ID }],
-    deviceLocks: [
-      {
-        session_id: "session-1",
-        device_fingerprint: DEVICE_FP,
-        employee_id: EMPLOYEE_ID,
-        locked_at: NOW_ISO,
-        unlocked_at: null,
-      },
-    ],
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody(), makeEnv());
-  assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { ok: false, message: DUPLICATE_ERROR });
-  assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 0);
-});
-
-test("submit from a device whose lock was unlocked is accepted again", async (t) => {
-  freeze(t);
-  const fake = createFakeDb({
-    sessions: [supSession()],
-    roster: [rosterRow()],
-    deviceLocks: [
-      {
-        session_id: "session-1",
-        device_fingerprint: DEVICE_FP,
-        employee_id: EMPLOYEE_ID,
-        locked_at: "2026-01-04T03:00:00.000Z",
-        unlocked_at: NOW_ISO,
-      },
-    ],
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody(), makeEnv());
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).ok, true);
-});
-
-test("submit still succeeds when the device lock insert fails", async (t) => {
-  freeze(t);
-  t.mock.method(console, "error", () => {});
-  const fake = createFakeDb({
-    sessions: [supSession()],
-    roster: [rosterRow()],
-    lockInsertError: { code: "23505", status: 409 },
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody(), makeEnv());
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).ok, true);
-  assert.equal(fake.state.attendance.length, 1);
-  assert.equal(fake.state.deviceLocks.length, 0);
-
-  assert.equal(console.error.mock.callCount(), 1);
-  const [scope, details] = console.error.mock.calls[0].arguments;
-  assert.equal(scope, "register device lock failed");
-  assert.deepEqual(details, { name: undefined, code: "23505", constraint: undefined });
-});
-
-test("submit: a device locked on the sup session can still register for the monthly session", async (t) => {
-  freeze(t);
-  const monthlyType = { ...MONTHLY_TYPE, qr_token: OTHER_TOKEN };
-  const fake = createFakeDb({
-    types: [SUP_TYPE, monthlyType],
-    sessions: [
-      supSession(),
-      {
-        id: "session-monthly",
-        meeting_type_id: "type-monthly",
-        session_date: "2026-01-05",
-        session_time: "",
-        open_time: "09:00:00",
-        cutoff_time: "12:00:00",
-      },
-    ],
-    roster: [rosterRow(), rosterRow({ meeting_type_id: "type-monthly" })],
-    deviceLocks: [
-      {
-        session_id: "session-1",
-        device_fingerprint: DEVICE_FP,
-        employee_id: EMPLOYEE_ID,
-        locked_at: NOW_ISO,
-        unlocked_at: null,
-      },
-    ],
-  });
-  t.after(() => fake.restore());
-
-  const res = await submit(validBody({ t: OTHER_TOKEN }), makeEnv());
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).ok, true);
-
-  const locksForMonthly = fake.state.deviceLocks.filter(
-    (row) => row.session_id === "session-monthly"
-  );
-  assert.equal(locksForMonthly.length, 1);
-});

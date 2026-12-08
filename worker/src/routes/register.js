@@ -22,12 +22,9 @@ const ROSTER_ERROR_MESSAGE = "ไม่พบรายชื่อนี้ใ�
 const DUPLICATE_MESSAGE = "ท่านได้ลงทะเบียนสำหรับประชุมนี้แล้ว";
 const INVALID_BODY_MESSAGE = "ข้อมูลไม่ถูกต้อง";
 const TURNSTILE_ERROR_MESSAGE = "ยืนยันตัวตนไม่สำเร็จ กรุณาลองใหม่";
-const DEVICE_LOCKED_MESSAGE =
-  "เครื่องนี้ลงทะเบียนไปแล้วสำหรับรอบนี้ กรุณาติดต่อผู้ควบคุมการประชุมเพื่อปลดล็อก";
 
 const DASH = "-";
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
-const DEVICE_FP_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_BODY_BYTES = 4 * 1024;
 const REASON_MAX_LENGTH = 200;
 
@@ -48,7 +45,6 @@ const UUID_PATTERN =
 const SESSIONS_TABLE = "meeting_sessions";
 const ATTENDANCE_TABLE = "meeting_attendance";
 const ROSTER_TABLE = "meeting_roster";
-const LOCKS_TABLE = "meeting_device_locks";
 
 register.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
@@ -306,10 +302,10 @@ register.post("/submit", async (c) => {
   }
 
   const verifyingTurnstile = turnstileEnabled(c.env);
-  const allowedKeys = ["t", "employeeId", "statusCode", "deviceFingerprint", "shift", "reason"];
+  const allowedKeys = ["t", "employeeId", "statusCode", "shift", "reason"];
   if (verifyingTurnstile) allowedKeys.push("turnstileToken");
 
-  const hasRequiredKeys = ["t", "employeeId", "statusCode", "deviceFingerprint"].every((key) =>
+  const hasRequiredKeys = ["t", "employeeId", "statusCode"].every((key) =>
     Object.prototype.hasOwnProperty.call(body, key)
   );
   const extraKey = Object.keys(body).some((key) => !allowedKeys.includes(key));
@@ -322,8 +318,6 @@ register.post("/submit", async (c) => {
     typeof body.employeeId === "string" &&
     UUID_PATTERN.test(body.employeeId) &&
     typeof body.statusCode === "string" &&
-    typeof body.deviceFingerprint === "string" &&
-    DEVICE_FP_PATTERN.test(body.deviceFingerprint) &&
     (body.shift === undefined || body.shift === null || typeof body.shift === "string") &&
     (body.reason === undefined || body.reason === null || typeof body.reason === "string");
   if (!shapeOk) return invalidBody(c);
@@ -428,20 +422,6 @@ register.post("/submit", async (c) => {
     });
     if (existing) return c.json({ ok: false, message: DUPLICATE_MESSAGE }, 409);
 
-    // Checked after the duplicate-attendance check: someone who already
-    // registered and reopens the form on the same phone must see the
-    // already-registered message, not the device-locked one.
-    const deviceLock = await db.select(LOCKS_TABLE, {
-      columns: "id",
-      filters: [
-        ["session_id", "eq", session.id],
-        ["device_fingerprint", "eq", body.deviceFingerprint],
-        ["unlocked_at", "is", null],
-      ],
-      single: true,
-    });
-    if (deviceLock) return c.json({ ok: false, message: DEVICE_LOCKED_MESSAGE }, 409);
-
     const now = new Date();
     const { error: insertError } = await db.insert(ATTENDANCE_TABLE, {
       session_id: session.id,
@@ -460,20 +440,6 @@ register.post("/submit", async (c) => {
       }
       throw insertError;
     }
-
-    // A failed lock insert only weakens the anti-abuse check for this one
-    // scan; the registration the person cares about has already succeeded.
-    // shortcut: two different people submitting from one device within the
-    // same few hundred ms can both pass the lock check above and the second
-    // lock insert here is log-only; upgrade by inserting the lock first and
-    // deleting it if the attendance insert fails.
-    const { error: lockError } = await db.insert(LOCKS_TABLE, {
-      session_id: session.id,
-      device_fingerprint: body.deviceFingerprint,
-      employee_id: body.employeeId,
-      locked_at: now.toISOString(),
-    });
-    if (lockError) logError("register device lock failed", lockError);
 
     return c.json(
       {

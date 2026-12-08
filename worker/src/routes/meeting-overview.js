@@ -27,15 +27,11 @@ const TYPES_TABLE = "meeting_types";
 const SESSIONS_TABLE = "meeting_sessions";
 const ATTENDANCE_TABLE = "meeting_attendance";
 const ROSTER_TABLE = "meeting_roster";
-const LOCKS_TABLE = "meeting_device_locks";
 
 const ROLE = "meeting_controller";
 
 const MEMBER_FIELDS =
   "employee_id,employees!meeting_roster_employee_id_fkey!inner(full_name,departments(name),positions(name))";
-
-const LOCK_FIELDS =
-  "id,employee_id,locked_at,employees!meeting_device_locks_employee_id_fkey(full_name)";
 
 // Same set as Express z.enum(['sup', 'monthly']).strict().
 const VALID_CODES = new Set(["sup", "monthly"]);
@@ -248,54 +244,6 @@ overview.get("/pending", async (c) => {
     return c.json({ ok: true, code, sessionDate: today, pending }, 200);
   } catch (error) {
     logError("meeting overview failed", error);
-    return c.json({ ok: false, message: SERVER_ERROR_MESSAGE }, 500);
-  }
-});
-
-// --- GET /api/meeting/overview/locks ------------------------------------------
-
-overview.get("/locks", async (c) => {
-  const denied = await guard(c);
-  if (denied) return denied;
-
-  // Strict query, same as /pending above.
-  const params = new URL(c.req.raw.url).searchParams;
-  const queryKeys = [...params.keys()];
-  const code = queryKeys.length === 1 && queryKeys[0] === "code" ? params.get("code") : null;
-  if (!VALID_CODES.has(code)) {
-    return c.json({ ok: false, message: TYPE_ERROR_MESSAGE }, 400);
-  }
-
-  try {
-    const db = createDb(c.env);
-    const today = todayOf(new Date());
-    const { sup: supType, monthly: monthlyType } = await findTypes(db);
-    const type = code === "sup" ? supType : monthlyType;
-    if (!type) return c.json({ ok: false, message: TYPE_ERROR_MESSAGE }, 400);
-
-    const session = await findSession(db, type.id, today);
-    if (!session) {
-      return c.json({ ok: true, code, sessionDate: null, locks: [] }, 200);
-    }
-
-    const rows = await db.select(LOCKS_TABLE, {
-      columns: LOCK_FIELDS,
-      filters: [
-        ["session_id", "eq", session.id],
-        ["unlocked_at", "is", null],
-      ],
-      order: "locked_at.asc",
-    });
-
-    const locks = rows.map((row) => ({
-      lockId: row.id,
-      fullName: firstEmbedded(row.employees)?.full_name ?? DASH,
-      lockedAt: row.locked_at,
-    }));
-
-    return c.json({ ok: true, code, sessionDate: today, locks }, 200);
-  } catch (error) {
-    logError("meeting overview locks failed", error);
     return c.json({ ok: false, message: SERVER_ERROR_MESSAGE }, 500);
   }
 });

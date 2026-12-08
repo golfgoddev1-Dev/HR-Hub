@@ -14,16 +14,9 @@ const SAVE_ERROR_MESSAGE = "ไม่สามารถบันทึกได�
 const INVALID_BODY_MESSAGE = "ข้อมูลไม่ถูกต้อง";
 const SUP_ONLY_MESSAGE = "แก้ไขได้เฉพาะการประชุมหัวหน้างาน";
 const NOT_FOUND_MESSAGE = "ไม่พบประเภทการประชุม";
-const UNLOCK_NOT_FOUND_MESSAGE = "ไม่พบรายการล็อกนี้ หรือปลดล็อกไปแล้ว";
 
 const TYPES_TABLE = "meeting_types";
 const AUDIT_TABLE = "audit_logs";
-const LOCKS_TABLE = "meeting_device_locks";
-
-// Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
-// nil and max UUIDs.
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 
 const MAX_BODY_BYTES = 4 * 1024;
 
@@ -249,58 +242,6 @@ meeting.put("/window", async (c) => {
     return c.json({ ok: true }, 200);
   } catch (error) {
     logError("meeting window failed", error);
-    return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
-  }
-});
-
-// --- POST /api/meeting/device-lock/unlock -----------------------------------
-
-meeting.post("/device-lock/unlock", async (c) => {
-  const denied = await guard(c);
-  if (denied) return denied;
-
-  const body = await readStrictJson(c);
-  if (
-    !isStrictBody(body, ["lockId"]) ||
-    typeof body.lockId !== "string" ||
-    !UUID_PATTERN.test(body.lockId)
-  ) {
-    return invalidBody(c);
-  }
-
-  try {
-    const db = createDb(c.env);
-    // Filtering the PATCH itself on unlocked_at is null, and reading back the
-    // patched rows, makes "nothing matched" atomic with the update: no separate
-    // select that a second controller's unlock could race past.
-    const result = ensureOk(
-      await db.update(
-        LOCKS_TABLE,
-        { unlocked_at: new Date().toISOString(), unlocked_by: authSession(c).employeeId },
-        [
-          ["id", "eq", body.lockId],
-          ["unlocked_at", "is", null],
-        ],
-        { returning: true, columns: "id" }
-      )
-    );
-    if (result.data.length === 0) {
-      return c.json({ ok: false, message: UNLOCK_NOT_FOUND_MESSAGE }, 400);
-    }
-
-    ensureOk(
-      await db.insert(AUDIT_TABLE, {
-        actor_id: authSession(c).employeeId,
-        action: "meeting_device_unlocked",
-        entity: "meeting_device_lock",
-        entity_id: body.lockId,
-        detail: null,
-      })
-    );
-
-    return c.json({ ok: true }, 200);
-  } catch (error) {
-    logError("meeting device unlock failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });
