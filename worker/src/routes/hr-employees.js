@@ -12,7 +12,7 @@ import { decryptNationalId, encryptNationalId } from "../import/national-id-cryp
 import { buildPlan, DECISION_USE_FILE } from "../import/plan.js";
 import { FILE_ERRORS, MAX_DATA_ROWS, XLSX_MIME, tableFromRows } from "../import/file.js";
 import { MAX_LENGTHS, maskNationalId } from "../import/validate.js";
-import { buildTemplateXlsx } from "../import/xlsx.js";
+import { buildSheetXlsx, buildTemplateXlsx } from "../import/xlsx.js";
 import { checkRateLimit, clientIp, ipRateLimitKey } from "../rate-limit.js";
 import { bangkokToday } from "../register-window.js";
 import { requireRole } from "../require-role.js";
@@ -26,6 +26,7 @@ const ROLE = "hr";
 const RATE_LIMIT_BINDING = "RL_CONTEXT_IP";
 const RATE_LIMIT_IMPORT = "hr-import";
 const RATE_LIMIT_REVEAL = "hr-national-id-reveal";
+const RATE_LIMIT_EXPORT = "hr-employees-export";
 const RATE_LIMIT_INITIAL_PIN = "hr-initial-pin";
 const RATE_LIMIT_RESET_CODE = "hr-reset-code";
 
@@ -367,6 +368,199 @@ hrEmployees.get("/", async (c) => {
     return c.json({ ok: true, query, limit: LIST_LIMIT, count: results.length, results }, 200);
   } catch (error) {
     logError("hr employee list failed", error);
+    return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
+  }
+});
+
+// --- GET /api/hr/employees/export ---------------------------------------------
+// The Excel export behind the HR index page. The three columns every file
+// carries are written by the Worker; the caller may add any of EXPORT_COLUMNS.
+// A national ID is never part of the file: it is decrypted per person on the
+// detail page, where the open is counted.
+
+const EXPORT_ACTION = "employees_exported";
+const EXPORT_ENTITY = "employee_export";
+// PostgREST caps how many rows one request returns, so the export pages by id
+// and keeps the pages in memory. 5,000 people is far past this register.
+const EXPORT_PAGE_SIZE = 1000;
+const EXPORT_MAX_ROWS = 5000;
+
+const EXPORT_EMPLOYEE_COLUMNS =
+  "id,employee_code,name_prefix,full_name,email,phone,is_active,created_at,departments(name),positions(name)";
+
+const EXPORT_BASE_HEADERS = ["รหัสพนักงาน", "ชื่อ-นามสกุล", "แผนก"];
+const EXPORT_BASE_WIDTHS = [18, 30, 22];
+
+// Canonical order and heading for each optional column. The client sends keys,
+// never headings, so a request cannot rename a column.
+const EXPORT_COLUMNS = [
+  { key: "position", header: "ตำแหน่ง", width: 22 },
+  { key: "email", header: "อีเมล", width: 28 },
+  { key: "phone", header: "เบอร์โทร", width: 16 },
+  { key: "status", header: "สถานะ", width: 14 },
+  { key: "joined", header: "วันที่บันทึกในระบบ", width: 20 },
+];
+
+/** `position,email` -> the chosen definitions in canonical order, or null. */
+function readExportColumns(raw) {
+  if (raw === null) return [];
+  const chosen = new Set();
+  for (const entry of String(raw).split(",")) {
+    const key = entry.trim().toLowerCase();
+    if (key.length === 0) continue;
+    if (!EXPORT_COLUMNS.some((column) => column.key === key)) return null;
+    chosen.add(key);
+  }
+  return EXPORT_COLUMNS.filter((column) => chosen.has(column.key));
+}
+
+/** full_name of older rows already starts with the prefix; do not repeat it. */
+function exportName(row) {
+  const name = String(row.full_name ?? "").trim();
+  const prefix = String(row.name_prefix ?? "").trim();
+  if (!prefix || name.startsWith(prefix)) return name;
+  return `${prefix} ${name}`;
+}
+
+/** The stored timestamp as dd/mm/yyyy; anything else stays empty. */
+function exportDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
+  if (!match) return "";
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function exportCell(key, row) {
+  switch (key) {
+    case "position":
+      return firstEmbedded(row.positions)?.name ?? "";
+    case "email":
+      return String(row.email ?? "");
+    case "phone":
+      return String(row.phone ?? "");
+    case "status":
+      return row.is_active === false ? "ปิดการใช้งาน" : "ใช้งานอยู่";
+    case "joined":
+      return exportDate(row.created_at);
+    default:
+      return "";
+  }
+}
+
+/** Employee code ascending, then name: the order the list uses. */
+function compareByCode(a, b) {
+  const codeA = String(a.employee_code ?? "");
+  const codeB = String(b.employee_code ?? "");
+  if (codeA !== codeB) return codeA < codeB ? -1 : 1;
+  const nameA = exportName(a);
+  const nameB = exportName(b);
+  if (nameA === nameB) return 0;
+  return nameA < nameB ? -1 : 1;
+}
+
+/**
+ * Every matching row, read page by page on the id key so a capped request
+ * cannot silently drop people. `truncated` is true only when more rows exist
+ * beyond EXPORT_MAX_ROWS.
+ */
+async function loadExportRows(db, query) {
+  const extra = query.length >= MIN_SEARCH_LENGTH ? [buildSearchFilter(`%${query}%`)] : [];
+  const rows = [];
+  let lastId = null;
+
+  while (rows.length < EXPORT_MAX_ROWS) {
+    const filters = lastId ? [["id", "gt", lastId]] : [];
+    const page = await db.select(EMPLOYEES_TABLE, {
+      columns: EXPORT_EMPLOYEE_COLUMNS,
+      filters,
+      extra,
+      order: "id.asc",
+      limit: EXPORT_PAGE_SIZE,
+    });
+    rows.push(...page);
+    if (page.length < EXPORT_PAGE_SIZE) return { rows, truncated: false };
+    lastId = page[page.length - 1].id;
+  }
+
+  // At the cap: one row proves whether the file is complete at exactly 5,000.
+  const probe = await db.select(EMPLOYEES_TABLE, {
+    columns: "id",
+    filters: [["id", "gt", lastId]],
+    extra,
+    order: "id.asc",
+    limit: 1,
+  });
+  return { rows: rows.slice(0, EXPORT_MAX_ROWS), truncated: probe.length > 0 };
+}
+
+hrEmployees.get("/export", async (c) => {
+  const denied = await guard(c);
+  if (denied) return denied;
+  // A whole-register export is a bulk personal-data read, so it is limited like
+  // the import preview and the national ID reveal: an over-limit caller gets 429
+  // before any employee row is read.
+  const throttled = await limited(c, RATE_LIMIT_EXPORT);
+  if (throttled) return throttled;
+
+  const params = new URL(c.req.raw.url).searchParams;
+  const columns = readExportColumns(params.get("columns"));
+  if (columns === null) return c.json({ ok: false, message: INVALID_MESSAGE }, 400);
+
+  const query = normalizeSearch(params.get("q"));
+  if (query.length === 1) {
+    return c.json({ ok: false, message: SEARCH_TOO_SHORT_MESSAGE }, 400);
+  }
+
+  try {
+    const db = createDb(c.env);
+    const session = c.get("hrSession");
+    if (!(await isHrAdmin(db, session.employeeId))) {
+      return c.json({ ok: false, message: FORBIDDEN_MESSAGE }, 403);
+    }
+
+    const loaded = await loadExportRows(db, query);
+    const rows = loaded.rows.sort(compareByCode);
+
+    const bytes = buildSheetXlsx({
+      sheetName: "รายชื่อพนักงาน",
+      headers: [...EXPORT_BASE_HEADERS, ...columns.map((column) => column.header)],
+      widths: [...EXPORT_BASE_WIDTHS, ...columns.map((column) => column.width)],
+      rows: rows.map((row) => [
+        row.employee_code ?? "",
+        exportName(row),
+        firstEmbedded(row.departments)?.name ?? "",
+        ...columns.map((column) => exportCell(column.key, row)),
+      ]),
+    });
+
+    // Columns, count and whether the file is complete — never a name or a value.
+    const audit = await db.insert(AUDIT_TABLE, {
+      actor_id: session.employeeId,
+      action: EXPORT_ACTION,
+      entity: EXPORT_ENTITY,
+      detail: JSON.stringify({
+        columns: columns.map((column) => column.key),
+        count: rows.length,
+        truncated: loaded.truncated,
+      }),
+    });
+    if (audit.error) {
+      const error = new Error("employee export audit failed");
+      error.code = audit.error.code;
+      throw error;
+    }
+
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": XLSX_MIME,
+        "Content-Disposition": `attachment; filename="employees-export-${bangkokToday()}.xlsx"`,
+        "Cache-Control": "no-store",
+        "X-Export-Count": String(rows.length),
+        "X-Export-Truncated": loaded.truncated ? "1" : "0",
+      },
+    });
+  } catch (error) {
+    logError("hr employee export failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });

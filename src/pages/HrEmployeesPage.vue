@@ -9,6 +9,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
+import HrEmployeeExportDialog from '../components/HrEmployeeExportDialog.vue'
+
 const MIN_LENGTH = 2
 const SEARCH_ERROR = 'ไม่สามารถค้นหาได้ กรุณาลองใหม่'
 const TOO_SHORT = 'พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา'
@@ -25,6 +27,10 @@ const hint = ref('')
 const searched = ref(false)
 
 const searchInput = ref(null)
+
+// The export picker: its own component, so this page keeps one search request.
+const exportOpen = ref(false)
+const exportNote = ref('')
 
 let timer = null
 // The first fill from ?q= runs its search immediately; the debounce watcher
@@ -74,6 +80,22 @@ watch(query, () => {
   if (timer) clearTimeout(timer)
   timer = setTimeout(search, 300)
 })
+
+function openExport() {
+  exportNote.value = ''
+  exportOpen.value = true
+}
+
+/** What the dialog reports after a file is saved; the dialog owns its errors. */
+function onExported({ count, truncated }) {
+  if (count === null) {
+    exportNote.value = 'ส่งออกไฟล์แล้ว'
+    return
+  }
+  exportNote.value = truncated
+    ? `ส่งออก ${count} รายการแรกแล้ว แต่ยังไม่ครบ กรุณาใช้คำค้นให้แคบลงแล้วส่งออกอีกครั้ง`
+    : `ส่งออก ${count} รายการแล้ว`
+}
 
 /** The row is the link, and it carries the search that found it. */
 function rowTarget(item) {
@@ -135,10 +157,18 @@ onBeforeUnmount(() => {
       <p v-if="hint" class="search-hint">{{ hint }}</p>
       <p v-if="loading" class="search-hint">กำลังค้นหา…</p>
 
-      <RouterLink to="/hr/employees/import" class="import-link">
-        <span>นำเข้าข้อมูลพนักงาน</span>
-        <span class="import-arrow" aria-hidden="true">→</span>
-      </RouterLink>
+      <div class="finder-actions">
+        <button type="button" class="export-link" @click="openExport">
+          ส่งออก Excel
+        </button>
+
+        <RouterLink to="/hr/employees/import" class="import-link">
+          <span>นำเข้าข้อมูลพนักงาน</span>
+          <span class="import-arrow" aria-hidden="true">→</span>
+        </RouterLink>
+      </div>
+
+      <p v-if="exportNote" class="export-note" role="status">{{ exportNote }}</p>
     </section>
 
     <!-- The results: one row per person, the whole row a link to that person. -->
@@ -180,6 +210,13 @@ onBeforeUnmount(() => {
 
       <p v-else-if="searched && !loading" class="empty-line">{{ EMPTY }}</p>
     </section>
+
+    <HrEmployeeExportDialog
+      :open="exportOpen"
+      :query="query"
+      @close="exportOpen = false"
+      @exported="onExported"
+    />
   </main>
 </template>
 
@@ -372,6 +409,49 @@ onBeforeUnmount(() => {
   color: var(--ink-muted);
 }
 
+/* The rail is 300px on desktop, so the two controls stack: side by side they
+   would truncate "นำเข้าข้อมูลพนักงาน". */
+.finder-actions {
+  display: grid;
+  gap: 8px;
+}
+
+/* The export opener is the region's primary control: a bordered 44px button in
+   indigo-700 (6.4:1 on the glass), with the same 3.43:1 boundary as the field. */
+.export-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--field-line);
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.08);
+  color: var(--accent-deep);
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-release) ease,
+    border-color var(--motion-release) ease;
+}
+
+.export-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.export-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
 .import-link {
   display: inline-flex;
   align-items: center;
@@ -538,6 +618,15 @@ onBeforeUnmount(() => {
     border-color: rgba(79, 70, 229, 0.35);
   }
 
+  .export-link:hover {
+    background-color: rgba(79, 70, 229, 0.14);
+    border-color: rgba(79, 70, 229, 0.35);
+  }
+
+  .export-link:active {
+    transform: scale(0.99);
+  }
+
   .import-link:hover .import-arrow {
     transform: translateX(3px);
   }
@@ -638,7 +727,8 @@ onBeforeUnmount(() => {
   .results,
   .list-row,
   .import-link,
-  .import-arrow {
+  .import-arrow,
+  .export-link {
     animation: none;
     transition: none;
   }

@@ -161,6 +161,13 @@ const TEXT_PAIRS = [
   ['ชื่อพนักงาน #1e1b4b', parseColor('#1e1b4b'), panelBackdrop('--dir-glass')],
   ['แผนก #334155', parseColor('#334155'), panelBackdrop('--dir-glass')],
   ['ลิงก์นำเข้า #4338ca', parseColor('#4338ca'), panelBackdrop('--dir-glass')],
+  // The export opener paints indigo-600 at 0.08 over the glass before its ink.
+  [
+    'ปุ่มส่งออก #4338ca',
+    parseColor('#4338ca'),
+    over({ ...parseColor('#4f46e5'), a: 0.08 }, panelBackdrop('--dir-glass')),
+  ],
+  ['สถานะส่งออก #475569', parseColor('#475569'), panelBackdrop('--dir-glass')],
   ['ป้ายใช้งานอยู่ #1c6b3f', parseColor('#1c6b3f'), parseColor('#e6f4ec')],
   ['ป้ายปิดการใช้งาน #5f5f5f', parseColor('#5f5f5f'), parseColor('#f1f1f1')],
 ]
@@ -350,6 +357,7 @@ describe('HR employee directory page', () => {
     // The row's own block (not the shared four-column grid block) sets the floor.
     expect(CSS).toMatch(/\.list-row \{[^}]*min-height: var\(--tap\)/)
     expect(blockFor('.import-link {')).toContain('min-height: var(--tap)')
+    expect(blockFor('.export-link {')).toContain('min-height: var(--tap)')
   })
 
   it('paints the import link’s control border at 3:1', () => {

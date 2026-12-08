@@ -284,6 +284,12 @@
 - **ใช้งานอยู่** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/pages/HrEmployeesPage.vue
 - **ปิดการใช้งาน** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/pages/HrEmployeesPage.vue
 - **นำเข้าข้อมูลพนักงาน →** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/pages/HrEmployeesPage.vue
+- **ส่งออก Excel** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/pages/HrEmployeesPage.vue
+- **ส่งออกข้อมูลพนักงานเป็น Excel** (ชื่อหน้าต่าง) — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/components/HrEmployeeExportDialog.vue
+- **คอลัมน์บังคับ: รหัสพนักงาน, ชื่อ-นามสกุล, แผนก** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/components/HrEmployeeExportDialog.vue
+- **คอลัมน์เพิ่มเติม: ตำแหน่ง, อีเมล, เบอร์โทร, สถานะการใช้งาน, วันที่บันทึกในระบบ** — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/components/HrEmployeeExportDialog.vue
+- **ยกเลิก** (ในหน้าต่างส่งออก) — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/components/HrEmployeeExportDialog.vue
+- **ส่งออก Excel** (ยืนยันในหน้าต่าง) — /hr/employees — ผู้ดูแล HR — ทั้งสอง — src/components/HrEmployeeExportDialog.vue
 
 ## รายละเอียดพนักงาน (/hr/employees/:id)
 
