@@ -5,7 +5,11 @@ import { Hono } from "hono";
 
 import { createDb } from "../db.js";
 import { bangkokToday, resolveScanState } from "../register-window.js";
-import { STATUS_CODE_BY_LABEL, statusCodeFromLabel } from "../attendance-status.js";
+import {
+  STATUS_CODE_BY_LABEL,
+  labelFromStatusCode,
+  statusCodeFromLabel,
+} from "../attendance-status.js";
 import {
   checkRateLimit,
   clientIp,
@@ -208,6 +212,57 @@ async function ensureSession(db, type, sessions, state) {
 }
 
 /**
+ * Today's registrations for this meeting type, keyed by employee id and valued
+ * with the readable status label. "Already registered" is a fact about the
+ * person in this session, never about the phone.
+ */
+async function loadRegisteredToday(db, type, sessions, state) {
+  let sessionId = null;
+  if (type.code === "sup") {
+    const existing = await findSessionForDay(db, type.id, bangkokToday());
+    sessionId = existing?.id ?? null;
+  } else {
+    sessionId =
+      (sessions ?? []).find((row) => row.sessionDate === state.session?.sessionDate)?.id ?? null;
+  }
+  if (!sessionId) return new Map();
+
+  const rows = await db.select(ATTENDANCE_TABLE, {
+    columns: "employee_id,status_code",
+    filters: [["session_id", "eq", sessionId]],
+  });
+
+  const registered = new Map();
+  for (const row of rows) {
+    registered.set(row.employee_id, labelFromStatusCode(row.status_code) ?? null);
+  }
+  return registered;
+}
+
+/**
+ * 409 for someone already on this session's list. The body names that employee
+ * and their saved status so the browser can say "this person registered"
+ * instead of leaving a generic error under the form.
+ */
+function duplicateResponse(c, employee, existing) {
+  const savedAt = existing.registered_at ? new Date(existing.registered_at) : null;
+  return c.json(
+    {
+      ok: false,
+      message: DUPLICATE_MESSAGE,
+      existing: {
+        name: employee.full_name ?? DASH,
+        dept: firstEmbedded(employee.departments)?.name ?? DASH,
+        level: firstEmbedded(employee.positions)?.name ?? DASH,
+        status: labelFromStatusCode(existing.status_code) ?? DASH,
+        savedAt: savedAt && !Number.isNaN(savedAt.getTime()) ? formatSavedAt(savedAt) : null,
+      },
+    },
+    409
+  );
+}
+
+/**
  * Body preflight: JSON content type, at most 4 KB, valid JSON. Returns null when
  * any check fails so the caller can answer 400 before touching a limiter.
  */
@@ -263,7 +318,7 @@ register.get("/context", async (c) => {
     const type = await findTypeByToken(db, token);
     if (!type) return c.json({ ok: false, message: LINK_ERROR_MESSAGE }, 404);
 
-    const { state } = await resolveForType(db, type);
+    const { state, sessions } = await resolveForType(db, type);
     const payload = {
       ok: true,
       meetingName: type.name,
@@ -281,7 +336,13 @@ register.get("/context", async (c) => {
     if (state.state === "open") {
       payload.openTime = state.session.openTime;
       payload.cutoffTime = state.session.cutoffTime;
-      payload.employees = await loadActiveEmployees(db, type.id);
+      const employees = await loadActiveEmployees(db, type.id);
+      const registered = await loadRegisteredToday(db, type, sessions, state);
+      payload.employees = employees.map((employee) => ({
+        ...employee,
+        registered: registered.has(employee.employeeId),
+        registeredStatus: registered.get(employee.employeeId) ?? null,
+      }));
     }
     return c.json(payload, 200);
   } catch (error) {
@@ -302,7 +363,12 @@ register.post("/submit", async (c) => {
   }
 
   const verifyingTurnstile = turnstileEnabled(c.env);
-  const allowedKeys = ["t", "employeeId", "statusCode", "shift", "reason"];
+  // `deviceFingerprint` is a deprecated key from the removed device lock. A
+  // phone that still has an old page cached keeps sending it, so it is accepted
+  // and ignored: never validated, never stored and never used to allow or deny
+  // a submit. Registration is per person, keyed on (session_id, employee_id),
+  // so any device may register anyone. Do not build on this key again.
+  const allowedKeys = ["t", "employeeId", "statusCode", "deviceFingerprint", "shift", "reason"];
   if (verifyingTurnstile) allowedKeys.push("turnstileToken");
 
   const hasRequiredKeys = ["t", "employeeId", "statusCode"].every((key) =>
@@ -413,14 +479,14 @@ register.post("/submit", async (c) => {
     if (!session) return c.json({ ok: false, message: SERVER_ERROR_MESSAGE }, 500);
 
     const existing = await db.select(ATTENDANCE_TABLE, {
-      columns: "id",
+      columns: "id,status_code,registered_at",
       filters: [
         ["session_id", "eq", session.id],
         ["employee_id", "eq", body.employeeId],
       ],
       single: true,
     });
-    if (existing) return c.json({ ok: false, message: DUPLICATE_MESSAGE }, 409);
+    if (existing) return duplicateResponse(c, employee, existing);
 
     const now = new Date();
     const { error: insertError } = await db.insert(ATTENDANCE_TABLE, {

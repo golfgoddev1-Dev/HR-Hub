@@ -27,6 +27,15 @@ export function statusCodeFromLabel(label) {
   return STATUS_CODE_BY_LABEL[label] ?? null;
 }
 
+/** The readable label for a stored status_code, or null for an unknown code. */
+export function labelFromStatusCode(code) {
+  if (typeof code !== "string") return null;
+  for (const [label, value] of Object.entries(STATUS_CODE_BY_LABEL)) {
+    if (value === code) return label;
+  }
+  return null;
+}
+
 export function requiresReason(statusCode) {
   return REASON_STATUS_CODES.includes(statusCode);
 }

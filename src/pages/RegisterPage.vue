@@ -27,6 +27,7 @@ const dialogOpen = ref(false)
 const submitting = ref(false)
 const submitError = ref('')
 const receipt = ref(null)
+const duplicate = ref(null)
 
 const selectedEmployeeId = ref(null)
 const statusCode = ref('')
@@ -41,6 +42,7 @@ const shifts = computed(() => context.value?.shifts ?? [])
 const reasonStatuses = computed(() => context.value?.reasonStatuses ?? [])
 const leaveStatus = computed(() => context.value?.leaveStatus ?? 'ลาประชุม')
 const selectedEmployee = computed(() => employees.value.find((item) => item.employeeId === selectedEmployeeId.value) ?? null)
+const selectedRegistered = computed(() => selectedEmployee.value?.registered === true)
 const needsShift = computed(() => statusCode.value === leaveStatus.value)
 const needsReason = computed(() => reasonStatuses.value.includes(statusCode.value))
 const reasonHint = computed(() => (needsReason.value ? '(จำเป็นต้องระบุเหตุผล)' : '(กรณีไม่สะดวกเข้าร่วม)'))
@@ -64,11 +66,20 @@ const stateTitle = computed(() => {
 const canSubmit = computed(() => {
   if (submitting.value) return false
   if (!selectedEmployeeId.value || !statusCode.value) return false
+  if (selectedRegistered.value) return false
   if (needsShift.value && !shifts.value.includes(shift.value)) return false
   const reasonLength = reason.value.trim().length
   if (needsReason.value && (reasonLength < 1 || reasonLength > REASON_MAX_LENGTH)) return false
   return true
 })
+
+// The option stays readable and selectable on purpose: a disabled Vuetify item
+// drops its own text to 38% opacity, which is exactly the sentence the person
+// needs to read. Choosing them shows why the form cannot be sent instead.
+function employeeItemProps(employee) {
+  if (!employee?.registered) return {}
+  return { subtitle: `ลงทะเบียนแล้ว · ${employee.registeredStatus ?? 'ไม่ทราบสถานะ'}` }
+}
 
 function todayInBangkok() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -129,6 +140,7 @@ async function submitRegistration() {
   if (!canSubmit.value) return
   submitting.value = true
   submitError.value = ''
+  duplicate.value = null
   try {
     const response = await fetch('/api/register/submit', {
       method: 'POST',
@@ -147,6 +159,10 @@ async function submitRegistration() {
       data = await response.json()
     } catch {
       data = {}
+    }
+    if (response.status === 409 && data.existing) {
+      duplicate.value = data.existing
+      return
     }
     if (response.status === 403 || response.status === 409) {
       submitError.value = typeof data.message === 'string' ? data.message : SERVER_ERROR_MESSAGE
@@ -247,6 +263,33 @@ onMounted(() => {
             <p class="receipt-note">สามารถปิดหน้านี้ได้ทันที</p>
           </section>
 
+          <section v-else-if="duplicate" key="duplicate-section" class="card duplicate-card">
+            <div class="state-icon state-icon--warning" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <h2 class="card-title card-title--center">คนนี้ลงทะเบียนแล้ว</h2>
+            <p class="card-text duplicate-lead">
+              {{ duplicate.name }} มีรายชื่ออยู่แล้วสำหรับรอบประชุมนี้
+            </p>
+            <dl class="receipt-list">
+              <div class="receipt-row">
+                <dt>สถานะที่บันทึกไว้</dt>
+                <dd class="receipt-status">{{ duplicate.status }}</dd>
+              </div>
+              <div v-if="duplicate.savedAt" class="receipt-row">
+                <dt>บันทึกเมื่อ</dt>
+                <dd>{{ duplicate.savedAt }}</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>รอบประชุม</dt>
+                <dd>{{ context?.meetingName }}</dd>
+              </div>
+            </dl>
+            <button type="button" class="submit-btn duplicate-btn" @click="duplicate = null">
+              ลงทะเบียนคนอื่นต่อ
+            </button>
+          </section>
+
           <section v-else-if="state === 'open'" key="form-section" class="card form-card">
             <div class="field">
               <label class="field-label" for="employee">รายชื่อของคุณ</label>
@@ -257,6 +300,7 @@ onMounted(() => {
                 :items="employees"
                 item-title="fullName"
                 item-value="employeeId"
+                :item-props="employeeItemProps"
                 placeholder="พิมพ์ชื่อเพื่อค้นหา"
                 variant="outlined"
                 density="comfortable"
@@ -276,6 +320,12 @@ onMounted(() => {
                 <span class="readout-value">{{ selectedEmployee.positionName }}</span>
               </div>
             </div>
+
+            <p v-if="selectedRegistered" class="registered-note" role="status">
+              {{ selectedEmployee.fullName }} ลงทะเบียนแล้ว
+              ({{ selectedEmployee.registeredStatus ?? 'ไม่ทราบสถานะ' }}) — เลือกชื่ออื่น
+              หรือให้ผู้ควบคุมการประชุมตรวจสอบ
+            </p>
 
             <fieldset class="field fieldset">
               <legend class="field-label">สถานะการเข้าร่วม</legend>
@@ -824,6 +874,18 @@ onMounted(() => {
   outline-offset: 2px;
 }
 
+/* Someone picked from the list who already registered */
+.registered-note {
+  margin: -8px 0 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-low);
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
 /* Reason */
 .reason-input {
   display: block;
@@ -1001,6 +1063,20 @@ onMounted(() => {
   font-weight: 500;
   text-align: center;
   color: var(--on-surface-variant);
+}
+
+/* Someone already on the list: the same readout as a receipt, not an error */
+.duplicate-card .state-icon {
+  margin: 0 auto 12px;
+}
+
+.duplicate-lead {
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.duplicate-btn {
+  margin-top: 18px;
 }
 
 /* Transition */

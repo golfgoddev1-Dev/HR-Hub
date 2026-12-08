@@ -333,12 +333,16 @@ test("context: open returns the active roster sorted by Thai name", async (t) =>
       fullName: "ข ก",
       departmentName: "ฝ่ายขาย",
       positionName: "ผู้จัดการ",
+      registered: false,
+      registeredStatus: null,
     },
     {
       employeeId: EMPLOYEE_ID,
       fullName: "สมชาย ใจดี",
       departmentName: "ฝ่ายบุคคล",
       positionName: "เจ้าหน้าที่",
+      registered: false,
+      registeredStatus: null,
     },
   ]);
 
@@ -736,13 +740,25 @@ test("submit: an existing attendance row is 409 without an insert", async (t) =>
       },
     ],
     roster: [rosterRow()],
-    attendance: [{ id: "att-1", session_id: "session-1", employee_id: EMPLOYEE_ID }],
+    attendance: [
+      {
+        id: "att-1",
+        session_id: "session-1",
+        employee_id: EMPLOYEE_ID,
+        status_code: "attended",
+        registered_at: NOW_ISO,
+      },
+    ],
   });
   t.after(() => fake.restore());
 
   const res = await submit(validBody(), makeEnv());
   assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { ok: false, message: DUPLICATE_ERROR });
+  const body = await res.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.message, DUPLICATE_ERROR);
+  assert.equal(body.existing.name, EMPLOYEE.full_name);
+  assert.equal(body.existing.status, "เข้าร่วมประชุม");
   assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 0);
 });
 
@@ -1124,5 +1140,153 @@ test("submit: sup ignores a same-day backfill round and matches only the day rou
   const inserts = callsTo(fake, "meeting_sessions", "POST");
   assert.equal(inserts.length, 1);
   assert.equal(JSON.parse(inserts[0].init.body).session_time, "");
+});
+
+// --- per-person registration state -----------------------------------------
+// "Already registered" belongs to the employee on the roster, not to the phone:
+// no device identity exists anywhere, and the legacy deviceFingerprint key is
+// accepted only so a page still cached on a phone keeps working.
+
+const EMPLOYEE_2 = {
+  id: EMPLOYEE_ID_2,
+  full_name: "สมหญิง ใจงาม",
+  department_id: "dept-2",
+  position_id: "pos-2",
+  departments: { name: "การเงิน" },
+  positions: { name: "หัวหน้างาน" },
+};
+
+const TODAY_SESSION = {
+  id: "session-1",
+  meeting_type_id: "type-sup",
+  session_date: "2026-01-05",
+  session_time: "",
+  open_time: "09:00",
+  cutoff_time: "12:00",
+};
+
+function rosterRowFor(employee) {
+  return rosterRow({
+    employee_id: employee.id,
+    employees: {
+      full_name: employee.full_name,
+      departments: employee.departments,
+      positions: employee.positions,
+    },
+  });
+}
+
+test("context: each employee carries their own registered state", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({
+    sessions: [TODAY_SESSION],
+    roster: [rosterRowFor(EMPLOYEE), rosterRowFor(EMPLOYEE_2)],
+    employees: [EMPLOYEE, EMPLOYEE_2],
+    attendance: [
+      {
+        id: "att-1",
+        session_id: "session-1",
+        employee_id: EMPLOYEE_ID,
+        status_code: "leave",
+        registered_at: NOW_ISO,
+      },
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const body = await (await getContext(TOKEN, makeEnv())).json();
+  assert.equal(body.state, "open");
+
+  const first = body.employees.find((row) => row.employeeId === EMPLOYEE_ID);
+  const second = body.employees.find((row) => row.employeeId === EMPLOYEE_ID_2);
+  assert.deepEqual(
+    { registered: first.registered, status: first.registeredStatus },
+    { registered: true, status: "ลาประชุม" }
+  );
+  assert.deepEqual(
+    { registered: second.registered, status: second.registeredStatus },
+    { registered: false, status: null }
+  );
+});
+
+test("context: an open window with no session yet marks nobody registered", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({ sessions: [], roster: [rosterRowFor(EMPLOYEE)] });
+  t.after(() => fake.restore());
+
+  const body = await (await getContext(TOKEN, makeEnv())).json();
+  assert.equal(body.state, "open");
+  assert.equal(body.employees[0].registered, false);
+  assert.equal(body.employees[0].registeredStatus, null);
+  assert.equal(callsTo(fake, "meeting_attendance").length, 0);
+});
+
+test("context: a closed window reads no attendance", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({ types: [MONTHLY_TYPE], sessions: [] });
+  t.after(() => fake.restore());
+
+  const body = await (await getContext(TOKEN, makeEnv())).json();
+  assert.notEqual(body.state, "open");
+  assert.equal(callsTo(fake, "meeting_attendance").length, 0);
+});
+
+test("submit: the legacy deviceFingerprint key is accepted and ignored", async (t) => {
+  freeze(t);
+  // A well-formed value and a junk value both succeed: the key is not read.
+  for (const value of ["a".repeat(64), "not-a-fingerprint"]) {
+    const fake = createFakeDb({ sessions: [TODAY_SESSION], roster: [rosterRow()] });
+    try {
+      const res = await submit(validBody({ deviceFingerprint: value }), makeEnv());
+      assert.equal(res.status, 200);
+
+      const inserts = callsTo(fake, "meeting_attendance", "POST");
+      assert.equal(inserts.length, 1);
+      assert.deepEqual(Object.keys(JSON.parse(inserts[0].init.body)).sort(), [
+        "department_id",
+        "employee_id",
+        "position_id",
+        "reason",
+        "registered_at",
+        "session_id",
+        "shift",
+        "status_code",
+      ]);
+
+      const locked = dataCalls(fake).filter((call) => call.url.includes("lock"));
+      assert.equal(locked.length, 0);
+    } finally {
+      fake.restore();
+    }
+  }
+});
+
+test("submit: a duplicate answers with the person's saved record", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({
+    sessions: [TODAY_SESSION],
+    roster: [rosterRow()],
+    attendance: [
+      {
+        id: "att-1",
+        session_id: "session-1",
+        employee_id: EMPLOYEE_ID,
+        status_code: "leave",
+        registered_at: NOW_ISO,
+      },
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const res = await submit(validBody(), makeEnv());
+  assert.equal(res.status, 409);
+  const body = await res.json();
+  assert.equal(body.message, DUPLICATE_ERROR);
+  assert.equal(body.existing.name, EMPLOYEE.full_name);
+  assert.equal(body.existing.dept, "ฝ่ายบุคคล");
+  assert.equal(body.existing.level, "เจ้าหน้าที่");
+  assert.equal(body.existing.status, "ลาประชุม");
+  assert.match(body.existing.savedAt, /10:00 น\.$/);
+  assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 0);
 });
 
