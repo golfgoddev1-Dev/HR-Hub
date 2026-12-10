@@ -3,10 +3,9 @@ import AppLoader from '../components/AppLoader.vue'
 // Registrant list for the meeting controller. Read-only: it consumes the
 // existing Worker GET endpoints (dashboard summary for the cycle picker and
 // status labels, dashboard registrants for the rows) and never writes.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { postJson } from '../api.js'
-import { focusPanel, restoreFocus, trapTabKey } from '../lib/dialog-focus.js'
 
 const LOAD_ERROR_MESSAGE = 'ไม่สามารถโหลดรายชื่อผู้ลงทะเบียนได้ กรุณาลองใหม่'
 const EMPTY_MESSAGE = 'ยังไม่มีผู้ลงทะเบียนในรอบนี้'
@@ -31,10 +30,6 @@ const REASON_MAX_LENGTH = 200
 const SAVE_ERROR_MESSAGE = 'ไม่สามารถบันทึกสถานะได้ กรุณาลองใหม่'
 const SAVED_MESSAGE = 'บันทึกสถานะแล้ว'
 const CLOSE_ERROR_MESSAGE = 'ไม่สามารถปิดรอบได้ กรุณาลองใหม่'
-const DELETE_ERROR_MESSAGE = 'ลบรายการไม่สำเร็จ กรุณาลองใหม่'
-const DELETED_MESSAGE = 'ลบรายการแล้ว'
-// A monthly month can hold two sessions: the older row then stays on the list.
-const DELETED_LATEST_MESSAGE = 'ลบรายการล่าสุดแล้ว คนนี้ยังมีรายการก่อนหน้าในรอบเดือนนี้'
 
 // Same tab labels as the dashboard page.
 const TABS = [
@@ -73,12 +68,6 @@ const overview = ref(null)
 const closeOpen = ref(false)
 const closeError = ref('')
 const closing = ref(false)
-const deleteItem = ref(null)
-const deleteError = ref('')
-const deleting = ref(false)
-const deletePanel = ref(null)
-const deleteCancel = ref(null)
-let deleteOpener = null
 
 let requestSeq = 0
 
@@ -200,57 +189,6 @@ async function saveEdit() {
     editError.value = SAVE_ERROR_MESSAGE
   } finally {
     saving.value = false
-  }
-}
-
-// Removing a row lets the person register again while the window is open; the
-// Worker resolves the row from code + cycle + employeeId and audits it.
-async function openDelete(item) {
-  deleteOpener = document.activeElement
-  deleteItem.value = item
-  deleteError.value = ''
-  notice.value = ''
-  await nextTick()
-  // The safe choice takes focus, so a stray Enter never deletes.
-  focusPanel(deletePanel.value, deleteCancel.value)
-}
-
-function cancelDelete() {
-  if (deleting.value) return
-  deleteItem.value = null
-  restoreFocus(deleteOpener)
-}
-
-function onDeleteKeydown(event) {
-  if (event.key === 'Escape') cancelDelete()
-  else trapTabKey(event, deletePanel.value)
-}
-
-async function confirmDelete() {
-  const target = deleteItem.value
-  if (deleting.value || !target?.employeeId || !cycle.value) return
-  deleting.value = true
-  deleteError.value = ''
-  try {
-    const { status, data } = await postJson('/api/meeting/dashboard/attendance-delete', {
-      code: code.value,
-      cycle: cycle.value,
-      employeeId: target.employeeId,
-    })
-    if (status !== 200 || data.ok !== true) {
-      deleteError.value = serverMessage(data, DELETE_ERROR_MESSAGE)
-      return
-    }
-    deleteItem.value = null
-    const seq = ++requestSeq
-    errorMessage.value = ''
-    await loadRegistrants(seq, cycle.value)
-    const stillListed = items.value.some((item) => item.employeeId === target.employeeId)
-    notice.value = stillListed ? DELETED_LATEST_MESSAGE : DELETED_MESSAGE
-  } catch {
-    deleteError.value = DELETE_ERROR_MESSAGE
-  } finally {
-    deleting.value = false
   }
 }
 
@@ -522,14 +460,7 @@ loadPage()
               </thead>
               <tbody>
                 <tr v-for="(item, index) in filteredItems" :key="item.id || item.employeeId || index">
-                  <td class="cell-name" data-label="ชื่อ-นามสกุล">
-                    <span class="name-stack">
-                      <span>{{ item.name || DASH }}</span>
-                      <span v-if="item.sharedDeviceCount > 0" class="device-flag">
-                        เครื่องเดียวกับอีก {{ item.sharedDeviceCount }} คน
-                      </span>
-                    </span>
-                  </td>
+                  <td class="cell-name" data-label="ชื่อ-นามสกุล">{{ item.name || DASH }}</td>
                   <td class="cell-code" data-label="รหัสพนักงาน">
                     {{ item.employeeCode || DASH }}
                   </td>
@@ -540,24 +471,14 @@ loadPage()
                     </span>
                   </td>
                   <td class="cell-manage" data-label="จัดการ">
-                    <span class="manage-actions">
-                      <button
-                        type="button"
-                        class="edit-btn"
-                        :disabled="!item.employeeId"
-                        @click="openEdit(item)"
-                      >
-                        แก้สถานะ
-                      </button>
-                      <button
-                        type="button"
-                        class="edit-btn delete-btn"
-                        :disabled="!item.employeeId"
-                        @click="openDelete(item)"
-                      >
-                        ลบรายการ
-                      </button>
-                    </span>
+                    <button
+                      type="button"
+                      class="edit-btn"
+                      :disabled="!item.employeeId"
+                      @click="openEdit(item)"
+                    >
+                      แก้สถานะ
+                    </button>
                   </td>
                   <td class="cell-time" data-label="เวลาลงทะเบียน">
                     {{ item.time ? `${item.time} น.` : DASH }}
@@ -573,8 +494,6 @@ loadPage()
             ทั้งหมด {{ total }} คน
           </p>
         </section>
-        <!-- Teleported so the backdrop covers the phone dock too. -->
-        <Teleport to="body">
         <div v-if="closeOpen" class="modal-backdrop" @click.self="cancelClose">
           <div class="modal" role="dialog" aria-modal="true" aria-labelledby="close-cycle-title">
             <h2 id="close-cycle-title" class="modal-title">ปิดรอบและตัดสถานะไม่เข้าร่วม</h2>
@@ -596,39 +515,6 @@ loadPage()
               </button>
               <button type="button" class="btn-primary" :disabled="closing" @click="confirmClose">
                 {{ closing ? 'กำลังตัดสถานะ…' : 'ยืนยันปิดรอบ' }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="deleteItem" class="modal-backdrop" @click.self="cancelDelete">
-          <div
-            ref="deletePanel"
-            class="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-row-title"
-            tabindex="-1"
-            @keydown="onDeleteKeydown"
-          >
-            <h2 id="delete-row-title" class="modal-title">ลบรายการลงทะเบียน</h2>
-            <p class="modal-subject">{{ deleteItem.name || DASH }} · {{ cycleLabel || DASH }}</p>
-
-            <p class="close-summary">
-              รายชื่อนี้จะหายจากรอบนี้ ถ้ายังไม่หมดเวลาลงทะเบียน เจ้าตัวสแกน QR ลงใหม่ได้
-            </p>
-            <p v-if="deleteItem.sharedDeviceCount > 0" class="close-summary close-warn">
-              รายการนี้ลงจากเครื่องเดียวกับอีก {{ deleteItem.sharedDeviceCount }} คน
-            </p>
-
-            <p v-if="deleteError" class="inline-error" role="alert">{{ deleteError }}</p>
-
-            <div class="modal-actions">
-              <button ref="deleteCancel" type="button" class="btn-secondary" :disabled="deleting" @click="cancelDelete">
-                ยกเลิก
-              </button>
-              <button type="button" class="btn-danger" :disabled="deleting" @click="confirmDelete">
-                {{ deleting ? 'กำลังลบ…' : 'ลบรายการ' }}
               </button>
             </div>
           </div>
@@ -684,7 +570,6 @@ loadPage()
             </div>
           </div>
         </div>
-        </Teleport>
       </main>
 </template>
 
@@ -970,33 +855,11 @@ loadPage()
   text-align: center;
 }
 
-.manage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.name-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-}
-
-/* Same amber pair as .tone-warn (#8a4b12 on #fdf0e3); flags a row, not a status. */
-.device-flag {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #fdf0e3;
-  color: #8a4b12;
-  font-size: 12px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.cell-manage {
+  white-space: nowrap;
 }
 
 .edit-btn {
-  min-height: 44px;
   padding: 5px 12px;
   border: 1px solid #d8e4de;
   border-radius: 999px;
@@ -1022,9 +885,6 @@ loadPage()
 
 .modal-backdrop {
   position: fixed;
-  /* Teleported out of .page-main, so the page type is restated here. */
-  font-family: 'Sarabun', sans-serif;
-  color: #1b2a24;
   inset: 0;
   z-index: 40;
   display: flex;
@@ -1088,10 +948,6 @@ loadPage()
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.modal-actions button {
-  min-height: 44px;
 }
 
 .btn-primary {
@@ -1200,34 +1056,6 @@ loadPage()
   color: #9aa8a3;
 }
 
-.delete-btn {
-  border-color: #b3261e;
-  color: #8f1d17;
-}
-
-.delete-btn:disabled {
-  border-color: #d8e4de;
-  color: #9aa8a3;
-}
-
-.btn-danger {
-  padding: 9px 16px;
-  border: 1px solid #8f1d17;
-  border-radius: 10px;
-  background: #8f1d17;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-danger:disabled {
-  border-color: #c8d6d0;
-  background: #c8d6d0;
-  cursor: default;
-}
-
 .gate-note {
   color: #8a4b12;
   font-size: 12px;
@@ -1254,8 +1082,7 @@ loadPage()
     background: #eaf3ef;
   }
 
-  .close-btn:hover:enabled,
-  .delete-btn:hover:enabled {
+  .close-btn:hover:enabled {
     background: #fdecea;
   }
 }
