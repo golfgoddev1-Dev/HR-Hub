@@ -39,7 +39,7 @@ test("wrangler.toml ships exactly the deployed triggers", () => {
 });
 
 test("the every-minute trigger is deployed once, with auto-absent opt-in", () => {
-  assert.equal(AUTO_ABSENT_CRON, "* * * * *");
+  assert.equal(AUTO_ABSENT_CRON, "*/5 * * * *");
   const crons = cronsInConfig();
   assert.equal(crons.filter((cron) => cron === AUTO_ABSENT_CRON).length, 1);
 
@@ -62,7 +62,7 @@ test("the certificate cleanup runs on its own trigger, never on the keep-alive o
 });
 
 test("the push queue has its own every-minute trigger", () => {
-  assert.equal(NOTIFICATION_CRON, "* * * * *");
+  assert.equal(NOTIFICATION_CRON, "*/5 * * * *");
   const crons = cronsInConfig();
   assert.equal(crons.filter((cron) => cron === NOTIFICATION_CRON).length, 1);
   // The retention and keep-alive triggers are untouched by phase 3.

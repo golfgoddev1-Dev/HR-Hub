@@ -27,7 +27,7 @@ export const NOTIFICATION_QUEUE_TABLE = "notification_queue";
 export const PUSH_SUBSCRIPTIONS_TABLE = "push_subscriptions";
 export const AUDIT_TABLE = "audit_logs";
 
-export const NOTIFICATION_CRON = "* * * * *";
+export const NOTIFICATION_CRON = "*/5 * * * *";
 export const NOTIFICATION_BATCH = 2;
 export const MAX_ATTEMPTS = 5;
 export const RETRY_DELAY_MINUTES = [1, 5, 15, 60, 240];

@@ -40,7 +40,7 @@ const AUDIT_ENTITY = "meeting_session";
 /** Sessions handled per run; the rest carry over to the next cron tick. */
 export const BATCH_LIMIT = 10;
 /** The approved trigger; the entry module keeps it out of its own exports. */
-export const AUTO_ABSENT_CRON = "* * * * *";
+export const AUTO_ABSENT_CRON = "*/5 * * * *";
 /** PostgREST `in.(...)` lists stay at 100 ids per call. */
 const IN_CHUNK_SIZE = 100;
 

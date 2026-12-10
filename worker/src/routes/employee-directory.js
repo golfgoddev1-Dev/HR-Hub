@@ -536,11 +536,6 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
       const positionChanged = positionId !== currentPositionId;
       const statusChanged = body.isActive !== currentIsActive;
 
-      const credential = await loadCredential(db, employeeId);
-      const currentHash =
-        typeof credential?.national_id_hash === "string"
-          ? credential.national_id_hash.toLowerCase()
-          : "";
       let nationalHash = null;
       if (nationalId.length > 0) {
         nationalHash = await nationalIdHash(
@@ -548,6 +543,42 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
           getRequiredEnv(c.env, "NATIONAL_ID_PEPPER")
         );
       }
+
+      // These reads are independent of one another (department/position/code
+      // checks only need the booleans computed above), so run them as one
+      // batch instead of one Supabase round trip after another.
+      const [credential, department, position, duplicateCode] = await Promise.all([
+        loadCredential(db, employeeId),
+        departmentChanged
+          ? db.select(DEPARTMENTS_TABLE, {
+              columns: "id,name,is_active",
+              filters: [["id", "eq", departmentId]],
+              single: true,
+            })
+          : Promise.resolve(null),
+        positionChanged && positionId !== null
+          ? db.select(POSITIONS_TABLE, {
+              columns: "id,name",
+              filters: [["id", "eq", positionId]],
+              single: true,
+            })
+          : Promise.resolve(null),
+        codeChanged
+          ? db.select(EMPLOYEES_TABLE, {
+              columns: "id",
+              filters: [
+                ["employee_code", "eq", employeeCode],
+                ["id", "neq", employeeId],
+              ],
+              single: true,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const currentHash =
+        typeof credential?.national_id_hash === "string"
+          ? credential.national_id_hash.toLowerCase()
+          : "";
       const nationalIdChanged =
         nationalHash !== null && nationalHash.toLowerCase() !== currentHash;
 
@@ -576,13 +607,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
         );
       }
 
-      let department = null;
       if (departmentChanged) {
-        department = await db.select(DEPARTMENTS_TABLE, {
-          columns: "id,name,is_active",
-          filters: [["id", "eq", departmentId]],
-          single: true,
-        });
         if (!department) {
           return c.json(
             { ok: false, message: MESSAGE.departmentNotFound, errors: { departmentId: MESSAGE.departmentNotFound } },
@@ -601,13 +626,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
         }
       }
 
-      let position = null;
       if (positionChanged && positionId !== null) {
-        position = await db.select(POSITIONS_TABLE, {
-          columns: "id,name",
-          filters: [["id", "eq", positionId]],
-          single: true,
-        });
         if (!position) {
           return c.json(
             { ok: false, message: MESSAGE.positionNotFound, errors: { positionId: MESSAGE.positionNotFound } },
@@ -617,15 +636,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
       }
 
       if (codeChanged) {
-        const duplicate = await db.select(EMPLOYEES_TABLE, {
-          columns: "id",
-          filters: [
-            ["employee_code", "eq", employeeCode],
-            ["id", "neq", employeeId],
-          ],
-          single: true,
-        });
-        if (duplicate) {
+        if (duplicateCode) {
           return c.json(
             {
               ok: false,

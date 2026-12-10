@@ -627,7 +627,7 @@ test("scheduled() ignores every cron string auto-absent never used", async (t) =
 
   // "*/5 * * * *" was the old push trigger; auto-absent only ever matched its
   // own every-minute expression and must stay a no-op on anything else.
-  for (const cron of ["5 5 * * *", "*/5 * * * *"]) {
+  for (const cron of ["5 5 * * *", "*/10 * * * *"]) {
     const { pending, ctx } = collector();
     worker.scheduled({ cron, scheduledTime: NOW_ISO }, ENV, ctx);
     assert.equal(pending.length, 0, cron);

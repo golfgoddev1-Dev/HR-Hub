@@ -9,14 +9,14 @@ compatibility_date = "2026-09-01"
 # Workers Free allows 5 cron triggers per account. Deployed set:
 #   0 1,9,17 * * *   keep-alive (Phase 4b), 00:00 / 08:00 / 16:00 Asia/Bangkok
 #   0 2 * * *        leave certificate retention (phase 2), 09:00 Asia/Bangkok
-#   * * * * *        web push queue fallback (every minute) + opt-in auto-absent
+#   */5 * * * *      web push queue fallback (every 5 minutes) + opt-in auto-absent
 #
 # Auto-absent shares the every-minute expression but is off by default. It runs
 # only when AUTO_ABSENT_ENABLED is exactly "true"; the push fallback runs on the
 # same tick regardless. The expected list is pinned by
 # tests/wrangler-crons.test.js.
 [triggers]
-crons = ["0 1,9,17 * * *", "0 2 * * *", "* * * * *"]
+crons = ["0 1,9,17 * * *", "0 2 * * *", "*/5 * * * *"]
 
 # Rate limiters: SQLite-backed Durable Objects. Workers Free only supports the
 # SQLite storage backend, confirmed at

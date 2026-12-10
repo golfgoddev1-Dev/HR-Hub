@@ -513,7 +513,7 @@ test("the every-minute trigger runs push always, auto-absent only with the exact
 test("other cron expressions run neither job", async (t) => {
   const fake = await createBackend({ queue: [queueRow()] });
   try {
-    for (const cron of ["*/5 * * * *", "5 5 * * *"]) {
+    for (const cron of ["*/10 * * * *", "5 5 * * *"]) {
       const waits = [];
       worker.scheduled(
         { cron, scheduledTime: NOW.toISOString() },

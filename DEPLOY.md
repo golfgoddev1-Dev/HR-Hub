@@ -57,10 +57,10 @@
 - Secrets สำหรับ Web Push (ระบบลา/แจ้งเตือน) ตั้งบน Worker ชื่อเดียวกัน:
   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (ค่าจริงสร้างนอก repo และห้าม commit)
 - Cron triggers ตามที่อยู่ใน `wrangler.toml` ปัจจุบัน (3 ตัว จากเพดานฟรี 5 ตัว):
-  `crons = ["0 1,9,17 * * *", "0 2 * * *", "* * * * *"]`
+  `crons = ["0 1,9,17 * * *", "0 2 * * *", "*/5 * * * *"]`
   - `0 1,9,17 * * *` — keep-alive ของ Supabase (เดิม ไม่เปลี่ยน)
   - `0 2 * * *` — ลบไฟล์ใบรับรองแพทย์ที่หมดอายุตาม `leave_settings`
-  - `* * * * *` — คิว Web Push (fallback ทุกนาที; แจ้งเตือนใหม่ส่งทันทีใน request)
+  - `*/5 * * * *` — คิว Web Push (fallback ทุก 5 นาที; แจ้งเตือนใหม่ส่งทันทีใน request)
   - auto-absent ใช้ trigger เดียวกันแต่ **ปิดโดยค่าเริ่มต้น**; จะทำงานเมื่อตั้ง `AUTO_ABSENT_ENABLED="true"` ใน `[vars]` เท่านั้น
 - (ประวัติ) Worker เก่าชื่อ `hr-workers-spike` ไม่ได้ใช้งานแล้ว — ชื่อที่ใช้อยู่คือ `hr-hub-api`
 - ตัวแปรที่ไม่ใช่ secret:
@@ -206,7 +206,7 @@
 |---|---|---|
 | `0 1,9,17 * * *` | keep-alive ของ Supabase | **เดิม ไม่เปลี่ยน** |
 | `0 2 * * *` | ลบไฟล์ใบรับรองแพทย์ที่หมดอายุ (ตาม `leave_settings`) | ใหม่ |
-| `* * * * *` | คิว Web Push (fallback ทุกนาที) + auto-absent แบบ opt-in | ใหม่ |
+| `*/5 * * * *` | คิว Web Push (fallback ทุก 5 นาที) + auto-absent แบบ opt-in | ใหม่ |
 
 - ใช้ 3 จากเพดาน 5 trigger ของ Workers Free
 - คิว Web Push ทำงานบน trigger ทุกนาทีเสมอ
@@ -220,7 +220,7 @@
 1. **SQL ที่รันแล้ว** — ตรวจตาม 8.1 ไม่ต้องรันซ้ำ (ไฟล์ draft ไม่ถูก commit)
 2. **bucket** `leave-certificates` แบบ private (10 MB, jpeg/png/pdf) ตาม 8.2
 3. **secrets ของ Worker** — `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` เพิ่มจาก secrets เดิม (8.3)
-4. **`cd worker && npx wrangler deploy`** — ต้องมี cron สามตัว: `"0 1,9,17 * * *"`, `"0 2 * * *"`, `"* * * * *"`
+4. **`cd worker && npx wrangler deploy`** — ต้องมี cron สามตัว: `"0 1,9,17 * * *"`, `"0 2 * * *"`, `"*/5 * * * *"`
 5. **push branch `release`** เพื่อให้ Pages build (ต้องได้รับอนุมัติก่อนทุกครั้ง)
 6. **ทดสอบตาม checklist หลัง deploy** ใน 8.6 และตรวจ `dist` ว่ามี `manifest.webmanifest`, `sw.js`, `icon.svg`, `fonts/`
 
