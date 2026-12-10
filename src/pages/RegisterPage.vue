@@ -10,6 +10,8 @@ const LINK_ERROR_MESSAGE = 'ลิงก์ไม่ถูกต้อง กร
 const LOAD_ERROR_MESSAGE = 'โหลดข้อมูลการลงทะเบียนไม่สำเร็จ กรุณาลองใหม่'
 const SERVER_ERROR_MESSAGE = 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง'
 const REASON_MAX_LENGTH = 200
+// Outside the 'hrhub.' prefix on purpose: logging out must not reset the phone's id.
+const DEVICE_ID_KEY = 'hr_meeting_device'
 
 const STATUS_COLORS = {
   'เข้าร่วมประชุม': 'success',
@@ -79,6 +81,21 @@ const canSubmit = computed(() => {
 function employeeItemProps(employee) {
   if (!employee?.registered) return {}
   return { subtitle: `ลงทะเบียนแล้ว · ${employee.registeredStatus ?? 'ไม่ทราบสถานะ'}` }
+}
+
+// A random id this browser keeps, so the controller can see one phone
+// registering several people. It never blocks a submit: blocked storage or a
+// missing crypto API just sends null.
+function deviceId() {
+  try {
+    const saved = localStorage.getItem(DEVICE_ID_KEY)
+    if (saved) return saved
+    const created = crypto.randomUUID()
+    localStorage.setItem(DEVICE_ID_KEY, created)
+    return created
+  } catch {
+    return null
+  }
 }
 
 function todayInBangkok() {
@@ -152,6 +169,7 @@ async function submitRegistration() {
         statusCode: statusCode.value,
         shift: needsShift.value ? shift.value : null,
         reason: needsReason.value ? reason.value.trim() : null,
+        deviceId: deviceId(),
       }),
     })
     let data = {}

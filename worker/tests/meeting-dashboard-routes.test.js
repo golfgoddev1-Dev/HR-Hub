@@ -61,11 +61,16 @@ const MONTHLY_SESSIONS = [
   { id: "sess-m1112", session_date: "2026-11-12" },
 ];
 
+// Synthetic device ids: att-1 and att-4 came from the same browser, att-2 from
+// another, att-3 (an older round) reuses DEVICE_X but must not count for 12-22.
+const DEVICE_X = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const DEVICE_Y = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
 const SUP_ATTENDANCE = [
-  { id: "att-1", session_id: "sess-t1222", employee_id: EMP_A, status_code: "attended", reason: null, shift: "กะเช้า", registered_at: "2026-12-22T03:00:00.000Z" },
-  { id: "att-2", session_id: "sess-t1222", employee_id: EMP_B, status_code: "leave", reason: null, shift: "กะบ่าย", registered_at: "2026-12-22T02:30:00.000Z" },
-  { id: "att-3", session_id: "sess-t1215", employee_id: EMP_C, status_code: "weird_unknown", reason: null, shift: null, registered_at: "2026-12-15T01:00:00.000Z" },
-  { id: "att-4", session_id: "sess-t1222", employee_id: EMP_D, status_code: "urgent_busy", reason: null, shift: null, registered_at: "2026-12-22T01:00:00.000Z" },
+  { id: "att-1", session_id: "sess-t1222", employee_id: EMP_A, status_code: "attended", reason: null, shift: "กะเช้า", registered_at: "2026-12-22T03:00:00.000Z", device_id: DEVICE_X },
+  { id: "att-2", session_id: "sess-t1222", employee_id: EMP_B, status_code: "leave", reason: null, shift: "กะบ่าย", registered_at: "2026-12-22T02:30:00.000Z", device_id: DEVICE_Y },
+  { id: "att-3", session_id: "sess-t1215", employee_id: EMP_C, status_code: "weird_unknown", reason: null, shift: null, registered_at: "2026-12-15T01:00:00.000Z", device_id: DEVICE_X },
+  { id: "att-4", session_id: "sess-t1222", employee_id: EMP_D, status_code: "urgent_busy", reason: null, shift: null, registered_at: "2026-12-22T01:00:00.000Z", device_id: DEVICE_X },
 ];
 
 const MONTHLY_ATTENDANCE = [
@@ -145,6 +150,7 @@ function createBackend(options = {}) {
       return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }]);
     }
     if (table === "audit_logs") {
+      if (options.failAudit) return jsonResponse({ code: "fake-db-down" }, 500);
       auditCalls.push({ ...call, body: init.body });
       return jsonResponse([]);
     }
@@ -208,6 +214,15 @@ function createBackend(options = {}) {
       return jsonResponse([{ id: idFilter }]);
     }
 
+    // ---- meeting_attendance: controller delete (DELETE) ----
+    if (table === "meeting_attendance" && method === "DELETE") {
+      const idFilter = params.get("id")?.replace("eq.", "");
+      state.attendanceDeletes.push(idFilter);
+      const before = state.attendanceRows.length;
+      state.attendanceRows = state.attendanceRows.filter((row) => row.id !== idFilter);
+      return jsonResponse(before === state.attendanceRows.length ? [] : [{ id: idFilter }]);
+    }
+
     // ---- meeting_attendance: close-cycle insert (POST, ignore-duplicates) ----
     if (table === "meeting_attendance" && method === "POST") {
       const rows = JSON.parse(init.body ?? "[]");
@@ -250,6 +265,7 @@ function createBackend(options = {}) {
 
   const state = {
     attendanceWrites: [],
+    attendanceDeletes: [],
     attendanceRows: [...SUP_ATTENDANCE, ...MONTHLY_ATTENDANCE],
     closeInserts: [],
     sessionsByType: {
@@ -782,6 +798,140 @@ test("POST /attendance-status: leave stores the trimmed reason and the chosen sh
   }
 });
 
+async function postDelete(body, cookie = CONTROLLER_COOKIE) {
+  const headers = { "Content-Type": "application/json" };
+  if (cookie) headers.Cookie = cookie;
+  return app.request(
+    "/api/meeting/dashboard/attendance-delete",
+    { method: "POST", headers, body: JSON.stringify(body) },
+    ENV,
+  );
+}
+
+const VALID_DELETE_BODY = { code: "sup", cycle: "2026-12-22", employeeId: EMP_A };
+
+test("POST /attendance-delete: auth needs a meeting_controller session", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  try {
+    const anonymous = await postDelete(VALID_DELETE_BODY, null);
+    assert.equal(anonymous.status, 401);
+    const employee = await postDelete(VALID_DELETE_BODY, EMPLOYEE_COOKIE);
+    assert.equal(employee.status, 403);
+    assert.deepEqual(backend.state.attendanceDeletes, []);
+    assert.equal(backend.auditCalls.length, 0);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("POST /attendance-delete: strict body, 400 on anything else", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  try {
+    for (const body of [
+      {},
+      { ...VALID_DELETE_BODY, extra: 1 },
+      { ...VALID_DELETE_BODY, code: "other" },
+      { ...VALID_DELETE_BODY, cycle: "nope" },
+      { ...VALID_DELETE_BODY, employeeId: "not-a-uuid" },
+    ]) {
+      const res = await postDelete(body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+    }
+    assert.deepEqual(backend.state.attendanceDeletes, []);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("POST /attendance-delete: 404 when the person has no row in that cycle", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  try {
+    const res = await postDelete({ ...VALID_DELETE_BODY, employeeId: EMP_C });
+    assert.equal(res.status, 404);
+    assert.deepEqual(backend.state.attendanceDeletes, []);
+    assert.equal(backend.auditCalls.length, 0);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("POST /attendance-delete: removes the resolved row and audits it", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  try {
+    const res = await postDelete(VALID_DELETE_BODY);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await res.json(), { ok: true });
+    assert.deepEqual(backend.state.attendanceDeletes, ["att-1"]);
+
+    assert.equal(backend.auditCalls.length, 1);
+    const auditBody = JSON.parse(backend.auditCalls[0].body);
+    assert.equal(auditBody.action, "meeting_attendance_deleted");
+    assert.equal(auditBody.entity, "meeting_attendance");
+    assert.equal(auditBody.entity_id, "att-1");
+    assert.equal(auditBody.actor_id, EMPLOYEE_ID);
+    assert.deepEqual(JSON.parse(auditBody.detail), {
+      session_id: "sess-t1222",
+      employee_id: EMP_A,
+      status_code: "attended",
+      shift: "กะเช้า",
+      registered_at: "2026-12-22T03:00:00.000Z",
+    });
+
+    // The person is gone from the list and the shared-device count drops.
+    const list = await (await get("/api/meeting/dashboard/registrants?code=sup&cycle=2026-12-22")).json();
+    assert.equal(list.total, 2);
+    assert.equal(list.items.find((item) => item.employeeId === EMP_D).sharedDeviceCount, 0);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("POST /attendance-delete: nothing is deleted when the audit write fails", async (t) => {
+  freeze(t);
+  const backend = createBackend({ failAudit: true });
+  try {
+    const res = await postDelete(VALID_DELETE_BODY);
+    assert.equal(res.status, 500);
+    assert.deepEqual(backend.state.attendanceDeletes, []);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("GET /registrants: a phone shared in an earlier monthly session still counts", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  // A and B share a phone on 11-05; A registers again from another one on 11-12.
+  backend.state.attendanceRows = backend.state.attendanceRows.map((row) => ({
+    ...row,
+    device_id: row.id === "att-101" || row.id === "att-103" ? DEVICE_X : DEVICE_Y,
+  }));
+  try {
+    const body = await (await get("/api/meeting/dashboard/registrants?code=monthly&cycle=2026-11")).json();
+    assert.equal(body.items.find((item) => item.employeeId === EMP_B).sharedDeviceCount, 1);
+    assert.equal(body.items.find((item) => item.employeeId === EMP_A).sharedDeviceCount, 0);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("GET /registrants: rows without a device id never count as shared", async (t) => {
+  freeze(t);
+  const backend = createBackend();
+  backend.state.attendanceRows = backend.state.attendanceRows.map((row) => ({ ...row, device_id: null }));
+  try {
+    const body = await (await get("/api/meeting/dashboard/registrants?code=sup&cycle=2026-12-22")).json();
+    assert.deepEqual(body.items.map((item) => item.sharedDeviceCount), [0, 0, 0]);
+  } finally {
+    backend.restore();
+  }
+});
+
 test("GET /registrants: ascending order and employee joins", async (t) => {
   freeze(t);
   const backend = createBackend();
@@ -793,10 +943,12 @@ test("GET /registrants: ascending order and employee joins", async (t) => {
     assert.deepEqual(body.cycle, { key: "2026-12-22", label: "วันอังคาร 22 ธ.ค. 2569" });
     assert.equal(body.total, 3);
     assert.deepEqual(body.items, [
-      { name: "คนดี", departmentName: "แผนกประชาสัมพันธ์", positionName: "พนักงานประชาสัมพันธ์", status: "ติดงานด่วน", shift: null, time: "08:00", employeeCode: null, employeeId: EMP_D, id: "att-4" },
-      { name: "คนบี", departmentName: "แผนกวิจัย", positionName: "พนักงานวิจัย", status: "ลาประชุม", shift: "กะบ่าย", time: "09:30", employeeCode: null, employeeId: EMP_B, id: "att-2" },
-      { name: "คนเอ", departmentName: "แผนกวิจัย", positionName: "หัวหน้าฝ่ายวิจัย", status: "เข้าร่วมประชุม", shift: "กะเช้า", time: "10:00", employeeCode: "A0001", employeeId: EMP_A, id: "att-1" },
+      { name: "คนดี", departmentName: "แผนกประชาสัมพันธ์", positionName: "พนักงานประชาสัมพันธ์", status: "ติดงานด่วน", shift: null, time: "08:00", employeeCode: null, employeeId: EMP_D, id: "att-4", sharedDeviceCount: 1 },
+      { name: "คนบี", departmentName: "แผนกวิจัย", positionName: "พนักงานวิจัย", status: "ลาประชุม", shift: "กะบ่าย", time: "09:30", employeeCode: null, employeeId: EMP_B, id: "att-2", sharedDeviceCount: 0 },
+      { name: "คนเอ", departmentName: "แผนกวิจัย", positionName: "หัวหน้าฝ่ายวิจัย", status: "เข้าร่วมประชุม", shift: "กะเช้า", time: "10:00", employeeCode: "A0001", employeeId: EMP_A, id: "att-1", sharedDeviceCount: 1 },
     ]);
+    // The raw device id never leaves the server.
+    assert.ok(!JSON.stringify(body).includes(DEVICE_X));
 
     for (const query of ["?code=sup", "?code=sup&cycle=fff"]) {
       const bad = await get(`/api/meeting/dashboard/registrants${query}`);
@@ -845,6 +997,7 @@ test("GET /registrants: employee_code is selected and mapped to employeeCode", a
         "employeeCode",
         "employeeId",
         "id",
+        "sharedDeviceCount",
       ]);
     }
 

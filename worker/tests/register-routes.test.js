@@ -835,6 +835,7 @@ test("submit: sup creates the day's session and writes attendance", async (t) =>
     department_id: "dept-1",
     position_id: "pos-1",
     registered_at: NOW_ISO,
+    device_id: null,
   });
 
   assert.equal(res.headers.get("cache-control"), "no-store");
@@ -1244,6 +1245,7 @@ test("submit: the legacy deviceFingerprint key is accepted and ignored", async (
       assert.equal(inserts.length, 1);
       assert.deepEqual(Object.keys(JSON.parse(inserts[0].init.body)).sort(), [
         "department_id",
+        "device_id",
         "employee_id",
         "position_id",
         "reason",
@@ -1259,6 +1261,54 @@ test("submit: the legacy deviceFingerprint key is accepted and ignored", async (
       fake.restore();
     }
   }
+});
+
+// --- deviceId: a random per-browser id, recorded for the controller only -------
+// It never decides whether a submit is allowed: missing, junk or shared values
+// all register normally.
+
+const DEVICE_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+test("submit: a well-formed deviceId is stored on the attendance row", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({ sessions: [TODAY_SESSION], roster: [rosterRow()] });
+  t.after(() => fake.restore());
+
+  const res = await submit(validBody({ deviceId: DEVICE_ID }), makeEnv());
+  assert.equal(res.status, 200);
+  const [insert] = callsTo(fake, "meeting_attendance", "POST");
+  assert.equal(JSON.parse(insert.init.body).device_id, DEVICE_ID);
+});
+
+test("submit: a missing or junk deviceId still registers, stored as null", async (t) => {
+  freeze(t);
+  for (const extra of [{}, { deviceId: null }, { deviceId: "junk" }, { deviceId: 42 }, { deviceId: "a".repeat(64) }]) {
+    const fake = createFakeDb({ sessions: [TODAY_SESSION], roster: [rosterRow()] });
+    try {
+      const res = await submit(validBody(extra), makeEnv());
+      assert.equal(res.status, 200, JSON.stringify(extra));
+      const [insert] = callsTo(fake, "meeting_attendance", "POST");
+      assert.equal(JSON.parse(insert.init.body).device_id, null, JSON.stringify(extra));
+    } finally {
+      fake.restore();
+    }
+  }
+});
+
+test("submit: one device may register several different people", async (t) => {
+  freeze(t);
+  const fake = createFakeDb({
+    sessions: [TODAY_SESSION],
+    roster: [rosterRowFor(EMPLOYEE), rosterRowFor(EMPLOYEE_2)],
+    employees: [EMPLOYEE, EMPLOYEE_2],
+  });
+  t.after(() => fake.restore());
+
+  const first = await submit(validBody({ deviceId: DEVICE_ID }), makeEnv());
+  const second = await submit(validBody({ deviceId: DEVICE_ID, employeeId: EMPLOYEE_ID_2 }), makeEnv());
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(callsTo(fake, "meeting_attendance", "POST").length, 2);
 });
 
 test("submit: a duplicate answers with the person's saved record", async (t) => {

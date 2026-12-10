@@ -238,10 +238,18 @@
 
 ## 9. การลงทะเบียนเข้าประชุม
 
-- หน้า `/meeting/register` ส่งเฉพาะ `t`, `employeeId`, `statusCode`, `shift`, `reason` — Worker ปฏิเสธ key
+- หน้า `/meeting/register` ส่ง `t`, `employeeId`, `statusCode`, `shift`, `reason`, `deviceId` — Worker ปฏิเสธ key
   ที่ไม่รู้จัก จึงต้อง deploy Worker กับ Pages ให้ตรงกันก่อนเปิดรอบลงทะเบียน
-- **ไม่มี device lock และไม่มี fingerprint/device id ใด ๆ**: ตัวตนคือ "คน" ไม่ใช่ "เครื่อง" ระบบกันซ้ำ
-  ที่ระดับ `(session_id, employee_id)` เท่านั้น พนักงานหลายคนจึงลงทะเบียนจากเครื่องเดียวได้
+- **ไม่มี device lock**: ตัวตนคือ "คน" ไม่ใช่ "เครื่อง" ระบบกันซ้ำที่ระดับ `(session_id, employee_id)` เท่านั้น
+  พนักงานหลายคนจึงลงทะเบียนจากเครื่องเดียวได้
+- **`deviceId` ใช้แจ้งเตือนเท่านั้น ไม่ใช้บล็อก**: เป็น UUID สุ่มที่เบราว์เซอร์เก็บใน localStorage
+  (`hr_meeting_device`) Worker เก็บลง `meeting_attendance.device_id` ถ้ารูปแบบถูก ไม่งั้นเก็บ null และ
+  **ไม่ปฏิเสธการลงทะเบียนไม่ว่ากรณีใด** หน้า "ผู้เข้าร่วม" ของผู้ควบคุมแสดง "เครื่องเดียวกับอีก N คน"
+  (นับในรอบเดียวกัน ค่า id จริงไม่ถูกส่งออกไปหน้าเว็บ) และมีปุ่ม "ลบรายการ"
+  (`POST /api/meeting/dashboard/attendance-delete`, บันทึก audit `meeting_attendance_deleted`)
+  ลบแล้วเจ้าตัวสแกนลงใหม่ได้ถ้ายังไม่หมดเวลา
+- **ต้องรัน `worker/sql/meeting-attendance-device.sql` ใน Supabase ก่อน deploy Worker เวอร์ชันนี้**
+  ถ้าไม่รัน การลงทะเบียนและหน้า dashboard ของผู้ควบคุมจะ error เพราะไม่มีคอลัมน์ `device_id`
 - **`deviceFingerprint` เป็น key ที่เลิกใช้แล้วแต่ยังถูกยอมรับ**: Worker อ่าน allowedKeys แล้ว
   **เพิกเฉยค่าของ key นี้** (ไม่ตรวจรูป ไม่เขียนลง DB ไม่ใช้ตัดสินสิทธิ์) เพื่อให้เครื่องที่ยังมีหน้าเว็บ
   เวอร์ชันก่อนค้างอยู่ในแคช/แท็บเก่า/WebView ยังลงทะเบียนได้โดยไม่ต้องล้างแคชทีละเครื่อง
@@ -249,8 +257,8 @@
 - `GET /api/register/context` ส่ง `registered` และ `registeredStatus` ของแต่ละรายชื่อ (เฉพาะตอนเปิดรอบ)
   เพื่อให้หน้าเว็บแสดง "ลงทะเบียนแล้ว" รายคน และส่งซ้ำไม่ได้ — `POST /api/register/submit` ที่ซ้ำ
   ยังตอบ 409 พร้อม `existing` (ชื่อ/สถานะ/เวลาที่บันทึก) เพื่อให้หน้าเว็บแสดงการ์ดของคนนั้น
-- ลำดับ deploy: deploy Worker ก่อน แล้ว push Pages ตาม **ติดกัน** นอกช่วงที่เปิดรับลงทะเบียน
-  (`cd worker && npx wrangler deploy` → push branch `release`)
+- ลำดับ deploy: รัน SQL ก่อน แล้ว deploy Worker แล้ว push Pages ตาม **ติดกัน** นอกช่วงที่เปิดรับลงทะเบียน
+  (SQL → `cd worker && npx wrangler deploy` → push branch `release`)
 - `public/_headers` ให้ HTML entry (`/`, `/index.html`, `/meeting/*`) เป็น `Cache-Control: no-cache`
   ส่วน `/assets/*` ยัง immutable — deploy ใหม่แล้วเครื่องที่เคยเปิดหน้าค้างจะได้รับโค้ดใหม่ในรอบถัดไป
 - เครื่องที่ยังค้างหน้าจอเดิม: ปิดแท็บ/กดรีโหลด หรือลบไอคอนที่ติดตั้งไว้บนหน้าจอโฮมแล้วสแกน QR ใหม่

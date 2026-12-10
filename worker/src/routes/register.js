@@ -368,7 +368,10 @@ register.post("/submit", async (c) => {
   // and ignored: never validated, never stored and never used to allow or deny
   // a submit. Registration is per person, keyed on (session_id, employee_id),
   // so any device may register anyone. Do not build on this key again.
-  const allowedKeys = ["t", "employeeId", "statusCode", "deviceFingerprint", "shift", "reason"];
+  // `deviceId` is a random per-browser UUID kept only so the controller can see
+  // one phone registering several people. Like the old key it never blocks a
+  // submit: a missing or malformed value is stored as null.
+  const allowedKeys = ["t", "employeeId", "statusCode", "deviceFingerprint", "deviceId", "shift", "reason"];
   if (verifyingTurnstile) allowedKeys.push("turnstileToken");
 
   const hasRequiredKeys = ["t", "employeeId", "statusCode"].every((key) =>
@@ -409,6 +412,10 @@ register.post("/submit", async (c) => {
   }
   const savedReason = needsReason ? trimmedReason : null;
   const savedShift = status === LEAVE_STATUS ? shiftValue : null;
+  const savedDeviceId =
+    typeof body.deviceId === "string" && UUID_PATTERN.test(body.deviceId)
+      ? body.deviceId.toLowerCase()
+      : null;
 
   if (verifyingTurnstile) {
     if (typeof body.turnstileToken !== "string" || body.turnstileToken.length === 0) {
@@ -498,6 +505,7 @@ register.post("/submit", async (c) => {
       department_id: employee.department_id ?? null,
       position_id: employee.position_id ?? null,
       registered_at: now.toISOString(),
+      device_id: savedDeviceId,
     });
 
     if (insertError) {

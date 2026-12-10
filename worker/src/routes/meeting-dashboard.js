@@ -47,6 +47,7 @@ import {
 const AUDIT_TABLE = "audit_logs";
 const NO_ROW_MESSAGE = "ไม่พบข้อมูลของคนนี้ในรอบนี้";
 const STATUS_UPDATE_ACTION = "meeting_attendance_status_updated";
+const DELETE_ACTION = "meeting_attendance_deleted";
 const MAX_BODY_BYTES = 4 * 1024;
 
 // Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
@@ -103,6 +104,31 @@ function isStrictStatusUpdateBody(value) {
   return true;
 }
 
+// Strict body for POST /attendance-delete: exactly { code, cycle, employeeId }.
+function isStrictDeleteBody(value) {
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 3 &&
+    ["code", "cycle", "employeeId"].every((key) => typeof value[key] === "string")
+  );
+}
+
+/**
+ * How many other people on the list registered from the same browser in the
+ * same session. Rows with no device id (older rows, blocked storage) are 0.
+ */
+function sharedDeviceCounts(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!row.device_id) continue;
+    const key = `${row.session_id}\u0000${row.device_id}`;
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  return (row) =>
+    row.device_id ? groups.get(`${row.session_id}\u0000${row.device_id}`) - 1 : 0;
+}
+
 /** Turns a { error: { code } } db result into a throw so the route answers 500. */
 function ensureOk(result) {
   if (result && result.error) {
@@ -136,7 +162,7 @@ const SESSIONS_LIMIT = 400;
 
 const TYPES_COLUMNS = "id,code,name";
 const SESSIONS_COLUMNS = "id,session_date";
-const ATTENDANCE_COLUMNS = "id,session_id,employee_id,status_code,reason,shift,registered_at";
+const ATTENDANCE_COLUMNS = "id,session_id,employee_id,status_code,reason,shift,registered_at,device_id";
 const ROSTER_COLUMNS = "employee_id,employees!meeting_roster_employee_id_fkey!inner(full_name,departments(name),positions(name))";
 const EMPLOYEE_COLUMNS = "id,full_name,departments(name),positions(name)";
 // /registrants also returns employee_code. Kept as its own string so the shared
@@ -648,6 +674,9 @@ dashboard.get("/registrants", async (c) => {
     const sessionIds = sessions.map((row) => row.id);
     const cycleRows = await loadAttendance(db, sessionIds);
     const latest = sortByRegisteredAt(latestPerEmployee(cycleRows));
+    // Counted over every row of the cycle, so a monthly month with two sessions
+    // still sees who shared a phone in the earlier one.
+    const sharedWith = sharedDeviceCounts(cycleRows);
     const employees = await loadEmployees(
       db,
       latest.map((row) => row.employee_id),
@@ -666,6 +695,8 @@ dashboard.get("/registrants", async (c) => {
         employeeCode: employee?.employeeCode ?? null,
         employeeId: row.employee_id,
         id: row.id,
+        // A count only: the device id itself never leaves the server.
+        sharedDeviceCount: sharedWith(row),
       };
     });
 
@@ -828,6 +859,69 @@ dashboard.post("/attendance-status", async (c) => {
       status: STATUS_LABEL_BY_CODE[patch.status_code] ?? DASH,
       shift: patch.shift,
     });
+  } catch (error) {
+    logError(error);
+    return reject(c, 500, SERVER_ERROR_MESSAGE);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* POST /api/meeting/dashboard/attendance-delete                       */
+/* ------------------------------------------------------------------ */
+
+// Removes one person's row for the round (e.g. someone registered them by
+// mistake) so they can register again. Resolved server-side exactly like
+// /attendance-status; the old values go into the audit log.
+dashboard.post("/attendance-delete", async (c) => {
+  const guardResult = await guard(c);
+  if (!guardResult.ok) return reject(c, guardResult.status, guardResult.message);
+
+  const body = await readStrictJson(c);
+  if (!body || !isStrictDeleteBody(body)) return reject(c, 400, INVALID_INPUT_MESSAGE);
+  if (!VALID_CODES.has(body.code)) return reject(c, 400, INVALID_INPUT_MESSAGE);
+  if (!CYCLE_PATTERN.test(body.cycle)) return reject(c, 400, INVALID_INPUT_MESSAGE);
+  if (!UUID_PATTERN.test(body.employeeId)) return reject(c, 400, INVALID_INPUT_MESSAGE);
+
+  const db = createDb(c.env);
+  try {
+    const context = await loadContext(db, body.code);
+    if (context.typeNotFound) return reject(c, 400, TYPE_ERROR_MESSAGE);
+
+    const cycleRows = (context.rowsByCycle.get(body.cycle) ?? []).filter(
+      (row) => row.employee_id === body.employeeId,
+    );
+    const [row] = latestPerEmployee(cycleRows);
+    if (!row) return reject(c, 404, NO_ROW_MESSAGE);
+
+    // Audit first: if this write fails nothing is deleted, whereas the other
+    // order could lose a row with no trace. Ids, status, shift and time only:
+    // no reason text and no name.
+    ensureOk(
+      await db.insert(AUDIT_TABLE, {
+        actor_id: guardResult.session.employeeId,
+        action: DELETE_ACTION,
+        entity: ATTENDANCE_TABLE,
+        entity_id: row.id,
+        detail: JSON.stringify({
+          session_id: row.session_id,
+          employee_id: row.employee_id,
+          status_code: row.status_code,
+          shift: row.shift ?? null,
+          registered_at: row.registered_at,
+        }),
+      })
+    );
+
+    const removed = await db.remove(ATTENDANCE_TABLE, [["id", "eq", row.id]], {
+      returning: true,
+      columns: "id",
+    });
+    ensureOk(removed);
+    if (!Array.isArray(removed.data) || removed.data.length === 0) {
+      return reject(c, 404, NO_ROW_MESSAGE);
+    }
+
+    return c.json({ ok: true });
   } catch (error) {
     logError(error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);

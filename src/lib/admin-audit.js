@@ -38,6 +38,7 @@ export const AUDIT_ACTION_LABELS = {
   hr_menu_shortcuts_updated: 'แก้ทางลัดเมนู HR',
   hr_shift_leads_updated: 'แก้หัวหน้ากะ',
   meeting_attendance_status_updated: 'แก้สถานะเข้าประชุม',
+  meeting_attendance_deleted: 'ลบรายการเข้าประชุม',
   meeting_backfill_imported: 'นำเข้าข้อมูลประชุมย้อนหลัง',
   meeting_cycle_closed: 'ปิดรอบประชุม',
   meeting_qr_rotated: 'เปลี่ยน QR ลงทะเบียนประชุม',
