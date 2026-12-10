@@ -14,6 +14,7 @@
 //   and the time only.
 // - an audit failure is logged as a fixed code and never blocks the view.
 
+import { dateFormat } from "./date-format.js";
 import { isCertificatePath, normalizeContentType } from "./leave-attachment.js";
 import { downloadCertificate } from "./leave-storage.js";
 
@@ -71,7 +72,7 @@ export function publicCertificateRequest(row) {
 export function bangkokDayKey(value = new Date()) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("en-CA", {
+  return dateFormat("en-CA", {
     timeZone: "Asia/Bangkok",
     year: "numeric",
     month: "2-digit",

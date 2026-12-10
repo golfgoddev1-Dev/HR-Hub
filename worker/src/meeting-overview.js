@@ -2,6 +2,7 @@
 // Express route's inline helpers. No I/O, no secrets, no logging. All business
 // time is Asia/Bangkok and HH:mm values compare as strings.
 
+import { dateFormat } from "./date-format.js";
 import { bangkokToday, normalizeTime } from "./register-window.js";
 
 const BANGKOK_TIME_ZONE = "Asia/Bangkok";
@@ -17,7 +18,7 @@ const STATUS_CODES = Object.keys(STATUS_LABEL_BY_CODE);
 
 /** Bangkok HH:mm clock, en-GB with hourCycle h23, like the Express helper. */
 function bangkokClock(now) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return dateFormat("en-GB", {
     timeZone: BANGKOK_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
@@ -75,7 +76,7 @@ export function sessionPhase({ now, openTime, cutoffTime }) {
 
 /** Thai Bangkok date text for today, exactly like the Express formatDateText. */
 export function formatDateText(now) {
-  return new Intl.DateTimeFormat("th-TH", {
+  return dateFormat("th-TH", {
     timeZone: BANGKOK_TIME_ZONE,
     weekday: "long",
     day: "numeric",

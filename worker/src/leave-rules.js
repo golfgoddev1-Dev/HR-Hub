@@ -3,6 +3,8 @@
 // import this same module, so a live preview can never disagree with what gets
 // stored. All dates are plain YYYY-MM-DD strings compared in UTC, so a
 // timezone on the server cannot move a day.
+import { dateFormat } from "./date-format.js";
+
 
 export const WORKING_WEEKDAYS = [1, 2, 3, 4, 5, 6]; // Monday..Saturday
 export const MAX_SPAN_DAYS = 365;
@@ -198,7 +200,7 @@ export function computeLeave({ startDate, endDate, shift, otOption, holidays } =
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function bangkokDateStamp(now) {
-  return new Intl.DateTimeFormat("en-CA", {
+  return dateFormat("en-CA", {
     timeZone: "Asia/Bangkok",
     year: "numeric",
     month: "2-digit",

@@ -1,6 +1,7 @@
 // Public registration routes, ported from server/routes/register.js.
 // Mounted at /api/register. No session, no PIN, no auto-absent side effect.
 
+import { dateFormat } from "../date-format.js";
 import { Hono } from "hono";
 
 import { createDb } from "../db.js";
@@ -79,13 +80,13 @@ function toHm(value) {
 }
 
 function formatSavedAt(date) {
-  const day = new Intl.DateTimeFormat("th-TH", {
+  const day = dateFormat("th-TH", {
     timeZone: "Asia/Bangkok",
     day: "numeric",
     month: "short",
     year: "numeric",
   }).format(date);
-  const time = new Intl.DateTimeFormat("en-GB", {
+  const time = dateFormat("en-GB", {
     timeZone: "Asia/Bangkok",
     hour: "2-digit",
     minute: "2-digit",

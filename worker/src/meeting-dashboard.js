@@ -2,6 +2,7 @@
 // so the Express behaviour stays byte-for-byte. No I/O, no secrets, no logging.
 // All business time is Asia/Bangkok; timestamp weighting uses Date only.
 
+import { dateFormat } from "./date-format.js";
 import {
   countByStatus,
   STATUS_LABEL_BY_CODE,
@@ -27,7 +28,7 @@ export const URGENT_BUSY_LABEL = "ติดงานด่วน";
 export const LEAVE_LABEL = "ลาประชุม";
 
 function bangkokParts(now) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
+  const parts = dateFormat("en-GB", {
     timeZone: BANGKOK_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
@@ -48,7 +49,7 @@ export function timeOfDay(value) {
   if (typeof value !== "string" || value.length === 0) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("en-GB", {
+  return dateFormat("en-GB", {
     timeZone: BANGKOK_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
@@ -69,7 +70,7 @@ function monthKeyToDate(monthKey) {
 }
 
 function thaiPart(date, options) {
-  return new Intl.DateTimeFormat("th-TH", { timeZone: BANGKOK_TIME_ZONE, ...options }).format(date);
+  return dateFormat("th-TH", { timeZone: BANGKOK_TIME_ZONE, ...options }).format(date);
 }
 
 /** 'วันอังคาร 3 พ.ย. 2569' from a YYYY-MM-DD key; '' when unusable. */

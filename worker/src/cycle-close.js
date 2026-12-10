@@ -8,6 +8,7 @@
 // The data access is injected so the Hono route owns the queries while the
 // rules live here.
 
+import { dateFormat } from "./date-format.js";
 import { bangkokToday } from "./register-window.js";
 
 const BANGKOK_TIME_ZONE = "Asia/Bangkok";
@@ -41,7 +42,7 @@ export function normalizeCutoffTime(value) {
 
 /** Current Asia/Bangkok wall-clock time as HH:mm, comparable as a string. */
 export function bangkokNowTime(now = new Date()) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return dateFormat("en-GB", {
     timeZone: BANGKOK_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",

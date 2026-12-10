@@ -1,6 +1,8 @@
 // Public registration window rules, ported from server/register-window.js.
 // All business time is Asia/Bangkok; HH:mm values compare as strings.
 
+import { dateFormat } from "./date-format.js";
+
 const BANGKOK_TIME_ZONE = "Asia/Bangkok";
 
 export const BEFORE_MESSAGE = "ยังไม่ถึงเวลาลงทะเบียนเข้าประชุม";
@@ -8,7 +10,7 @@ export const AFTER_MESSAGE = "หมดเวลาการลงทะเบ�
 export const NO_SESSION_MESSAGE = "ยังไม่ได้กำหนดรอบประชุม กรุณาแจ้งผู้ดูแล";
 
 export function bangkokToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
+  return dateFormat("en-CA", {
     timeZone: BANGKOK_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
@@ -18,7 +20,7 @@ export function bangkokToday(now = new Date()) {
 
 function bangkokMoment(now) {
   const date = bangkokToday(now);
-  const time = new Intl.DateTimeFormat("en-GB", {
+  const time = dateFormat("en-GB", {
     timeZone: BANGKOK_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
