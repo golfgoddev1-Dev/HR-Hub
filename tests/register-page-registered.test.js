@@ -189,9 +189,11 @@ describe('/meeting/register per-person state', () => {
     expect(wrapper.text()).toContain('เข้าร่วมประชุม')
     expect(wrapper.text()).not.toContain('เครื่องนี้')
 
-    // The request carries no device identity at all.
+    // The request carries a random browser id only (no fingerprint), and the
+    // 409 above shows it never decides who may register.
     expect(bodies).toHaveLength(1)
     expect(Object.keys(bodies[0]).sort()).toEqual([
+      'deviceId',
       'employeeId',
       'reason',
       'shift',
@@ -199,6 +201,8 @@ describe('/meeting/register per-person state', () => {
       't',
     ])
     expect(bodies[0].employeeId).toBe(EMPLOYEE_B)
+    expect(bodies[0].deviceId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(localStorage.getItem('hr_meeting_device')).toBe(bodies[0].deviceId)
 
     // The person can hand the phone to whoever is next.
     await wrapper.find('.duplicate-btn').trigger('click')
