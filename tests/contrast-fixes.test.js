@@ -157,3 +157,11 @@ describe('the control borders', () => {
     }
   })
 })
+
+describe('the employee import file picker', () => {
+  it('keeps the file input in the tab order', () => {
+    const body = ruleBody(styles(readSource('src/pages/HrEmployeeImportPage.vue')), '.file-pick input')
+    expect(body).not.toContain('display: none')
+    expect(body).not.toContain('visibility: hidden')
+  })
+})

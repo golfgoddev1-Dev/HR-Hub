@@ -57,6 +57,7 @@ const CASES = [
   { file: 'src/pages/MeetingBackfillImportPage.vue', selector: '.file-pick', properties: ['min-height'] },
   { file: 'src/pages/HrEmployeeImportPage.vue', selector: '.template-link', properties: ['min-height'] },
   { file: 'src/pages/HrEmployeeImportPage.vue', selector: '.file-pick', properties: ['min-height'] },
+  { file: 'src/pages/HrEmployeeImportPage.vue', selector: '.radio', properties: ['min-height'] },
   { file: 'src/pages/HrLeaveApproversPage.vue', selector: '.tab', properties: ['min-height'] },
   { file: 'src/pages/HrLeaveApproversPage.vue', selector: ':deep(.v-field)', properties: ['min-height'] },
   { file: 'src/pages/ControllerOverviewPage.vue', selector: ':deep(.v-btn)', properties: ['min-height'] },

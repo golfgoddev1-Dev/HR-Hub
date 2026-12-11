@@ -5,6 +5,8 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024
 const MAX_DATA_ROWS = 500
 const LOAD_ERROR = 'ไม่สามารถตรวจไฟล์ได้ กรุณาลองใหม่'
 const SAVE_ERROR = 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง'
+// Spreadsheet columns A to F, in the order the Worker reads them.
+const COLUMNS = ['รหัสพนักงาน', 'คำนำหน้าชื่อ', 'ชื่อ', 'สกุล', 'แผนก', 'เลขที่บัตรประชาชน']
 
 const stage = ref('idle') // idle | checking | preview | saving | done
 const errorMessage = ref('')
@@ -88,6 +90,8 @@ async function readRows(file) {
 async function onFileChange(event) {
   const file = event.target.files?.[0]
   if (!file) return
+  // Cleared so picking the same file again (after an error or a reset) fires change.
+  event.target.value = ''
   errorMessage.value = ''
   fileError.value = ''
   preview.value = null
@@ -183,7 +187,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 
     <main class="content">
       <div class="page-head">
-        <div>
+        <span class="head-mark material-symbols-outlined" aria-hidden="true">upload_file</span>
+        <div class="head-copy">
           <h1 class="page-title">นำเข้าข้อมูลพนักงาน</h1>
           <p class="page-sub">
             อัปโหลดไฟล์ .xlsx หรือ .csv เพื่อเพิ่มรายชื่อพนักงานเข้าสู่ระบบ
@@ -191,24 +196,32 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </p>
         </div>
         <a class="template-link" href="/api/hr/employees/import/template">
-          <v-icon icon="download" size="18" />
+          <span class="material-symbols-outlined" aria-hidden="true">download</span>
           ดาวน์โหลดเทมเพลต .xlsx
         </a>
       </div>
 
-      <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">
+      <v-alert v-if="errorMessage" type="error" variant="tonal" class="alert-error mb-4">
         {{ errorMessage }}
       </v-alert>
-      <v-alert v-if="fileError" type="warning" variant="tonal" class="mb-4">
+      <v-alert v-if="fileError" type="warning" variant="tonal" class="alert-warn mb-4">
         {{ fileError }}
       </v-alert>
 
       <section class="card">
         <h2 class="card-title">1. เลือกไฟล์</h2>
-        <p class="hint">
-          หัวคอลัมน์ต้องเรียงตามลำดับ: รหัสพนักงาน, คำนำหน้าชื่อ, ชื่อ, สกุล, แผนก, เลขที่บัตรประชาชน
-          · ขนาดไม่เกิน 2 MB · ไม่เกิน 500 แถวข้อมูล · ไม่รับไฟล์ .xlsm หรือไฟล์ที่มี macro
-        </p>
+        <p id="columns-label" class="note">หัวคอลัมน์ต้องเรียงตามลำดับนี้</p>
+        <ol class="columns" aria-labelledby="columns-label">
+          <li v-for="(name, index) in COLUMNS" :key="name" class="column">
+            <span class="column-letter" aria-hidden="true">{{ 'ABCDEF'[index] }}</span>
+            <span class="column-name">{{ name }}</span>
+          </li>
+        </ol>
+        <ul class="limits">
+          <li>ขนาดไม่เกิน 2 MB</li>
+          <li>ไม่เกิน 500 แถวข้อมูล</li>
+          <li>ไม่รับไฟล์ .xlsm หรือไฟล์ที่มี macro</li>
+        </ul>
 
         <div class="file-row">
           <label class="file-pick">
@@ -218,12 +231,13 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
               :disabled="stage === 'checking' || stage === 'saving'"
               @change="onFileChange"
             />
+            <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
             <span>เลือกไฟล์</span>
           </label>
           <span v-if="uploaded" class="file-name">{{ uploaded }}</span>
         </div>
 
-        <p v-if="stage === 'checking'" class="hint">กำลังตรวจไฟล์…</p>
+        <p class="note" role="status">{{ stage === 'checking' ? 'กำลังตรวจไฟล์…' : '' }}</p>
       </section>
 
       <section v-if="preview && summary" class="card">
@@ -241,14 +255,14 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           v-if="summary.needsChoice > 0"
           type="warning"
           variant="tonal"
-          class="mb-4"
+          class="alert-warn mb-4"
         >
           มี {{ summary.needsChoice }} แถวที่รหัสพนักงานมีอยู่แล้วแต่เลขบัตรไม่ตรงกัน
           กรุณาเลือกทีละแถวว่าใช้ค่าจากไฟล์หรือคงค่าเดิม (ค่าเริ่มต้นคือคงค่าเดิม)
         </v-alert>
 
-        <div v-if="choices.length" class="block">
-          <h3 class="block-title">แถวที่ต้องเลือก</h3>
+        <div v-if="choices.length" class="group">
+          <h3 class="group-title">แถวที่ต้องเลือก</h3>
           <div v-for="choice in choices" :key="choice.row" class="choice-row">
             <div class="choice-info">
               <div class="choice-main">แถว {{ choice.row }} · {{ choice.employeeCode }} · {{ choice.name }}</div>
@@ -257,21 +271,21 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
                 · เลขบัตรเดิม {{ choice.storedIdMasked || 'ไม่พร้อมแสดง' }}
               </div>
             </div>
-            <div class="choice-actions">
+            <div class="choice-actions" role="radiogroup" :aria-label="`แถว ${choice.row} ${choice.name}`">
               <label class="radio">
-                <input v-model="decisions[choice.row]" type="radio" :value="'keep'" />
+                <input :name="`choice-${choice.row}`" v-model="decisions[choice.row]" type="radio" :value="'keep'" />
                 <span>คงค่าเดิม</span>
               </label>
               <label class="radio">
-                <input v-model="decisions[choice.row]" type="radio" :value="'file'" />
+                <input :name="`choice-${choice.row}`" v-model="decisions[choice.row]" type="radio" :value="'file'" />
                 <span>ใช้ค่าจากไฟล์</span>
               </label>
             </div>
           </div>
         </div>
 
-        <div v-if="preview.adjustments?.length" class="block">
-          <h3 class="block-title">ค่าที่ถูกปรับให้ตรงกับรายการในระบบ</h3>
+        <div v-if="preview.adjustments?.length" class="group">
+          <h3 class="group-title">ค่าที่ถูกปรับให้ตรงกับรายการในระบบ</h3>
           <ul class="plain-list">
             <li v-for="(item, index) in preview.adjustments" :key="index">
               แถว {{ item.row }} · {{ item.employeeCode }} · {{ item.field }}: จาก “{{ item.from }}” เป็น “{{ item.to }}”
@@ -279,8 +293,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </ul>
         </div>
 
-        <div v-if="preview.skipped?.length" class="block">
-          <h3 class="block-title">แถวที่ถูกข้าม ({{ preview.skipped.length }})</h3>
+        <div v-if="preview.skipped?.length" class="group">
+          <h3 class="group-title">แถวที่ถูกข้าม ({{ preview.skipped.length }})</h3>
           <div class="table-wrap">
             <table class="table">
               <thead>
@@ -298,8 +312,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </div>
         </div>
 
-        <div v-if="preview.added?.length" class="block">
-          <h3 class="block-title">จะเพิ่ม {{ preview.added.length }} คน</h3>
+        <div v-if="preview.added?.length" class="group">
+          <h3 class="group-title">จะเพิ่ม {{ preview.added.length }} คน</h3>
           <ul class="plain-list">
             <li v-for="item in preview.added" :key="`add-${item.row}`">
               แถว {{ item.row }} · {{ item.employeeCode }} · {{ item.name }} · {{ item.departmentName }}
@@ -307,8 +321,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </ul>
         </div>
 
-        <div v-if="preview.updated?.length" class="block">
-          <h3 class="block-title">จะอัปเดต {{ preview.updated.length }} คน</h3>
+        <div v-if="preview.updated?.length" class="group">
+          <h3 class="group-title">จะอัปเดต {{ preview.updated.length }} คน</h3>
           <ul class="plain-list">
             <li v-for="item in preview.updated" :key="`upd-${item.row}`">
               แถว {{ item.row }} · {{ item.employeeCode }} · {{ item.name }} · {{ item.departmentName }}
@@ -316,7 +330,7 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </ul>
         </div>
 
-        <p class="hint">
+        <p class="note">
           การตั้งค่าที่ใช้ตรวจไฟล์: ขนาดสูงสุด {{ Math.round(preview.settings.maxFileBytes / 1024 / 1024) }} MB ·
           สูงสุด {{ preview.settings.maxRows }} แถว ·
           ความยาวสูงสุด รหัส {{ preview.settings.maxLengths.employeeCode }},
@@ -351,8 +365,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           <li>ปฏิเสธ {{ result.summary.rejected || 0 }} แถว</li>
         </ul>
 
-        <div v-if="result.rejected?.length" class="block">
-          <h3 class="block-title">แถวที่ถูกปฏิเสธ (เลขบัตรซ้ำกับพนักงานคนอื่น)</h3>
+        <div v-if="result.rejected?.length" class="group">
+          <h3 class="group-title">แถวที่ถูกปฏิเสธ (เลขบัตรซ้ำกับพนักงานคนอื่น)</h3>
           <div class="table-wrap">
             <table class="table">
               <thead>
@@ -370,8 +384,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           </div>
         </div>
 
-        <div v-if="result.skipped?.length" class="block">
-          <h3 class="block-title">แถวที่ไม่ได้บันทึก</h3>
+        <div v-if="result.skipped?.length" class="group">
+          <h3 class="group-title">แถวที่ไม่ได้บันทึก</h3>
           <div class="table-wrap">
             <table class="table">
               <thead>
@@ -411,61 +425,138 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   flex-wrap: wrap;
   gap: 16px;
   align-items: flex-start;
-  justify-content: space-between;
   margin-bottom: 20px;
 }
 
+.head-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #4f46e5, #4338ca);
+  box-shadow: 0 10px 22px rgba(67, 56, 202, 0.28);
+  color: #ffffff;
+  font-size: 30px;
+}
+
+.head-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
 .page-title {
-  font-size: 26px;
-  font-weight: 700;
-  color: #12343b;
+  font-family: 'Prompt', sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #1e1b4b;
   margin: 0 0 6px;
 }
 
 .page-sub {
   margin: 0;
-  max-width: 640px;
-  color: #4c6167;
-  font-size: 14px;
-  line-height: 1.6;
+  max-width: 62ch;
+  color: #334155;
+  font-size: 16px;
+  line-height: 1.55;
 }
 
 .template-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #ffffff;
   /* 3.5:1 on white; the old #cfdcda edge was 1.41:1. */
   border: 1px solid #6f9085;
-  color: #10504e;
-  font-size: 14px;
+  color: #4338ca;
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
 }
 
+.template-link .material-symbols-outlined,
+.file-pick .material-symbols-outlined {
+  font-size: 20px;
+}
+
 .card {
   background: #ffffff;
-  border-radius: 14px;
-  border: 1px solid #e0e8e6;
-  padding: 20px;
+  border-radius: 22px;
+  border: 1px solid #e2e8f0;
+  padding: 22px;
   margin-bottom: 18px;
 }
 
 .card-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
+  font-family: 'Prompt', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1e1b4b;
   margin: 0 0 12px;
 }
 
-.hint {
-  color: #5c7176;
-  font-size: 13px;
+.note {
+  color: #475569;
+  font-size: 14px;
   line-height: 1.7;
   margin: 8px 0;
+}
+
+/* The header row of the spreadsheet the person is about to upload. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 1px;
+  list-style: none;
+  border-radius: 12px;
+  background: #c7d2fe;
+  overflow: hidden;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.column-letter {
+  padding: 4px 12px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.column-name {
+  padding: 10px 12px;
+  color: #1e1b4b;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 .file-row {
@@ -473,31 +564,92 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 10px;
+  margin-top: 18px;
 }
 
 .file-pick {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: #0f3d3e;
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: #4f46e5;
   color: #ffffff;
-  font-size: 14px;
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
 
+/* Invisible but still focusable: display: none took it out of the tab order. */
 .file-pick input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file-pick:has(input:focus-visible) {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
+}
+
+.file-pick:has(input:disabled) {
+  cursor: progress;
+  opacity: 0.7;
 }
 
 .file-name {
   font-size: 14px;
-  color: #12343b;
+  color: #1e1b4b;
   word-break: break-all;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .template-link:hover {
+    background: #eef2ff;
+  }
+
+  .file-pick:hover {
+    background: #4338ca;
+  }
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .head-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 24px;
+  }
+
+  .head-copy {
+    flex-basis: 200px;
+  }
+
+  .page-title {
+    font-size: 28px;
+  }
+
+  .template-link,
+  .file-pick {
+    width: 100%;
+  }
 }
 
 .stats {
@@ -508,7 +660,7 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 }
 
 .stat {
-  background: #f4f8f7;
+  background: #f1f5f9;
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -519,22 +671,44 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 .stat-value {
   font-size: 22px;
   font-weight: 700;
-  color: #0f3d3e;
+  color: #312e81;
 }
 
 .stat-label {
   font-size: 12px;
-  color: #5c7176;
+  color: #475569;
 }
 
-.block {
+/* Vuetify's tonal alert is a 12% tint, so on the page it showed the 3D field
+   through its text. These are the semantic pairs on an opaque fill. */
+.alert-warn,
+.alert-error {
+  border-radius: 14px;
+}
+
+.alert-warn {
+  background-color: #fff2df !important;
+  color: #8a4b06 !important;
+}
+
+.alert-error {
+  background-color: #fdecec !important;
+  color: #a01b1b !important;
+}
+
+.alert-warn :deep(.v-alert__underlay),
+.alert-error :deep(.v-alert__underlay) {
+  display: none;
+}
+
+.group {
   margin: 18px 0;
 }
 
-.block-title {
+.group-title {
   font-size: 14px;
   font-weight: 700;
-  color: #12343b;
+  color: #1e1b4b;
   margin: 0 0 8px;
 }
 
@@ -543,7 +717,7 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   padding-left: 20px;
   font-size: 14px;
   line-height: 1.8;
-  color: #29434a;
+  color: #334155;
 }
 
 .table-wrap {
@@ -560,14 +734,14 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 .table td {
   text-align: left;
   padding: 8px 10px;
-  border-bottom: 1px solid #e6edeb;
+  border-bottom: 1px solid #e2e8f0;
   vertical-align: top;
 }
 
 .table th {
-  background: #f4f8f7;
+  background: #f1f5f9;
   font-weight: 700;
-  color: #12343b;
+  color: #1e1b4b;
 }
 
 .choice-row {
@@ -576,7 +750,7 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   gap: 12px;
   justify-content: space-between;
   align-items: center;
-  border: 1px solid #e6edeb;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 12px;
   margin-bottom: 8px;
@@ -585,12 +759,12 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 .choice-main {
   font-size: 14px;
   font-weight: 600;
-  color: #12343b;
+  color: #1e1b4b;
 }
 
 .choice-sub {
   font-size: 12px;
-  color: #5c7176;
+  color: #475569;
   margin-top: 4px;
   line-height: 1.6;
 }
@@ -605,8 +779,9 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  color: #29434a;
+  min-height: 44px;
+  font-size: 14px;
+  color: #334155;
   cursor: pointer;
 }
 
