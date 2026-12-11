@@ -598,6 +598,31 @@ describe('detail dialog', () => {
 })
 
 describe('requests are unchanged', () => {
+  it('counts only the filters the list was searched with', async () => {
+    stubFetch()
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.deck-count').exists()).toBe(false)
+
+    wrapper.vm.filters.status = 'pending'
+    wrapper.vm.filters.from = '2026-12-01'
+    await flushPromises()
+    expect(wrapper.find('.deck-count').exists()).toBe(false)
+
+    const deckButton = (label) =>
+      wrapper.findAll('.filter-deck button').find((node) => node.text().includes(label))
+    await deckButton('ค้นหา').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.deck-count').text()).toBe('ใช้อยู่ 2')
+    // The chip sits beside the heading, not inside the name of the region.
+    expect(wrapper.find('#hr-leave-filter-title').text()).toBe('ตัวกรอง')
+
+    await deckButton('ล้างตัวกรอง').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.deck-count').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('asks for the same first page of HR requests', async () => {
     stubFetch()
     const wrapper = mountPage()

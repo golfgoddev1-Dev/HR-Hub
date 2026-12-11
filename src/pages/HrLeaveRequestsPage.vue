@@ -337,6 +337,12 @@ async function exportCsv() {
   }
 }
 
+// How many filters the list on screen was loaded with, shown beside the deck
+// title so the active state is visible without opening anything.
+const activeFilterCount = computed(
+  () => Object.values(appliedFilters.value).filter((value) => value !== null && value !== '').length
+)
+
 function resetFilters() {
   filters.value = { departmentId: null, status: null, leaveTypeId: null, from: '', to: '' }
   page.value = 1
@@ -416,7 +422,10 @@ onBeforeUnmount(() => {
       <aside class="rail">
         <section class="filter-deck" aria-labelledby="hr-leave-filter-title">
           <div class="deck-head">
-            <h2 id="hr-leave-filter-title" class="deck-title">ตัวกรอง</h2>
+            <div class="deck-title-row">
+              <h2 id="hr-leave-filter-title" class="deck-title">ตัวกรอง</h2>
+              <span v-if="activeFilterCount" class="deck-count">ใช้อยู่ {{ activeFilterCount }}</span>
+            </div>
             <p class="deck-hint">กรองตามแผนก สถานะ ประเภท และช่วงวันที่</p>
           </div>
 
@@ -469,15 +478,17 @@ onBeforeUnmount(() => {
               />
             </label>
 
-            <label class="field">
-              <span class="label">ตั้งแต่วันที่</span>
-              <input v-model="filters.from" class="input" type="date" />
-            </label>
-
-            <label class="field">
-              <span class="label">ถึงวันที่</span>
-              <input v-model="filters.to" class="input" type="date" />
-            </label>
+            <fieldset class="range">
+              <legend class="label">ช่วงวันที่</legend>
+              <label class="field">
+                <span class="range-label">ตั้งแต่</span>
+                <input v-model="filters.from" class="input" type="date" />
+              </label>
+              <label class="field">
+                <span class="range-label">ถึง</span>
+                <input v-model="filters.to" class="input" type="date" />
+              </label>
+            </fieldset>
           </div>
 
           <div class="filter-actions">
@@ -904,8 +915,8 @@ onBeforeUnmount(() => {
 
 .filter-deck {
   display: grid;
-  gap: 14px;
-  padding: 18px;
+  gap: 18px;
+  padding: 20px;
 }
 
 .deck-head {
@@ -913,15 +924,30 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
+.deck-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .deck-title {
   margin: 0;
-  font: 700 15px/1.3 'Prompt', sans-serif;
+  font: 600 18px/1.3 'Prompt', sans-serif;
   color: var(--indigo-900);
+}
+
+.deck-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--indigo-600);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .deck-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--slate-600);
 }
@@ -929,7 +955,30 @@ onBeforeUnmount(() => {
 .filter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 14px;
+}
+
+/* The two dates are one question, so they share a legend. The desktop rail is
+   too narrow for two date inputs, so they stack there and share a row below
+   1080px, where the deck is wide. */
+.range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.range > legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.range-label {
+  font-size: 13px;
+  color: var(--slate-600);
 }
 
 .field {
@@ -940,7 +989,7 @@ onBeforeUnmount(() => {
 }
 
 .label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--indigo-900);
 }
@@ -954,7 +1003,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.74);
   color: var(--indigo-900);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* Vuetify paints placeholders at 38% opacity (about 2.4:1 on white). The page
@@ -983,7 +1032,16 @@ onBeforeUnmount(() => {
   padding-top: 0;
   padding-bottom: 0;
   color: var(--indigo-900);
-  font-size: 14px;
+  font-size: 15px;
+}
+
+/* Vuetify pins the select's input (which paints the placeholder) to the top of
+   the field; this centres it in the 44px row like the chosen value. */
+.field :deep(.v-select .v-field__input > input) {
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  align-self: center;
 }
 
 /* 0.58 of indigo-900 stays above 3:1 against the input fill, which is what a
@@ -999,9 +1057,11 @@ onBeforeUnmount(() => {
 }
 
 .filter-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--leave-hairline);
 }
 
 .primary-btn,
@@ -1540,6 +1600,11 @@ onBeforeUnmount(() => {
   .filter-grid {
     grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
     gap: 12px 14px;
+  }
+
+  .range {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
