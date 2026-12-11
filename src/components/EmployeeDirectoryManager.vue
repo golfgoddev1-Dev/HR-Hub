@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="manager">
+  <div class="manager" :class="{ 'is-full': props.full }">
     <section class="card">
       <h2 class="card-title">ค้นหาพนักงาน</h2>
       <p class="card-sub">
@@ -477,8 +477,8 @@ onBeforeUnmount(() => {
         />
       </label>
 
-      <p v-if="hint" class="hint">{{ hint }}</p>
-      <p v-if="searching" class="hint">กำลังค้นหา…</p>
+      <p v-if="hint" class="tip">{{ hint }}</p>
+      <p v-if="searching" class="tip">กำลังค้นหา…</p>
       <p v-if="searchError" class="inline-error" role="alert">{{ searchError }}</p>
       <p v-if="saveMessage" class="inline-ok" role="status">{{ saveMessage }}</p>
     </section>
@@ -508,8 +508,11 @@ onBeforeUnmount(() => {
     <section class="card">
       <h2 class="card-title">รายการแผนกและตำแหน่ง</h2>
       <p class="card-sub">เปลี่ยนชื่อรายการที่ใช้ร่วมกันทั้งระบบ · ไม่มีการลบรายการ</p>
-      <p class="note note-strong">{{ RENAME_NOTE }}</p>
-      <p class="hint">{{ RENAME_HINT }}</p>
+      <p class="warn">
+        <span class="material-symbols-outlined" aria-hidden="true">info</span>
+        <span>{{ RENAME_NOTE }}</span>
+      </p>
+      <p class="tip">{{ RENAME_HINT }}</p>
 
       <AppLoader v-if="catalogLoading" label="กำลังโหลดรายการ…" />
       <p v-else-if="catalogError" class="inline-error" role="alert">{{ catalogError }}</p>
@@ -519,8 +522,8 @@ onBeforeUnmount(() => {
 
       <div v-if="!catalogLoading && !catalogError" class="catalog-grid">
         <div class="catalog-block">
-          <h3 class="catalog-title">แผนก</h3>
-          <p v-if="!catalog.departments.length" class="hint">ยังไม่มีรายการแผนก</p>
+          <h3 class="catalog-title">แผนก <span class="count">{{ catalog.departments.length }}</span></h3>
+          <p v-if="!catalog.departments.length" class="tip">ยังไม่มีรายการแผนก</p>
           <ul v-else class="catalog-list">
             <li v-for="dept in catalog.departments" :key="dept.id" class="catalog-item">
               <template v-if="renaming.kind === 'departments' && renaming.id === dept.id">
@@ -557,8 +560,8 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="catalog-block">
-          <h3 class="catalog-title">ตำแหน่ง</h3>
-          <p v-if="!catalog.positions.length" class="hint">ยังไม่มีรายการตำแหน่ง</p>
+          <h3 class="catalog-title">ตำแหน่ง <span class="count">{{ catalog.positions.length }}</span></h3>
+          <p v-if="!catalog.positions.length" class="tip">ยังไม่มีรายการตำแหน่ง</p>
           <ul v-else class="catalog-list">
             <li v-for="pos in catalog.positions" :key="pos.id" class="catalog-item">
               <template v-if="renaming.kind === 'positions' && renaming.id === pos.id">
@@ -603,7 +606,7 @@ onBeforeUnmount(() => {
       @update:model-value="onDialogModel"
       @after-leave="onDialogClosed"
     >
-      <v-card v-if="selected" class="editor-card">
+      <v-card v-if="selected" class="editor-card" :class="{ 'is-full': props.full }">
         <div class="dialog-head">
           <div class="dialog-head-text">
             <h2 class="dialog-title">แก้ไขข้อมูลพนักงาน</h2>
@@ -795,6 +798,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* HR (is-full) wears the indigo system; the meeting controller shares this
+   component and keeps its teal. The dialog is teleported, so it needs the
+   tokens too. */
+.manager,
+.editor-card {
+  --ink: #12343b;
+  --ink-muted: #475569;
+  --accent: #176c5b;
+  --accent-deep: #115447;
+  --wash: #f0f7f6;
+  --line: #e0e8e6;
+  --control-line: #6f9085;
+}
+
+.manager.is-full,
+.editor-card.is-full {
+  --ink: #1e1b4b;
+  --accent: #4f46e5;
+  --accent-deep: #4338ca;
+  --wash: #eef2ff;
+  --line: #e2e8f0;
+  --control-line: rgba(30, 27, 75, 0.52);
+}
+
 .manager {
   display: flex;
   flex-direction: column;
@@ -803,22 +830,23 @@ onBeforeUnmount(() => {
 
 .card {
   background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px;
 }
 
 .card-title {
   margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
+  font-family: 'Prompt', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .card-sub {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--ink-muted);
   line-height: 1.6;
 }
 
@@ -826,30 +854,34 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  /* The padding moved into the row height: the input inside fills the 44px
-     target instead of the row growing by it. */
-  min-height: 44px;
-  color: #5c7176;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  padding: 0 12px;
-  background: #f8fbfa;
+  /* The input inside fills the row, so the whole row is the target. */
+  min-height: 52px;
+  color: var(--accent-deep);
+  border: 1px solid var(--control-line);
+  border-radius: 14px;
+  padding: 0 14px;
+  background: #ffffff;
+}
+
+.search:focus-within {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
 }
 
 .search input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: 50px;
   border: none;
   outline: none;
   background: transparent;
   font-family: inherit;
-  font-size: 15px;
-  color: #12343b;
+  font-size: 16px;
+  color: var(--ink);
 }
 
-/* The browser's own placeholder grey is #757575: 4.43:1 on this #f8fbfa fill.
-   Slate-600 is the placeholder ink the rest of the app uses and reaches 7.28:1. */
+/* The browser's own placeholder grey is #757575, which is under 4.5:1 on a
+   light fill. Slate-600 is the placeholder ink the rest of the app uses. */
 .search input::placeholder {
   color: #475569;
   opacity: 1;
@@ -859,38 +891,48 @@ onBeforeUnmount(() => {
   display: inline-flex;
 }
 
-.hint {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: #5c7176;
-}
-
+.tip,
 .note {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-muted);
 }
 
-.note-strong {
-  color: #8a4b00;
+.warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.5;
+}
+
+.warn .material-symbols-outlined {
+  flex: none;
+  font-size: 20px;
 }
 
 .empty {
+  padding: 16px 18px;
   font-size: 14px;
-  color: #5c7176;
-  padding: 4px;
+  color: var(--ink-muted);
 }
 
 .inline-error {
   margin: 10px 0 0;
-  font-size: 13px;
-  color: #b3261e;
+  font-size: 14px;
+  color: #a01b1b;
 }
 
 .inline-ok {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: #1c6b3f;
 }
 
@@ -904,28 +946,32 @@ onBeforeUnmount(() => {
 }
 
 .list-head {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  color: #5c7176;
+  color: var(--ink-muted);
   padding: 4px 6px 10px;
-  border-bottom: 1px solid #e6edeb;
+  border-bottom: 1px solid var(--line);
 }
 
 .list-row {
-  padding: 10px 6px;
-  border-bottom: 1px solid #eef3f2;
-  font-size: 14px;
-  color: #12343b;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--ink);
 }
 
 .list-row:last-child {
   border-bottom: none;
 }
 
+.cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  letter-spacing: 0.03em;
+  font-family: 'IBM Plex Sans', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .name {
@@ -939,7 +985,7 @@ onBeforeUnmount(() => {
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 32px);
-  border-radius: 14px;
+  border-radius: 22px;
   background: #ffffff;
   display: flex;
   flex-direction: column;
@@ -953,7 +999,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px 12px;
-  border-bottom: 1px solid #eef3f2;
+  border-bottom: 1px solid var(--line);
 }
 
 .dialog-head-text {
@@ -962,27 +1008,28 @@ onBeforeUnmount(() => {
 
 .dialog-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
+  font-family: 'Prompt', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .dialog-sub {
   margin: 4px 0 0;
-  font-size: 13px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-muted);
   word-break: break-word;
 }
 
 .dialog-close {
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid #cfdcda;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--control-line);
   background: #ffffff;
-  color: #3d4f49;
-  font-size: 20px;
+  color: var(--ink);
+  font-size: 22px;
   line-height: 1;
   cursor: pointer;
 }
@@ -1011,8 +1058,7 @@ onBeforeUnmount(() => {
   margin: 0 0 14px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #f6faf8;
-  border: 1px solid #eef3f2;
+  background: var(--wash);
 }
 
 .who-row {
@@ -1024,13 +1070,12 @@ onBeforeUnmount(() => {
 }
 
 .who-row dt {
-  color: #5c7176;
-  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .who-row dd {
   margin: 0;
-  color: #12343b;
+  color: var(--ink);
   font-weight: 600;
   word-break: break-word;
 }
@@ -1049,48 +1094,54 @@ onBeforeUnmount(() => {
 }
 
 .field-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: #3d4f49;
+  color: var(--ink);
 }
 
 .field-hint {
+  font-size: 13px;
   font-weight: 400;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .field input,
 .field select {
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   box-sizing: border-box;
   padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
   background: #ffffff;
   font-family: inherit;
-  font-size: 14px;
-  color: #12343b;
+  font-size: 16px;
+  color: var(--ink);
 }
 
 .field input:disabled,
 .field select:disabled {
-  background: #f2f4f6;
-  color: #8a9793;
+  background: #f1f5f9;
+  color: #475569;
 }
 
 .field-error {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: #b3261e;
+  color: #a01b1b;
 }
 
 .btn {
-  font-family: inherit;
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
   font-weight: 600;
-  border-radius: 10px;
-  padding: 10px 16px;
+  border-radius: 12px;
+  padding: 8px 16px;
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -1101,49 +1152,68 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: #176c5b;
+  background: var(--accent);
   color: #ffffff;
 }
 
 .btn-ghost {
   background: #ffffff;
-  border-color: #cfdcda;
-  color: #115447;
+  border-color: var(--control-line);
+  color: var(--accent-deep);
 }
 
 .btn-small {
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.btn:focus-visible,
+.dialog-close:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible,
+.rename-input:focus-visible {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
 }
 
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 14px;
+  align-items: start;
+  gap: 24px;
+  margin-top: 18px;
 }
 
 .catalog-block {
-  border: 1px solid #eef3f2;
-  border-radius: 12px;
-  padding: 12px 14px;
   min-width: 0;
 }
 
 .catalog-title {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #115447;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--accent);
+  font-family: 'Prompt', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.count {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--accent-deep);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .catalog-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .catalog-item {
@@ -1152,15 +1222,13 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: #f8fbfa;
-  border: 1px solid #eef1ef;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .catalog-name {
-  font-size: 14px;
-  color: #12343b;
+  font-size: 15px;
+  color: var(--ink);
   font-weight: 600;
   word-break: break-word;
   min-width: 0;
@@ -1174,12 +1242,23 @@ onBeforeUnmount(() => {
 .rename-input {
   flex: 1;
   min-width: 140px;
-  padding: 8px 10px;
-  border: 1px solid #176c5b;
-  border-radius: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
   font-family: inherit;
-  font-size: 14px;
-  color: #12343b;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--wash);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-deep);
+  }
 }
 
 @media (max-width: 860px) {
@@ -1195,22 +1274,26 @@ onBeforeUnmount(() => {
   .list-row {
     grid-template-columns: 1fr;
     gap: 4px;
-    border: 1px solid #e6edeb;
-    border-radius: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
     margin-bottom: 8px;
     padding: 12px;
   }
 
+  .list-row:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
   .cell {
     display: grid;
-    grid-template-columns: 96px 1fr;
+    grid-template-columns: 96px minmax(0, 1fr);
     gap: 8px;
   }
 
   .cell::before {
     content: attr(data-label);
-    font-size: 12px;
-    color: #5c7176;
+    font-size: 13px;
+    color: var(--ink-muted);
     font-weight: 500;
   }
 
@@ -1225,6 +1308,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
+  .card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
   .editor-card {
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 24px);

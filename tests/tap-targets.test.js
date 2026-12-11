@@ -29,6 +29,7 @@ const CASES = [
   { file: 'src/components/AdminNav.vue', selector: '.nav-link', properties: ['min-height'] },
   { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.search', properties: ['min-height'] },
   { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.search input', properties: ['min-height'] },
+  { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.btn', properties: ['min-height'] },
   // pages with a back link or a reveal toggle
   { file: 'src/pages/SetPinPage.vue', selector: '.toggle', properties: ['height', 'min-width'] },
   { file: 'src/pages/SetPinPage.vue', selector: '.back-link', properties: ['min-height'] },

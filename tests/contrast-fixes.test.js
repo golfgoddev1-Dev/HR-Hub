@@ -165,3 +165,27 @@ describe('the employee import file picker', () => {
     expect(body).not.toContain('visibility: hidden')
   })
 })
+
+describe('the employee directory palettes', () => {
+  // The control line rgba(30,27,75,0.52) composited over white is #8a899b.
+  it('keeps the HR and meeting controller inks and borders above the floor', () => {
+    const css = styles(SEARCH)
+    for (const token of ['--accent-deep: #4338ca', '--wash: #eef2ff', '--control-line: rgba(30, 27, 75, 0.52)']) {
+      expect(css).toContain(token)
+    }
+    for (const [ink, fill] of [
+      ['#1e1b4b', '#eef2ff'],
+      ['#4338ca', '#eef2ff'],
+      ['#4338ca', '#ffffff'],
+      ['#ffffff', '#4f46e5'],
+      ['#12343b', '#f0f7f6'],
+      ['#115447', '#f0f7f6'],
+      ['#ffffff', '#176c5b'],
+    ]) {
+      expect(contrast(ink, fill), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const border of ['#8a899b', BORDER]) {
+      expect(contrast(border, '#ffffff'), border).toBeGreaterThanOrEqual(3)
+    }
+  })
+})
