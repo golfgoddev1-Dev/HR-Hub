@@ -187,22 +187,26 @@ onMounted(async () => {
 <template>
   <main class="page">
     <header class="head">
-      <div class="heading">
-        <p class="eyebrow">ฝ่ายบุคคล</p>
-        <h1 class="title">รายละเอียดพนักงาน</h1>
-        <p class="sub">
-          ข้อมูลสำหรับ HR · เลขบัตรประชาชนแสดงเฉพาะ 4 หลักท้ายตามค่าเริ่มต้น
-        </p>
-      </div>
-
-      <div class="controls">
+      <nav class="controls" aria-label="การนำทางของหน้านี้">
         <RouterLink :to="backTarget" class="control control-back">
-          <span class="control-arrow" aria-hidden="true">←</span>
+          <span class="material-symbols-outlined control-arrow" aria-hidden="true">arrow_back</span>
           <span>กลับไปหน้าค้นหารายชื่อพนักงาน</span>
         </RouterLink>
-        <RouterLink to="/hr/employees/import" class="control">
+        <RouterLink to="/hr/employees/import" class="control control-import">
+          <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
           <span>กลับไปหน้านำเข้า</span>
         </RouterLink>
+      </nav>
+
+      <div class="heading">
+        <span class="heading-mark material-symbols-outlined" aria-hidden="true">badge</span>
+        <div class="heading-copy">
+          <h1 class="title">รายละเอียดพนักงาน</h1>
+          <p class="privacy">
+            <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+            <span>เลขบัตรประชาชนแสดงเฉพาะ 4 หลักท้ายตามค่าเริ่มต้น</span>
+          </p>
+        </div>
       </div>
     </header>
 
@@ -368,7 +372,6 @@ onMounted(async () => {
        indigo-900 on glass 15.9, slate-600 7.1, indigo-700 7.6,
        control border 3.3, white on indigo-600 6.29, error 8.0 on glass. */
   --ink: #1e1b4b;
-  --ink-body: #334155;
   --ink-muted: #475569;
   --accent: #4f46e5;
   --accent-deep: #4338ca;
@@ -388,18 +391,23 @@ onMounted(async () => {
   background: transparent;
 }
 
-/* Two controls in the header on a wide screen, stacked under the title on a
-   phone. Both are real links with a 44px target. */
+/* The masthead: where to go on the first row, where you are on the second. The
+   app-wide recipe in styles.css gives .head its glass, but pads and rounds it
+   only under main.content, so this page does both itself. */
 .head {
   display: grid;
-  gap: 16px;
-  padding: 0 4px;
+  padding: 10px 22px 22px;
+  border-radius: var(--radius-panel);
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .control {
@@ -408,17 +416,33 @@ onMounted(async () => {
   gap: 8px;
   min-height: var(--tap);
   padding: 0 14px;
-  border: 1px solid var(--control-line);
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
   color: var(--accent-deep);
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.4;
   text-decoration: none;
   transition:
     background-color var(--motion-release) ease,
     border-color var(--motion-release) ease;
+}
+
+/* Back is a quiet text link on the column's left edge; import is the one
+   outlined button. */
+.control-back {
+  margin-left: -10px;
+  padding: 0 10px;
+}
+
+.control-import {
+  border-color: var(--control-line);
+  background: #ffffff;
+}
+
+.control .material-symbols-outlined {
+  font-size: 20px;
 }
 
 .control:focus-visible {
@@ -427,34 +451,35 @@ onMounted(async () => {
 }
 
 .control-arrow {
-  display: inline-block;
   transition: transform var(--motion-release) ease;
 }
 
-@media (min-width: 760px) {
-  .head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-  }
-
-  .controls {
-    justify-content: flex-end;
-    max-width: 340px;
-  }
+.heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding-top: 18px;
 }
 
-.eyebrow {
-  margin: 0 0 8px;
-  font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
+.heading-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 10px 22px rgba(67, 56, 202, 0.28);
+  color: #ffffff;
+  font-size: 30px;
+}
+
+.heading-copy {
+  min-width: 0;
 }
 
 .title {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-family: 'Prompt', sans-serif;
   font-size: 30px;
   font-weight: 600;
@@ -463,12 +488,23 @@ onMounted(async () => {
   color: var(--ink);
 }
 
-.sub {
+.privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  max-width: 56ch;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink-body);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #eef2ff;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.privacy .material-symbols-outlined {
+  flex: none;
+  color: var(--accent-deep);
+  font-size: 18px;
 }
 
 .hint {
@@ -739,8 +775,12 @@ onMounted(async () => {
 
 @media (hover: hover) and (pointer: fine) {
   .control:hover {
-    background-color: rgba(79, 70, 229, 0.07);
+    background-color: #eef2ff;
     border-color: rgba(79, 70, 229, 0.35);
+  }
+
+  .control-import:hover {
+    border-color: var(--accent);
   }
 
   .control-back:hover .control-arrow {
@@ -762,8 +802,24 @@ onMounted(async () => {
     padding: 20px 0 56px;
   }
 
+  .head {
+    padding: 10px 16px 18px;
+    border-radius: 18px;
+  }
+
   .title {
     font-size: 28px;
+  }
+
+  .heading {
+    gap: 12px;
+  }
+
+  .heading-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 24px;
   }
 
   .panel {
@@ -776,7 +832,7 @@ onMounted(async () => {
     gap: 2px;
   }
 
-  .control {
+  .control-import {
     width: 100%;
     justify-content: center;
   }
