@@ -13,6 +13,7 @@ import { CERTIFICATE_BUCKET, isCertificatePath } from "./leave-attachment.js";
 import { getRequiredEnv } from "./env.js";
 import { isMissingTableError } from "./pg-errors.js";
 import { readLeaveSettings } from "./leave-settings.js";
+import { spend } from "./subrequest-budget.js";
 
 export const CERT_CLEANUP_CRON = "0 2 * * *";
 export const CERT_BUCKET = "leave-certificates";
@@ -126,21 +127,54 @@ export async function deleteStorageObjects(env, paths, bucket = CERT_BUCKET) {
   return { ok: response.ok || response.status === 404, status: response.status };
 }
 
+/** A budget stop is a normal outcome: log it, keep the rows, throw nothing. */
+function logBudgetStop(summary, startedAt) {
+  console.log("[maintenance-cleanup]", {
+    table: LEAVE_REQUESTS_TABLE,
+    deleted: summary.deleted,
+    cleared: summary.cleared,
+    durationMs: Math.max(0, Date.now() - startedAt),
+    stopped: "subrequest budget",
+  });
+}
+
 /**
  * One cleanup pass. Never throws: a failure is reported in the summary so the
  * scheduler can log it and the next run retries the same rows.
  */
-export async function runCertificateCleanup(env, now = new Date()) {
-  const summary = { selected: 0, deleted: 0, cleared: 0, failed: 0, configured: false };
+export async function runCertificateCleanup(env, now = new Date(), { budget = null } = {}) {
+  const startedAt = Date.now();
+  const summary = {
+    selected: 0,
+    deleted: 0,
+    cleared: 0,
+    failed: 0,
+    configured: false,
+    stopped: false,
+  };
 
   let db;
   try {
     db = createDb(env);
+
+    // One subrequest for the settings read, one for the row select. A smaller
+    // budget stops before the call and leaves every row for the next run.
+    if (spend(budget, 1) === false) {
+      summary.stopped = true;
+      logBudgetStop(summary, startedAt);
+      return summary;
+    }
+
     const settings = await readLeaveSettings(db);
     summary.configured = settings.configured;
 
     let rows = [];
     try {
+      if (spend(budget, 1) === false) {
+        summary.stopped = true;
+        logBudgetStop(summary, startedAt);
+        return summary;
+      }
       rows = await db.select(LEAVE_REQUESTS_TABLE, {
         columns: "id,medical_certificate_url,created_at",
         filters: [["medical_certificate_url", "not.is", null]],
@@ -164,6 +198,13 @@ export async function runCertificateCleanup(env, now = new Date()) {
 
     let storageDeleted = true;
     if (withPath.length > 0) {
+      // The Storage DELETE is one more subrequest. Without room for it nothing
+      // is deleted, so no row is cleared before its object is gone.
+      if (spend(budget, 1) === false) {
+        summary.stopped = true;
+        logBudgetStop(summary, startedAt);
+        return summary;
+      }
       const result = await deleteStorageObjects(
         env,
         withPath.map((item) => item.path)
@@ -181,6 +222,12 @@ export async function runCertificateCleanup(env, now = new Date()) {
     const nowIso = new Date(now).toISOString();
     for (const item of clearable) {
       if (!item.id) continue;
+      // One update per cleared row. Stop when the shared budget is spent; the
+      // row keeps its URL and the next run clears it.
+      if (spend(budget, 1) === false) {
+        summary.stopped = true;
+        break;
+      }
       const updated = await db.update(
         LEAVE_REQUESTS_TABLE,
         { medical_certificate_url: null, updated_at: nowIso },
@@ -194,6 +241,7 @@ export async function runCertificateCleanup(env, now = new Date()) {
       summary.cleared += 1;
     }
 
+    if (summary.stopped) logBudgetStop(summary, startedAt);
     return summary;
   } catch (error) {
     console.error("[cert-cleanup-error]", { name: error?.name, code: error?.code });

@@ -11,6 +11,7 @@
 import { createDb } from "../db.js";
 import { certificateStoragePath, deleteStorageObjects } from "../leave-retention.js";
 import { readLeaveSettings } from "../leave-settings.js";
+import { createBudget, spend } from "../subrequest-budget.js";
 
 export const AUTH_SESSION_RETENTION_DAYS = 30;
 export const AUDIT_RETENTION_DAYS = 365;
@@ -39,7 +40,7 @@ export function retentionCutoff(now, retentionDays) {
   return new Date(moment.getTime() - retentionDays * 86400000).toISOString();
 }
 
-function logSummary(table, deleted, startedAt, cutoff = null) {
+function logSummary(table, deleted, startedAt, cutoff = null, stopped = false) {
   const entry = {
     table,
     deleted,
@@ -48,6 +49,9 @@ function logSummary(table, deleted, startedAt, cutoff = null) {
   // The new date-range jobs also record the cutoff date; the two existing jobs
   // keep their exact three-key entry.
   if (typeof cutoff === "string" && cutoff.length > 0) entry.cutoff = cutoff;
+  // A run that used its whole budget stopped on purpose: the rows stay for the
+  // next day, and nothing is logged as an error.
+  if (stopped) entry.stopped = "subrequest budget";
   console.log("[maintenance-cleanup]", entry);
 }
 
@@ -79,11 +83,18 @@ function logFailure(table, error) {
  * them in sequence, each condition being an AND-ed PostgREST filter list. The
  * shared `maxRows` cap covers the whole call, not each condition.
  */
-async function purgeInBatches(db, table, conditions, cutoff, maxRows) {
+async function purgeInBatches(db, table, conditions, cutoff, maxRows, budget = null) {
   let deleted = 0;
+  let stopped = false;
 
   for (const condition of conditions) {
-    while (deleted < maxRows) {
+    while (deleted < maxRows && stopped === false) {
+      // Each request is paid for before it is made, so a parallel job cannot
+      // take the last unit of a shared budget first.
+      if (spend(budget, 1) === false) {
+        stopped = true;
+        break;
+      }
       const batchLimit = Math.min(CLEANUP_BATCH_SIZE, maxRows - deleted);
       const rows = await db.select(table, {
         columns: "id",
@@ -97,6 +108,10 @@ async function purgeInBatches(db, table, conditions, cutoff, maxRows) {
         .filter((id) => typeof id === "string" && id.length > 0);
       if (ids.length === 0) break;
 
+      if (spend(budget, 1) === false) {
+        stopped = true;
+        break;
+      }
       const removed = await db.remove(
         table,
         [["id", "in", ids]],
@@ -116,19 +131,24 @@ async function purgeInBatches(db, table, conditions, cutoff, maxRows) {
       if (count === 0 || ids.length < batchLimit) break;
     }
 
-    if (deleted >= maxRows) break;
+    if (deleted >= maxRows || stopped) break;
   }
 
-  return deleted;
+  return { deleted, stopped };
 }
 
 /** Deletes sessions expired or revoked for more than 30 days. Never throws. */
-export async function purgeOldAuthSessions(db, now = new Date()) {
+export async function purgeOldAuthSessions(
+  db,
+  now = new Date(),
+  { budget = null } = {}
+) {
   const startedAt = Date.now();
   let deleted = 0;
+  let stopped = false;
   try {
     const cutoff = retentionCutoff(now, AUTH_SESSION_RETENTION_DAYS);
-    deleted = await purgeInBatches(
+    const result = await purgeInBatches(
       db,
       AUTH_SESSIONS_TABLE,
       [
@@ -145,9 +165,12 @@ export async function purgeOldAuthSessions(db, now = new Date()) {
         },
       ],
       cutoff,
-      CLEANUP_MAX_ROWS
+      CLEANUP_MAX_ROWS,
+      budget
     );
-    logSummary(AUTH_SESSIONS_TABLE, deleted, startedAt);
+    deleted = result.deleted;
+    stopped = result.stopped;
+    logSummary(AUTH_SESSIONS_TABLE, deleted, startedAt, null, stopped);
   } catch (error) {
     logFailure(AUTH_SESSIONS_TABLE, error);
   }
@@ -155,12 +178,17 @@ export async function purgeOldAuthSessions(db, now = new Date()) {
 }
 
 /** Deletes audit rows older than AUDIT_RETENTION_DAYS. Never throws. */
-export async function purgeOldAuditLogs(db, now = new Date()) {
+export async function purgeOldAuditLogs(
+  db,
+  now = new Date(),
+  { budget = null } = {}
+) {
   const startedAt = Date.now();
   let deleted = 0;
+  let stopped = false;
   try {
     const cutoff = retentionCutoff(now, AUDIT_RETENTION_DAYS);
-    deleted = await purgeInBatches(
+    const result = await purgeInBatches(
       db,
       AUDIT_LOGS_TABLE,
       [
@@ -170,9 +198,12 @@ export async function purgeOldAuditLogs(db, now = new Date()) {
         },
       ],
       cutoff,
-      CLEANUP_MAX_ROWS
+      CLEANUP_MAX_ROWS,
+      budget
     );
-    logSummary(AUDIT_LOGS_TABLE, deleted, startedAt);
+    deleted = result.deleted;
+    stopped = result.stopped;
+    logSummary(AUDIT_LOGS_TABLE, deleted, startedAt, null, stopped);
   } catch (error) {
     logFailure(AUDIT_LOGS_TABLE, error);
   }
@@ -180,12 +211,17 @@ export async function purgeOldAuditLogs(db, now = new Date()) {
 }
 
 /** Deletes sent/failed/cancelled queue rows older than 30 days. Never throws. */
-export async function purgeOldNotificationQueue(db, now = new Date()) {
+export async function purgeOldNotificationQueue(
+  db,
+  now = new Date(),
+  { budget = null } = {}
+) {
   const startedAt = Date.now();
   let deleted = 0;
+  let stopped = false;
   try {
     const cutoff = retentionCutoff(now, NOTIFICATION_QUEUE_RETENTION_DAYS);
-    deleted = await purgeInBatches(
+    const result = await purgeInBatches(
       db,
       NOTIFICATION_QUEUE_TABLE,
       [
@@ -199,9 +235,12 @@ export async function purgeOldNotificationQueue(db, now = new Date()) {
         },
       ],
       cutoff,
-      CLEANUP_MAX_ROWS
+      CLEANUP_MAX_ROWS,
+      budget
     );
-    logSummary(NOTIFICATION_QUEUE_TABLE, deleted, startedAt, cutoff);
+    deleted = result.deleted;
+    stopped = result.stopped;
+    logSummary(NOTIFICATION_QUEUE_TABLE, deleted, startedAt, cutoff, stopped);
   } catch (error) {
     logFailure(NOTIFICATION_QUEUE_TABLE, error);
   }
@@ -217,14 +256,15 @@ export async function purgeOldNotificationQueue(db, now = new Date()) {
 export async function purgeOldApprovalTokens(
   db,
   now = new Date(),
-  { maxRows = CLEANUP_MAX_ROWS } = {}
+  { maxRows = CLEANUP_MAX_ROWS, budget = null } = {}
 ) {
   const startedAt = Date.now();
   let deleted = 0;
+  let stopped = false;
   try {
     const cutoff = retentionCutoff(now, APPROVAL_TOKEN_RETENTION_DAYS);
     const nowIso = now.toISOString();
-    deleted = await purgeInBatches(
+    const result = await purgeInBatches(
       db,
       APPROVAL_TOKENS_TABLE,
       [
@@ -251,9 +291,12 @@ export async function purgeOldApprovalTokens(
         },
       ],
       cutoff,
-      maxRows
+      maxRows,
+      budget
     );
-    logSummary(APPROVAL_TOKENS_TABLE, deleted, startedAt, cutoff);
+    deleted = result.deleted;
+    stopped = result.stopped;
+    logSummary(APPROVAL_TOKENS_TABLE, deleted, startedAt, cutoff, stopped);
   } catch (error) {
     logFailure(APPROVAL_TOKENS_TABLE, error);
   }
@@ -273,7 +316,7 @@ export async function purgeOldApprovalTokens(
 export async function purgeOldLeaveData(
   db,
   now = new Date(),
-  { enabled = null, retentionDays = null, dryRun = false, env = null } = {}
+  { enabled = null, retentionDays = null, dryRun = false, env = null, budget = null } = {}
 ) {
   const startedAt = Date.now();
   const summary = {
@@ -284,6 +327,7 @@ export async function purgeOldLeaveData(
     notifications: 0,
     certificates: 0,
     skipped: 0,
+    stopped: false,
   };
 
   const days = parseLeaveRetentionDays(retentionDays);
@@ -344,7 +388,15 @@ export async function purgeOldLeaveData(
     const seen = new Set();
     let scanned = 0;
 
-    while (summary.leaveRequests < CLEANUP_MAX_ROWS && scanned < CLEANUP_MAX_ROWS) {
+    while (
+      summary.leaveRequests < CLEANUP_MAX_ROWS &&
+      scanned < CLEANUP_MAX_ROWS &&
+      summary.stopped === false
+    ) {
+      if (spend(budget, 1) === false) {
+        summary.stopped = true;
+        break;
+      }
       const batchLimit = Math.min(
         CLEANUP_BATCH_SIZE,
         CLEANUP_MAX_ROWS - scanned,
@@ -366,6 +418,10 @@ export async function purgeOldLeaveData(
       scanned += fresh.length;
 
       const ids = fresh.map((row) => row.id);
+      if (spend(budget, 1) === false) {
+        summary.stopped = true;
+        break;
+      }
       const notices = await db.select(NOTIFICATION_QUEUE_TABLE, {
         columns: "id,leave_request_id,status",
         filters: [["leave_request_id", "in", ids]],
@@ -389,6 +445,11 @@ export async function purgeOldLeaveData(
       if (withPath.length > 0) {
         let storageOk = false;
         if (env) {
+          // The Storage DELETE is one more subrequest, taken before it is made.
+          if (spend(budget, 1) === false) {
+            summary.stopped = true;
+            break;
+          }
           const result = await deleteStorageObjects(
             env,
             withPath.map((row) => certificateStoragePath(row.medical_certificate_url))
@@ -416,6 +477,10 @@ export async function purgeOldLeaveData(
         .map((row) => row.id);
 
       for (const chunk of chunksById(noticeIds)) {
+        if (spend(budget, 1) === false) {
+          summary.stopped = true;
+          break;
+        }
         const removed = await db.remove(
           NOTIFICATION_QUEUE_TABLE,
           [["id", "in", chunk]],
@@ -430,6 +495,10 @@ export async function purgeOldLeaveData(
       }
 
       for (const chunk of chunksById(deletableIds)) {
+        if (spend(budget, 1) === false) {
+          summary.stopped = true;
+          break;
+        }
         const removed = await db.remove(LEAVE_REQUESTS_TABLE, [["id", "in", chunk]], {
           returning: true,
           columns: "id",
@@ -443,8 +512,20 @@ export async function purgeOldLeaveData(
       }
     }
 
-    logSummary(LEAVE_REQUESTS_TABLE, summary.leaveRequests, startedAt, cutoff);
-    logSummary(NOTIFICATION_QUEUE_TABLE, summary.notifications, startedAt, cutoff);
+    logSummary(
+      LEAVE_REQUESTS_TABLE,
+      summary.leaveRequests,
+      startedAt,
+      cutoff,
+      summary.stopped
+    );
+    logSummary(
+      NOTIFICATION_QUEUE_TABLE,
+      summary.notifications,
+      startedAt,
+      cutoff,
+      summary.stopped
+    );
   } catch (error) {
     logFailure(LEAVE_REQUESTS_TABLE, error);
   }
@@ -465,7 +546,9 @@ function chunksById(ids) {
  * One daily pass. A failure in one table is caught inside its own purge, so the
  * other tables still run and the scheduled handler is never rejected.
  */
-export async function runDataCleanup(env, now = new Date()) {
+export async function runDataCleanup(env, now = new Date(), { budget = null } = {}) {
+  // One budget for every purge in this run: they share one invocation.
+  const sharedBudget = budget ?? createBudget();
   let db;
   try {
     db = createDb(env);
@@ -480,23 +563,28 @@ export async function runDataCleanup(env, now = new Date()) {
     };
   }
 
-  const authSessions = await purgeOldAuthSessions(db, now);
-  const auditLogs = await purgeOldAuditLogs(db, now);
-  const notificationQueue = await purgeOldNotificationQueue(db, now);
-  const approvalTokens = await purgeOldApprovalTokens(db, now);
+  const authSessions = await purgeOldAuthSessions(db, now, { budget: sharedBudget });
+  const auditLogs = await purgeOldAuditLogs(db, now, { budget: sharedBudget });
+  const notificationQueue = await purgeOldNotificationQueue(db, now, {
+    budget: sharedBudget,
+  });
+  const approvalTokens = await purgeOldApprovalTokens(db, now, { budget: sharedBudget });
 
   // The stored row is the only source for the leave window. A read failure
   // leaves the job disabled for this run; only the error code is logged.
   let leaveSettings = null;
-  try {
-    leaveSettings = await readLeaveSettings(db);
-  } catch (error) {
-    logFailure(LEAVE_REQUESTS_TABLE, error);
+  if (spend(sharedBudget, 1)) {
+    try {
+      leaveSettings = await readLeaveSettings(db);
+    } catch (error) {
+      logFailure(LEAVE_REQUESTS_TABLE, error);
+    }
   }
   const leaveRetention = await purgeOldLeaveData(db, now, {
     enabled: leaveSettings?.leaveRetentionEnabled === true,
     retentionDays: leaveSettings?.leaveRetentionDays ?? null,
     env,
+    budget: sharedBudget,
   });
   return { authSessions, auditLogs, notificationQueue, approvalTokens, leaveRetention };
 }

@@ -14,6 +14,7 @@ import {
   runDataCleanup,
 } from "./maintenance/cleanup.js";
 import { NOTIFICATION_CRON, runNotificationQueue } from "./push/queue.js";
+import { createBudget } from "./subrequest-budget.js";
 
 /** Runs both daily jobs under waitUntil, or waits a bounded time if absent. */
 async function runScheduledMaintenance(ctx, job) {
@@ -63,13 +64,17 @@ export default {
     // never blocks the other or the scheduled run.
     if (cron === CERT_CLEANUP_CRON) {
       const now = new Date(event.scheduledTime);
+      // Workers Free allows 50 subrequests per invocation and both jobs run in
+      // this one, so they share a single budget (48, leaving 2 spare). A job
+      // that runs out stops cleanly; its rows stay for the next run.
+      const budget = createBudget();
       await runScheduledMaintenance(
         ctx,
         Promise.all([
-          runCertificateCleanup(env, now).catch((error) => {
+          runCertificateCleanup(env, now, { budget }).catch((error) => {
             console.error("[cert-cleanup-error]", error?.code ?? error?.name);
           }),
-          runDataCleanup(env, now).catch((error) => {
+          runDataCleanup(env, now, { budget }).catch((error) => {
             console.error("[data-cleanup-error]", error?.code ?? error?.name);
           }),
         ])
