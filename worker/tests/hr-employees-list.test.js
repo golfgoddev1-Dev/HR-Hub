@@ -239,7 +239,11 @@ test("HR searches employees by name without any national ID in the response", as
   // credentials read is the session guard's must_change_pin lookup.
   const credentialReads = fake.calls.filter(
     (call) =>
-      call.url.includes("employee_credentials") && !call.url.includes("select=must_change_pin")
+      call.url.includes("employee_credentials") &&
+      !call.url.includes("select=must_change_pin") &&
+      // The session read embeds the PIN flag; only a standalone credentials
+      // read would mean the list itself asked for credential columns.
+      !call.url.includes("employee_credentials(")
   );
   assert.deepEqual(credentialReads, []);
   assert.equal(/national/i.test(text), false);

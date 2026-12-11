@@ -354,7 +354,12 @@ test("HR searches an employee and sees department and position, with no ID card 
   // The directory itself never reads credentials; the only credentials read is the
   // role guard's must_change_pin lookup.
   const credentialReads = fake.calls.filter(
-    (call) => call.url.includes("employee_credentials") && !call.url.includes("select=must_change_pin")
+    (call) =>
+      call.url.includes("employee_credentials") &&
+      !call.url.includes("select=must_change_pin") &&
+      // The session read embeds the PIN flag; only a standalone credentials
+      // read would mean the directory itself asked for credential columns.
+      !call.url.includes("employee_credentials(")
   );
   assert.deepEqual(credentialReads, []);
 });

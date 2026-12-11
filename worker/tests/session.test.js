@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { createDb } from "../src/db.js";
 import {
+  SESSION_CONTEXT_SELECT,
   allowedLoginTypesFor,
   createSession,
   landingPathFor,
@@ -110,7 +111,7 @@ test("readSession: unknown token returns { ok: false }", async (t) => {
   assert.equal(fake.calls.length, 1);
   assert.equal(
     fake.calls[0].url,
-    `${BASE}/auth_sessions?select=*&token_hash=eq.${TOKEN_HASH}&revoked_at=is.null&expires_at=gt.${NOW_ENC}&limit=1`
+    `${BASE}/auth_sessions?select=${SESSION_CONTEXT_SELECT}&token_hash=eq.${TOKEN_HASH}&revoked_at=is.null&expires_at=gt.${NOW_ENC}&limit=1`
   );
   assert.equal(fake.calls[0].init.method, "GET");
   // single uses limit=1, never the vnd.pgrst.object Accept header.
@@ -192,18 +193,25 @@ test("readSession: success touches last_active_at", async (t) => {
     employeeId: EMPLOYEE_ID,
     role: "hr",
     redirectTo: "/hr",
+    mustChangePin: false,
   });
-  // Session read, employee + 3 admin lookups in parallel, then the touch PATCH.
-  assert.equal(fake.calls.length, 6);
-  assert.equal(fake.calls[5].init.method, "PATCH");
+  // Fallback path: session read, employee + 3 admin lookups in parallel, the PIN
+  // flag read, then the touch PATCH.
+  assert.equal(fake.calls.length, 7);
+  assert.equal(fake.calls[5].init.method, "GET");
   assert.equal(
     fake.calls[5].url,
+    `${BASE}/employee_credentials?select=must_change_pin&employee_id=eq.${EMPLOYEE_ID}&limit=1`
+  );
+  assert.equal(fake.calls[6].init.method, "PATCH");
+  assert.equal(
+    fake.calls[6].url,
     `${BASE}/auth_sessions?id=eq.${SESSION_ID}&revoked_at=is.null`
   );
-  assert.deepEqual(JSON.parse(fake.calls[5].init.body), { last_active_at: NOW_ISO });
+  assert.deepEqual(JSON.parse(fake.calls[6].init.body), { last_active_at: NOW_ISO });
 });
 
-test("readSession: employee with a pending leave is routed to approvals", async (t) => {
+test("readSession: the approval queue is no longer read with the session", async (t) => {
   freeze(t);
   const fake = installFetch(sessionFlowHandler({ pending: { id: "leave-1" } }));
   t.after(() => fake.restore());
@@ -212,12 +220,12 @@ test("readSession: employee with a pending leave is routed to approvals", async 
     ok: true,
     employeeId: EMPLOYEE_ID,
     role: "employee",
-    redirectTo: "/pending?to=%2Fleave%2Fapprovals",
+    redirectTo: "/leave",
+    mustChangePin: false,
   });
-  assert.equal(fake.calls.length, 7);
   assert.equal(
-    fake.calls[6].url,
-    `${BASE}/leave_requests?select=id&approver_id=eq.${EMPLOYEE_ID}&status=eq.pending&limit=1`
+    fake.calls.some((call) => call.url.includes("/leave_requests")),
+    false
   );
 });
 
@@ -228,7 +236,104 @@ test("readSession: employee without pending leave is routed to /leave", async (t
 
   const result = await readSession(ENV, TOKEN);
   assert.equal(result.ok, true);
-  assert.equal(result.redirectTo, "/pending?to=%2Fleave");
+  // The approvals step is decided by /api/auth/me now, not here.
+  assert.equal(result.redirectTo, "/leave");
+});
+
+// --- readSession: the single embedded read ---------------------------------
+
+/** A session row the way PostgREST returns it with the embedded context. */
+function embeddedRow({ loginRole = "employee", employee, lastActive = NOW_ISO } = {}) {
+  return {
+    ...sessionRow({ login_role: loginRole, last_active_at: lastActive }),
+    employees:
+      employee === undefined
+        ? { id: EMPLOYEE_ID, is_active: true, employee_credentials: null }
+        : employee,
+  };
+}
+
+test("readSession: one request resolves the session, the employee, the PIN flag and the role", async (t) => {
+  freeze(t);
+  const fake = installFetch(() =>
+    jsonResponse([
+      embeddedRow({
+        loginRole: "hr",
+        employee: {
+          id: EMPLOYEE_ID,
+          is_active: true,
+          employee_credentials: { must_change_pin: true },
+          hr_admins: { employee_id: EMPLOYEE_ID },
+        },
+      }),
+    ])
+  );
+  t.after(() => fake.restore());
+
+  assert.deepEqual(await readSession(ENV, TOKEN), {
+    ok: true,
+    employeeId: EMPLOYEE_ID,
+    role: "hr",
+    redirectTo: "/hr",
+    mustChangePin: true,
+  });
+  // The whole check is one subrequest: no employee, admin-table or PIN lookup.
+  assert.equal(fake.calls.length, 1);
+  assert.match(fake.calls[0].url, /select=\*,employees!inner\(/);
+});
+
+test("readSession: the embedded admin tables map to the login role in order", async (t) => {
+  freeze(t);
+  const cases = [
+    [{ hr_admins: { employee_id: EMPLOYEE_ID }, system_admins: { employee_id: EMPLOYEE_ID } }, "hr"],
+    [{ meeting_admins: { employee_id: EMPLOYEE_ID } }, "meeting_controller"],
+    [{ system_admins: { employee_id: EMPLOYEE_ID } }, "system_admin"],
+    [{}, "employee"],
+  ];
+
+  for (const [admins, role] of cases) {
+    const fake = installFetch(() =>
+      jsonResponse([
+        embeddedRow({
+          loginRole: role,
+          employee: { id: EMPLOYEE_ID, is_active: true, employee_credentials: null, ...admins },
+        }),
+      ])
+    );
+    try {
+      const result = await readSession(ENV, TOKEN);
+      assert.equal(result.ok, true);
+      assert.equal(result.role, role);
+      assert.equal(fake.calls.length, 1);
+    } finally {
+      fake.restore();
+    }
+  }
+});
+
+test("readSession: no credential row means the PIN need not change", async (t) => {
+  freeze(t);
+  const fake = installFetch(() => jsonResponse([embeddedRow()]));
+  t.after(() => fake.restore());
+
+  const result = await readSession(ENV, TOKEN);
+  assert.equal(result.ok, true);
+  assert.equal(result.mustChangePin, false);
+});
+
+test("readSession: a role the embedded tables do not allow is revoked", async (t) => {
+  freeze(t);
+  const fake = installFetch(({ init }) =>
+    (init.method ?? "GET") === "PATCH"
+      ? emptyResponse()
+      : jsonResponse([embeddedRow({ loginRole: "hr", employee: { id: EMPLOYEE_ID, is_active: true } })])
+  );
+  t.after(() => fake.restore());
+
+  assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].init.method, "PATCH");
+  assert.deepEqual(JSON.parse(fake.calls[1].init.body), { revoked_at: NOW_ISO });
 });
 
 test("readSession: thrown errors are swallowed into { ok: false }", async (t) => {

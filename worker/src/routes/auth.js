@@ -277,17 +277,27 @@ auth.get("/me", async (c) => {
     if (!session.ok) {
       return c.json({ ok: false, message: UNAUTHENTICATED_MESSAGE }, 401);
     }
-    let mustChangePin = false;
-    try {
-      const credential = await createDb(c.env).select(CREDENTIALS_TABLE, {
-        columns: "must_change_pin",
-        filters: [["employee_id", "eq", session.employeeId]],
-        single: true,
-      });
-      mustChangePin = credential ? credential.must_change_pin === true : false;
-    } catch {
-      // A read error leaves the session readable; every guarded route still asks.
-      mustChangePin = false;
+    // The PIN flag comes with the session read; no second request is needed.
+    const mustChangePin = session.mustChangePin === true;
+
+    // Only this page needs the approval queue, so the cost stays here instead of
+    // on every API call.
+    let redirectTo = mustChangePin ? CHANGE_PIN_PATH : session.redirectTo;
+    if (!mustChangePin && session.role === "employee") {
+      try {
+        const pending = await createDb(c.env).select("leave_requests", {
+          columns: "id",
+          filters: [
+            ["approver_id", "eq", session.employeeId],
+            ["status", "eq", "pending"],
+          ],
+          single: true,
+        });
+        redirectTo = "/pending?to=" + encodeURIComponent(landingPathFor("employee", pending !== null));
+      } catch {
+        // The menu still works; the approvals page refuses on its own.
+        redirectTo = session.redirectTo;
+      }
     }
 
     // Read-only signal for the leave menu: an active approver keeps the
@@ -307,7 +317,7 @@ auth.get("/me", async (c) => {
         // The session only resolves when the employee row exists and is active,
         // so this flag comes from the read that already happened.
         hasEmployee: true,
-        redirectTo: mustChangePin ? CHANGE_PIN_PATH : session.redirectTo,
+        redirectTo,
         mustChangePin,
         isApprover,
       },

@@ -10,6 +10,14 @@ export const SESSION_IDLE_MS = 15 * 60 * 1000;
 // database write per request on a busy page.
 const TOUCH_INTERVAL_MS = 60 * 1000;
 const SESSIONS_TABLE = "auth_sessions";
+const EMPLOYEES_TABLE = "employees";
+const CREDENTIALS_TABLE = "employee_credentials";
+// One nested read answers what the guard needs: the session row, the employee,
+// the PIN flag and the three admin tables that decide the login role. PostgREST
+// returns the embedded rows in the same answer, so an authenticated request
+// costs one subrequest instead of five.
+export const SESSION_CONTEXT_SELECT =
+  "*,employees!inner(id,is_active,employee_credentials(must_change_pin),hr_admins(employee_id),meeting_admins(employee_id),system_admins(employee_id))";
 
 function base64Url(bytes) {
   let binary = "";
@@ -88,9 +96,44 @@ export async function createSession(env, employeeId, loginRole) {
   return token;
 }
 
+/** PostgREST returns a to-one embed as an object and a to-many embed as an array. */
+function firstOf(value) {
+  if (Array.isArray(value)) return value.length > 0 ? value[0] : null;
+  return value && typeof value === "object" ? value : null;
+}
+
+/** Same precedence as allowedLoginTypesFor, read from the embedded admin rows. */
+function loginTypesOf(employee) {
+  if (firstOf(employee.hr_admins)) return ["hr"];
+  if (firstOf(employee.meeting_admins)) return ["meeting_controller"];
+  if (firstOf(employee.system_admins)) return ["system_admin"];
+  return ["employee"];
+}
+
+/**
+ * true while the current PIN was issued by HR and the employee has not replaced
+ * it yet. Used by the fallback read only; a read error answers false, as before.
+ */
+async function pinChangeRequiredFor(env, employeeId) {
+  try {
+    const credential = await createDb(env).select(CREDENTIALS_TABLE, {
+      columns: "must_change_pin",
+      filters: [["employee_id", "eq", employeeId]],
+      single: true,
+    });
+    return credential ? credential.must_change_pin === true : false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves a raw session token. Every failure is { ok: false }; this function
  * never throws. Sessions are revoked when idle, inactive, or no longer allowed.
+ *
+ * `mustChangePin` comes from the same read. The approval queue that the employee
+ * landing path used to need is no longer read here: only /api/auth/me and login
+ * ask for it, so a normal API call does not pay for it.
  */
 export async function readSession(env, token) {
   if (!token) return { ok: false };
@@ -99,8 +142,8 @@ export async function readSession(env, token) {
     const db = createDb(env);
     const now = new Date();
 
-    const session = await db.select(SESSIONS_TABLE, {
-      columns: "*",
+    const row = await db.select(SESSIONS_TABLE, {
+      columns: SESSION_CONTEXT_SELECT,
       filters: [
         ["token_hash", "eq", await sha256Hex(token)],
         ["revoked_at", "is", null],
@@ -108,22 +151,36 @@ export async function readSession(env, token) {
       ],
       single: true,
     });
-    if (!session) return { ok: false };
+    if (!row) return { ok: false };
 
+    const session = row;
     const lastActiveMs = new Date(session.last_active_at).getTime();
     if (!Number.isFinite(lastActiveMs) || now.getTime() - lastActiveMs > SESSION_IDLE_MS) {
       await revokeSession(env, session.id);
       return { ok: false };
     }
 
-    const [employee, allowed] = await Promise.all([
-      db.select("employees", {
-        columns: "*",
-        filters: [["id", "eq", session.employee_id]],
-        single: true,
-      }),
-      allowedLoginTypesFor(env, session.employee_id),
-    ]);
+    // The embedded answer carries the employee, the admin rows and the PIN flag.
+    // A row without the `employees` key means the embed did not apply (an older
+    // PostgREST, or a test double): fall back to the separate reads.
+    const embedded = Object.prototype.hasOwnProperty.call(row, "employees");
+    let employee = embedded ? firstOf(row.employees) : null;
+    let allowed = employee ? loginTypesOf(employee) : null;
+    let mustChangePin = embedded
+      ? firstOf(employee?.employee_credentials)?.must_change_pin === true
+      : null;
+
+    if (!embedded) {
+      [employee, allowed] = await Promise.all([
+        db.select(EMPLOYEES_TABLE, {
+          columns: "*",
+          filters: [["id", "eq", session.employee_id]],
+          single: true,
+        }),
+        allowedLoginTypesFor(env, session.employee_id),
+      ]);
+    }
+
     if (!employee || employee.is_active !== true) {
       await revokeSession(env, session.id);
       return { ok: false };
@@ -133,46 +190,28 @@ export async function readSession(env, token) {
       return { ok: false };
     }
 
-    const role = session.login_role;
-    const touchPromise =
-      now.getTime() - lastActiveMs >= TOUCH_INTERVAL_MS
-        ? db.update(
-            SESSIONS_TABLE,
-            { last_active_at: now.toISOString() },
-            [
-              ["id", "eq", session.id],
-              ["revoked_at", "is", null],
-            ]
-          )
-        : null;
-
-    if (role === "employee") {
-      const [pending] = await Promise.all([
-        db.select("leave_requests", {
-          columns: "id",
-          filters: [
-            ["approver_id", "eq", employee.id],
-            ["status", "eq", "pending"],
-          ],
-          single: true,
-        }),
-        touchPromise,
-      ]);
-      const target = landingPathFor(role, pending !== null);
-      return {
-        ok: true,
-        employeeId: employee.id,
-        role,
-        redirectTo: "/pending?to=" + encodeURIComponent(target),
-      };
+    if (mustChangePin === null) {
+      mustChangePin = await pinChangeRequiredFor(env, session.employee_id);
     }
 
-    if (touchPromise) await touchPromise;
+    const role = session.login_role;
+    if (now.getTime() - lastActiveMs >= TOUCH_INTERVAL_MS) {
+      await db.update(
+        SESSIONS_TABLE,
+        { last_active_at: now.toISOString() },
+        [
+          ["id", "eq", session.id],
+          ["revoked_at", "is", null],
+        ]
+      );
+    }
+
     return {
       ok: true,
       employeeId: employee.id,
       role,
       redirectTo: landingPathFor(role, false),
+      mustChangePin: mustChangePin === true,
     };
   } catch {
     return { ok: false };

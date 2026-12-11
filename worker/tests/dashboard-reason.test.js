@@ -312,7 +312,12 @@ test("auth: 401 without a cookie and 403 for an employee session, with no lookup
     assert.equal(employee.status, 403);
     assert.deepEqual(await employee.json(), { ok: false, error: FORBIDDEN });
 
-    assert.equal(tableCalls(backend, "employee_credentials").length, 0);
+    // The session read carries the PIN flag, so that one credentials read is
+    // expected; nothing else about the credential (hash, counter) is touched.
+    const credentialReads = tableCalls(backend, "employee_credentials");
+    assert.equal(credentialReads.length, 1);
+    assert.equal(credentialReads[0].url.includes("select=must_change_pin"), true);
+    assert.equal(backend.credUpdates.length, 0);
     assert.equal(tableCalls(backend, "meeting_types").length, 0);
     assert.equal(backend.auditCalls.length, 0);
   } finally {
