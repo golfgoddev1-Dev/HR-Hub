@@ -67,6 +67,8 @@ const INITIAL_PIN_DIGITS = 6;
 const RESET_CODE_DIGITS = 8;
 const RESET_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 const VIEW_COUNTER_FUNCTION = "increment_national_id_view";
+const VIEW_AUDIT_ACTION = "view_national_id";
+const VIEW_AUDIT_ENTITY = "employee";
 
 const MAX_CHOICES = MAX_DATA_ROWS;
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -1121,10 +1123,27 @@ hrEmployees.post("/:id/reveal-national-id", async (c) => {
       return c.json({ ok: false, message: NATIONAL_ID_UNAVAILABLE }, 404);
     }
 
+    // The access record comes first: an ID that cannot be recorded is not
+    // shown. The row names the viewer (actor_id) and the employee whose ID was
+    // opened (entity_id), which is what the PDPA audit needs; it never holds
+    // the digits themselves.
+    const viewerId = c.get("hrSession").employeeId;
+    const recorded = await db.insert(AUDIT_TABLE, {
+      actor_id: viewerId,
+      action: VIEW_AUDIT_ACTION,
+      entity: VIEW_AUDIT_ENTITY,
+      entity_id: employeeId,
+      detail: null,
+    });
+    if (recorded.error) {
+      logError("hr national id audit failed", new Error("audit insert failed"));
+      return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
+    }
+
     // One row per (viewer, day). The counter is incremented inside the
     // database by the function, so concurrent clicks cannot lose a count.
     const counted = await db.rpc(VIEW_COUNTER_FUNCTION, {
-      p_viewer: c.get("hrSession").employeeId,
+      p_viewer: viewerId,
       p_day: bangkokToday(),
     });
     if (counted.error) {

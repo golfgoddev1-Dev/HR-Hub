@@ -157,7 +157,9 @@ async function createFake(options = {}) {
       },
     ],
     rpcCalls: [],
+    auditRows: [],
     failRpc: options.failRpc === true,
+    failAudit: options.failAudit === true,
   };
 
   const sessions = [state.session, state.employeeSession, state.otherSession];
@@ -190,6 +192,11 @@ async function createFake(options = {}) {
     }
 
     if (method === "PATCH") return emptyResponse(204);
+    if (method === "POST" && table === "audit_logs") {
+      state.auditRows.push(init.body ? JSON.parse(init.body) : {});
+      if (state.failAudit) return jsonResponse({ code: "XX000" }, 500);
+      return emptyResponse(201);
+    }
     return emptyResponse(201);
   });
 
@@ -327,6 +334,52 @@ test("reveal of a legacy row answers 404 and writes no counter", async (t) => {
 
   assert.equal(response.status, 404);
   assert.equal(body.ok, false);
+  assert.equal(fake.state.rpcCalls.length, 0);
+  assert.equal(fake.state.auditRows.length, 0);
+});
+
+test("reveal writes an audit row that names whose ID was opened", async (t) => {
+  const fake = await createFake();
+  t.after(() => fake.restore());
+
+  const first = await request(
+    `https://fake.local/api/hr/employees/${TARGET_ID}/reveal-national-id`,
+    { method: "POST", headers: { Cookie: `hr_session=${TOKEN}` } }
+  );
+  assert.equal(first.status, 200);
+
+  assert.equal(fake.state.auditRows.length, 1);
+  const row = fake.state.auditRows[0];
+  assert.equal(row.actor_id, HR_ID);
+  assert.equal(row.action, "view_national_id");
+  assert.equal(row.entity, "employee");
+  assert.equal(row.entity_id, TARGET_ID);
+  assert.equal(row.detail, null);
+  assert.equal(JSON.stringify(row).includes(TARGET_NATIONAL_ID), false);
+
+  // Each reveal is its own access: a second row, same subject and viewer.
+  const second = await request(
+    `https://fake.local/api/hr/employees/${TARGET_ID}/reveal-national-id`,
+    { method: "POST", headers: { Cookie: `hr_session=${TOKEN}` } }
+  );
+  assert.equal(second.status, 200);
+  assert.equal(fake.state.auditRows.length, 2);
+  assert.equal(fake.state.auditRows[1].actor_id, HR_ID);
+  assert.equal(fake.state.auditRows[1].entity_id, TARGET_ID);
+});
+
+test("a failing audit record hides the ID and writes no counter", async (t) => {
+  const fake = await createFake({ failAudit: true });
+  t.after(() => fake.restore());
+
+  const response = await request(
+    `https://fake.local/api/hr/employees/${TARGET_ID}/reveal-national-id`,
+    { method: "POST", headers: { Cookie: `hr_session=${TOKEN}` } }
+  );
+  const text = await response.text();
+
+  assert.equal(response.status, 500);
+  assert.equal(text.includes(TARGET_NATIONAL_ID), false);
   assert.equal(fake.state.rpcCalls.length, 0);
 });
 
