@@ -59,8 +59,8 @@ const filters = ref({
   from: '',
   to: '',
 })
-// What the list on screen was loaded with; the export uses this, so a filter
-// edited but not searched yet cannot change what the file contains.
+// What the list on screen was loaded with; paging and the export use this, so a
+// filter edited but not searched yet cannot change what they contain.
 const appliedFilters = ref({ ...filters.value })
 const exporting = ref(false)
 const exportMessage = ref('')
@@ -144,14 +144,15 @@ function statusClass(value) {
   return STATUS_CLASSES[value] ?? 'badge-cancelled'
 }
 
-function buildQuery() {
+function buildQuery(targetPage) {
+  const applied = appliedFilters.value
   const params = new URLSearchParams()
-  if (filters.value.departmentId) params.set('departmentId', filters.value.departmentId)
-  if (filters.value.status) params.set('status', filters.value.status)
-  if (filters.value.leaveTypeId) params.set('leaveTypeId', filters.value.leaveTypeId)
-  if (filters.value.from) params.set('from', filters.value.from)
-  if (filters.value.to) params.set('to', filters.value.to)
-  params.set('page', String(page.value))
+  if (applied.departmentId) params.set('departmentId', applied.departmentId)
+  if (applied.status) params.set('status', applied.status)
+  if (applied.leaveTypeId) params.set('leaveTypeId', applied.leaveTypeId)
+  if (applied.from) params.set('from', applied.from)
+  if (applied.to) params.set('to', applied.to)
+  params.set('page', String(targetPage))
   params.set('pageSize', String(PAGE_SIZE))
   return params.toString()
 }
@@ -177,11 +178,22 @@ async function animateStats() {
   }
 }
 
-async function load(targetPage = page.value) {
+// Only the newest load may paint: an older page can answer late.
+let loadSequence = 0
+
+function search() {
   appliedFilters.value = { ...filters.value }
+  // The old page number and "more pages" belong to the old results.
+  page.value = 1
+  hasMore.value = false
+  load(1)
+}
+
+async function load(targetPage = page.value) {
+  const sequence = ++loadSequence
   exportMessage.value = ''
   exportError.value = ''
-  const query = buildQuery()
+  const query = buildQuery(targetPage)
   const key = dataKey.hrRequests(query)
   loading.value = !peekCached(key)
   errorMessage.value = ''
@@ -189,6 +201,7 @@ async function load(targetPage = page.value) {
     await loadShared(key, loaders.hrRequests(query), {
       ttlMs: PAGE_TTL_MS,
       onData: (data) => {
+        if (sequence !== loadSequence) return
         page.value = targetPage
         results.value = Array.isArray(data.results) ? data.results : []
         hasMore.value = data.hasMore === true
@@ -196,10 +209,11 @@ async function load(targetPage = page.value) {
       },
     })
   } catch (error) {
+    if (sequence !== loadSequence) return
     errorMessage.value = errorTextOf(error, LOAD_ERROR)
     results.value = []
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 
   // The list is already painted: the count-up is decoration, so it starts after
@@ -345,8 +359,7 @@ const activeFilterCount = computed(
 
 function resetFilters() {
   filters.value = { departmentId: null, status: null, leaveTypeId: null, from: '', to: '' }
-  page.value = 1
-  load(1)
+  search()
 }
 
 function nextPage() {
@@ -492,7 +505,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="filter-actions">
-            <button type="button" class="primary-btn" @click="load(1)">
+            <button type="button" class="primary-btn" @click="search">
               <span class="material-symbols-outlined btn-icon" aria-hidden="true">search</span>
               ค้นหา
             </button>

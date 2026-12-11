@@ -342,7 +342,9 @@ async function fetchRequestsPage(db, { filters, departmentId, page, pageSize }) 
     const rows = await db.select(LEAVE_REQUESTS_TABLE, {
       columns: REQUEST_COLUMNS,
       filters,
-      order: "created_at.desc",
+      // The id breaks ties: rows inserted together share created_at, and an
+      // unstable order repeats or skips them across pages.
+      order: "created_at.desc,id.desc",
       limit: pageSize + 1,
       extra: [`offset=${offset}`],
     });
@@ -358,7 +360,7 @@ async function fetchRequestsPage(db, { filters, departmentId, page, pageSize }) 
     const rows = await db.select(LEAVE_REQUESTS_TABLE, {
       columns: REQUEST_COLUMNS,
       filters: [...filters, ["employee_id", "in", chunk]],
-      order: "created_at.desc",
+      order: "created_at.desc,id.desc",
       limit: MAX_SCAN_ROWS,
     });
     collected.push(...rows);
@@ -368,8 +370,10 @@ async function fetchRequestsPage(db, { filters, departmentId, page, pageSize }) 
     }
   }
 
-  collected.sort((left, right) =>
-    String(right.created_at ?? "").localeCompare(String(left.created_at ?? ""))
+  collected.sort(
+    (left, right) =>
+      String(right.created_at ?? "").localeCompare(String(left.created_at ?? "")) ||
+      String(right.id ?? "").localeCompare(String(left.id ?? ""))
   );
 
   return {

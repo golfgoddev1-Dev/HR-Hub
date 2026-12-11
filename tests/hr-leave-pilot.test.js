@@ -597,6 +597,111 @@ describe('detail dialog', () => {
   })
 })
 
+// Every page answers with its own row, so a test can tell which page is on screen.
+describe('paging shows the page that was asked for', () => {
+  const rowOf = (page) => ({ ...ROWS[0], id: `row-${page}`, requestCode: `LV-PAGE-${page}` })
+  const listCalls = () => calls.filter((call) => call.url.includes('/api/leave/hr/requests?'))
+  const pageOf = (url) => Number(new URL(url, 'http://x').searchParams.get('page'))
+
+  function stubPages({ delay = () => 0 } = {}) {
+    const base = stubFetch()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, options) => {
+        const path = String(url)
+        if (!path.includes('/api/leave/hr/requests?')) return base(url, options)
+        calls.push({ url: path, options })
+        const page = pageOf(path)
+        if (delay(page)) await new Promise((resolve) => setTimeout(resolve, delay(page)))
+        return jsonResponse({ ok: true, results: [rowOf(page)], hasMore: page < 3 })
+      })
+    )
+  }
+
+  const button = (wrapper, label) =>
+    wrapper.findAll('button').find((node) => node.text().includes(label))
+  const press = async (wrapper, label) => {
+    await button(wrapper, label).trigger('click')
+    await flushPromises()
+  }
+
+  it('moves forward and back one real page at a time', async () => {
+    stubPages()
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await press(wrapper, 'ถัดไป')
+    expect(pageOf(listCalls().at(-1).url)).toBe(2)
+    expect(wrapper.text()).toContain('LV-PAGE-2')
+
+    await press(wrapper, 'ถัดไป')
+    expect(wrapper.text()).toContain('LV-PAGE-3')
+
+    await press(wrapper, 'ก่อนหน้า')
+    expect(wrapper.text()).toContain('LV-PAGE-2')
+    wrapper.unmount()
+  })
+
+  it('starts a new search at page 1', async () => {
+    stubPages()
+    const wrapper = mountPage()
+    await flushPromises()
+    await press(wrapper, 'ถัดไป')
+
+    wrapper.vm.filters.status = 'pending'
+    await press(wrapper, 'ค้นหา')
+    expect(pageOf(listCalls().at(-1).url)).toBe(1)
+    expect(wrapper.text()).toContain('LV-PAGE-1')
+    wrapper.unmount()
+  })
+
+  it('pages with the searched filters, not with edits still waiting for a search', async () => {
+    stubPages()
+    const wrapper = mountPage()
+    await flushPromises()
+
+    wrapper.vm.filters.status = 'rejected'
+    await press(wrapper, 'ถัดไป')
+    expect(listCalls().at(-1).url).toBe('/api/leave/hr/requests?page=2&pageSize=20')
+    wrapper.unmount()
+  })
+
+  it('cannot page the old results while a new search is still loading', async () => {
+    let wait = 0
+    stubPages({ delay: () => wait })
+    const wrapper = mountPage()
+    await flushPromises()
+    await press(wrapper, 'ถัดไป')
+
+    wait = 30
+    wrapper.vm.filters.status = 'pending'
+    await button(wrapper, 'ค้นหา').trigger('click')
+    await button(wrapper, 'ถัดไป').trigger('click')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await flushPromises()
+
+    expect(listCalls().map((call) => pageOf(call.url))).not.toContain(3)
+    expect(wrapper.text()).toContain('LV-PAGE-1')
+    wrapper.unmount()
+  })
+
+  it('ignores an older page that answers after a newer one', async () => {
+    stubPages({ delay: (page) => (page === 2 ? 30 : 0) })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await button(wrapper, 'ถัดไป').trigger('click')
+    wrapper.vm.filters.status = 'pending'
+    await button(wrapper, 'ค้นหา').trigger('click')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('LV-PAGE-1')
+    expect(wrapper.text()).not.toContain('LV-PAGE-2')
+    wrapper.unmount()
+  })
+})
+
 describe('requests are unchanged', () => {
   it('counts only the filters the list was searched with', async () => {
     stubFetch()
