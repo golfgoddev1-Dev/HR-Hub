@@ -42,3 +42,7 @@ worker/.dev.vars
 graphify-out/
 graph-custom/
 worker/.test-account.env
+
+# Generated launch videos and local planning notes (kept on disk, not committed)
+brag-output*/
+docs/superpowers/
