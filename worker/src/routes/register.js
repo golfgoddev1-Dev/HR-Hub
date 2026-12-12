@@ -463,6 +463,8 @@ register.post("/submit", async (c) => {
 
     if (insertError) {
       if (insertError.code === "23505") {
+        // The constraint name says which unique key refused the row; no row data.
+        logError("register submit duplicate", insertError, { constraint: insertError.constraint });
         return c.json({ ok: false, message: DUPLICATE_MESSAGE }, 409);
       }
       throw insertError;
@@ -484,7 +486,7 @@ register.post("/submit", async (c) => {
       200
     );
   } catch (error) {
-    logError("register submit failed", error);
+    logError("register submit failed", error, { constraint: error?.constraint });
     return c.json({ ok: false, message: SERVER_ERROR_MESSAGE }, 500);
   }
 });

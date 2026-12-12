@@ -22,10 +22,22 @@ export function isJsonContentType(value) {
 /**
  * Logs only one fixed token for the error (its code, else its name); never a
  * body, a row or a person's data. The token stays a plain string so a captured
- * log line still shows it.
+ * log line still shows it. A caller that needs one more named field (the
+ * database constraint on a refused write) passes it as `extra`; every other
+ * caller logs exactly the token, with no extra field.
  */
-export function logError(scope, error) {
-  console.error(scope, error?.code ?? error?.name ?? null);
+export function logError(scope, error, extra) {
+  const token = error?.code ?? error?.name ?? null;
+  if (!extra) {
+    console.error(scope, token);
+    return;
+  }
+  const detail = {};
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined && value !== null) detail[key] = value;
+  }
+  if (Object.keys(detail).length === 0) console.error(scope, token);
+  else console.error(scope, token, detail);
 }
 
 /** Turns a { error: { code } } db result into a throw so the route answers 500. */

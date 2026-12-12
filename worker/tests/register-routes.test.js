@@ -188,10 +188,11 @@ function createFakeDb(options = {}) {
       }
       if (table === "meeting_attendance") {
         if (state.attendanceInsertError) {
-          return jsonResponse(
-            { code: state.attendanceInsertError.code },
-            state.attendanceInsertError.status
-          );
+          const errorBody = { code: state.attendanceInsertError.code };
+          if (state.attendanceInsertError.message) {
+            errorBody.message = state.attendanceInsertError.message;
+          }
+          return jsonResponse(errorBody, state.attendanceInsertError.status);
         }
         state.attendance.push(body);
         return emptyResponse(201);
@@ -783,6 +784,46 @@ test("submit: a unique violation on insert is 409", async (t) => {
   const res = await submit(validBody(), makeEnv());
   assert.equal(res.status, 409);
   assert.deepEqual(await res.json(), { ok: false, message: DUPLICATE_ERROR });
+});
+
+test("submit: a duplicate logs the unique constraint and no row data", async (t) => {
+  freeze(t);
+  const logs = [];
+  const original = console.error;
+  console.error = (...args) =>
+    logs.push(args.map((value) => (typeof value === "string" ? value : JSON.stringify(value))).join(" "));
+  t.after(() => {
+    console.error = original;
+  });
+
+  const constraint = "meeting_attendance_session_id_employee_id_key";
+  const fake = createFakeDb({
+    sessions: [
+      {
+        id: "session-1",
+        meeting_type_id: "type-sup",
+        session_date: "2026-01-05",
+        session_time: "",
+        open_time: "09:00",
+        cutoff_time: "12:00",
+      },
+    ],
+    roster: [rosterRow()],
+    attendanceInsertError: {
+      code: "23505",
+      status: 409,
+      message: `duplicate key value violates unique constraint "${constraint}"`,
+    },
+  });
+  t.after(() => fake.restore());
+
+  const res = await submit(validBody(), makeEnv());
+  assert.equal(res.status, 409);
+
+  const logged = logs.join("\n");
+  assert.equal(logged.includes(constraint), true);
+  assert.equal(logged.includes("23505"), true);
+  assert.equal(logged.includes(EMPLOYEE_ID), false);
 });
 
 test("submit: sup creates the day's session and writes attendance", async (t) => {

@@ -61,16 +61,28 @@ export function createDb(env) {
     return queryParts.length > 0 ? `${base}?${queryParts.join("&")}` : base;
   }
 
-  /** Error from a non-2xx response: only the code, never the body. */
+  /**
+   * Error from a non-2xx response: the code and, when the database names one,
+   * the constraint that refused the write. Never the body, which can carry row
+   * values; only the identifier of the constraint is kept.
+   */
   async function readError(response) {
     let code = null;
+    let constraint = null;
     try {
       const body = await response.json();
       if (body && typeof body.code === "string") code = body.code;
+      const named = body && typeof body.constraint === "string" ? body.constraint : null;
+      if (named) {
+        constraint = named;
+      } else if (body && typeof body.message === "string") {
+        const match = /constraint "([^"]+)"/.exec(body.message);
+        if (match) constraint = match[1];
+      }
     } catch {
       code = null;
     }
-    return { code };
+    return constraint === null ? { code } : { code, constraint };
   }
 
   /**
@@ -89,9 +101,11 @@ export function createDb(env) {
 
     const response = await fetch(url(table, query), { method: "GET", headers: headers() });
     if (!response.ok) {
+      const failure = await readError(response);
       const error = new Error("postgrest request failed");
       error.status = response.status;
-      error.code = (await readError(response)).code;
+      error.code = failure.code;
+      if (failure.constraint) error.constraint = failure.constraint;
       throw error;
     }
 
@@ -299,9 +313,11 @@ export function createDb(env) {
       headers: requestHeaders,
     });
     if (!response.ok) {
+      const failure = await readError(response);
       const error = new Error("postgrest count failed");
       error.status = response.status;
-      error.code = (await readError(response)).code;
+      error.code = failure.code;
+      if (failure.constraint) error.constraint = failure.constraint;
       throw error;
     }
 
