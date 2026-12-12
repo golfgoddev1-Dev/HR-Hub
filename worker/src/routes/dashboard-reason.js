@@ -21,6 +21,7 @@ import { STATUS_LABEL_BY_CODE } from "../meeting-overview.js";
 // Same context loader the five GET routes use, so the cycle/row rules stay
 // identical across the group.
 import { loadContext } from "./meeting-dashboard.js";
+import { UUID_PATTERN, ensureOk, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const INVALID_INPUT_MESSAGE = "ข้อมูลไม่ถูกต้อง";
 const TYPE_ERROR_MESSAGE = "ประเภทการประชุมไม่ถูกต้อง";
@@ -28,29 +29,9 @@ const SERVER_ERROR_MESSAGE = "ระบบขัดข้องชั่วค�
 const NO_ROW_MESSAGE = "ไม่พบข้อมูลของคนนี้ในรอบนี้";
 const NO_REASON_MESSAGE = "สถานะนี้ไม่มีเหตุผล";
 
-/** Logs only the error name and code; never a message detail or a body. */
-function logError(error) {
-  console.error("[dashboard-reason-error]", error?.name ?? error?.code);
-}
-
-/** Turns a { error: { code } } db result into a throw so the route answers 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
-
 const CREDENTIALS_TABLE = "employee_credentials";
 const AUDIT_TABLE = "audit_logs";
 const MAX_BODY_BYTES = 4 * 1024;
-
-// Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
-// nil and max UUIDs, case-insensitive (the Phase 2c rule).
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 
 const VALID_CODES = new Set(["sup", "monthly"]);
 const CYCLE_PATTERN = /^\d{4}-\d{2}(-\d{2})?$/;
@@ -64,41 +45,6 @@ reason.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-/**
- * Body preflight, same pattern as the Phase 2 routes: JSON content type, at
- * most 4 KB, valid JSON object. Returns null when any check fails.
- */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Strict body like the Express z.object(...).strict(): exactly the four
@@ -130,7 +76,7 @@ reason.post("/reason", async (c) => {
     return c.json({ ok: false, error: guardResult.message }, guardResult.status);
   }
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!body || !isStrictReasonBody(body) || !validReasonBody(body)) {
     return c.json({ ok: false, error: INVALID_INPUT_MESSAGE }, 400);
   }
@@ -211,7 +157,7 @@ reason.post("/reason", async (c) => {
       reason: row.reason ?? "",
     });
   } catch (error) {
-    logError(error);
+    logError("[dashboard-reason-error]", error);
     return c.json({ ok: false, error: SERVER_ERROR_MESSAGE }, 500);
   }
 });

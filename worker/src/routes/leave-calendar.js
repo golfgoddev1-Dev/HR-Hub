@@ -33,6 +33,7 @@ import {
   viewerCanSee,
 } from "../leave-visibility.js";
 import { requireRole } from "../require-role.js";
+import { UUID_PATTERN, logError } from "../http.js";
 
 const leaveCalendar = new Hono();
 
@@ -45,9 +46,6 @@ const DEPARTMENTS_TABLE = "departments";
 const IN_CHUNK = 100;
 const ROW_LIMIT = 2000;
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const MESSAGE = {
   forbidden: "ไม่มีสิทธิ์เข้าถึงส่วนนี้",
   saveError: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
@@ -55,14 +53,6 @@ const MESSAGE = {
 
 function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
-}
-
-/** Never logs names, dates, ids or reasons: only a label and an error code. */
-function logError(label, error) {
-  console.error("[leave-calendar]", label, {
-    code: error?.code ?? null,
-    status: error?.status ?? null,
-  });
 }
 
 leaveCalendar.use("*", async (c, next) => {
@@ -293,7 +283,7 @@ leaveCalendar.get("/", async (c) => {
       200
     );
   } catch (error) {
-    logError("calendar read failed", error);
+    logError("[leave-calendar] calendar read failed", error);
     return c.json({ ok: false, message: MESSAGE.saveError }, 500);
   }
 });

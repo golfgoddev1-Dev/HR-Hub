@@ -7,6 +7,7 @@ import { createDb } from "../db.js";
 import { getRequiredEnv } from "../env.js";
 import { requireRole } from "../require-role.js";
 import { buildRegisterUrl, newQrToken, validateWindow } from "../meeting-window.js";
+import { ensureOk, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const meeting = new Hono();
 
@@ -27,41 +28,6 @@ meeting.use("*", async (c, next) => {
   await next();
 });
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-/**
- * Body preflight: JSON content type, at most 4 KB, valid JSON. Returns null when
- * any check fails so the caller can answer 400 immediately.
- */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function invalidBody(c) {
   return c.json({ ok: false, message: INVALID_BODY_MESSAGE }, 400);
 }
@@ -73,25 +39,10 @@ function isStrictBody(value, keys) {
   return keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-/** Logs only the error name and code; never a body, token or message detail. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
 /** Keeps only HH:mm; anything shorter than five characters is unusable. */
 function toHm(value) {
   if (typeof value !== "string" || value.length < 5) return null;
   return value.slice(0, 5);
-}
-
-/** Turns a { error: { code } } db result into a throw so the route answers 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
 }
 
 async function guard(c) {
@@ -143,7 +94,7 @@ meeting.post("/qr/rotate", async (c) => {
   const denied = await guard(c);
   if (denied) return denied;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!isStrictBody(body, ["code"])) return invalidBody(c);
   if (body.code !== "sup" && body.code !== "monthly") return invalidBody(c);
 
@@ -186,7 +137,7 @@ meeting.put("/window", async (c) => {
   const denied = await guard(c);
   if (denied) return denied;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!isPlainObject(body)) return invalidBody(c);
 
   const allowedKeys = ["openTime", "cutoffTime", "code"];

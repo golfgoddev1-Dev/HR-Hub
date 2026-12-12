@@ -8,22 +8,16 @@
 // enforce one row per person and one label per department.
 
 import { displayName } from "./leave-calendar.js";
+import { UUID_PATTERN, isPlainObject } from "./http.js";
 
 export const SHIFT_LEADS_TABLE = "department_shift_leads";
 export const SHIFT_LEADS_MAX = 2;
 export const SHIFT_LABEL_MAX_LENGTH = 30;
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const ENTRY_KEYS = ["employeeId", "shiftLabel"];
 
 export function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
-}
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Collapse whitespace runs, then trim: the stored label is this value. */

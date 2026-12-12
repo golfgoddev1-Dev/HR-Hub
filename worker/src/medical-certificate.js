@@ -17,6 +17,7 @@
 import { dateFormat } from "./date-format.js";
 import { isCertificatePath, normalizeContentType } from "./leave-attachment.js";
 import { downloadCertificate } from "./leave-storage.js";
+import { UUID_PATTERN } from "./http.js";
 
 export const SICK_LEAVE_TYPE_NAME = "ลาป่วย";
 
@@ -31,9 +32,6 @@ export const MEDICAL_CERT_MESSAGES = Object.freeze({
   employeeNotFound: "ไม่พบพนักงาน",
   unavailable: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
 });
-
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 
 export function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);

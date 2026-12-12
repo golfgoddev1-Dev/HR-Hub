@@ -18,6 +18,7 @@ import { buildBackfillTemplateXlsx } from "../import/backfill/template.js";
 import { BACKFILL_HEADERS, parseDateCell } from "../import/backfill/validate.js";
 import { XlsxError, buildSheetXlsx, parseXlsx } from "../import/xlsx.js";
 import { requireRole } from "../require-role.js";
+import { UUID_PATTERN, ensureOk, logError } from "../http.js";
 
 const backfill = new Hono();
 
@@ -71,26 +72,10 @@ const STATUS_LABEL_BY_CODE = {
 };
 const SHIFTS = ["กะ A", "กะ B"];
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 backfill.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
 
 async function guard(c) {
   const auth = await requireRole(c.env, c.req.raw, [ROLE]);

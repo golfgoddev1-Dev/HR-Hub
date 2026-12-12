@@ -11,6 +11,7 @@ import { createDb } from "../db.js";
 import { requireRole } from "../require-role.js";
 import { DEPARTMENT_APPROVERS_TABLE, EMPLOYEE_APPROVERS_TABLE } from "../leave-approvers.js";
 import { SHIFT_LEADS_TABLE } from "../shift-leads.js";
+import { logError } from "../http.js";
 
 const profile = new Hono();
 
@@ -36,11 +37,6 @@ profile.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-/** Logs only the error name and code; never a body or a person's data. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
 
 function textOrNull(value) {
   if (typeof value !== "string") return null;

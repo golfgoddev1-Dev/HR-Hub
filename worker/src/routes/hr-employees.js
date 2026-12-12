@@ -19,6 +19,7 @@ import { requireRole } from "../require-role.js";
 import { hmacSha256Hex } from "../crypto.js";
 import { pinHash, validatePin } from "../pin-rules.js";
 import { normalizeSearch, buildSearchFilter } from "../search-filter.js";
+import { UUID_PATTERN, ensureOk, isPlainObject, logError } from "../http.js";
 
 const hrEmployees = new Hono();
 
@@ -92,9 +93,6 @@ const INACTIVE_MESSAGE = "พนักงานนี้ไม่ได้ใช
 const MIN_SEARCH_LENGTH = 2;
 const LIST_LIMIT = 50;
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const SETTINGS = {
   maxFileBytes: 2 * 1024 * 1024,
   maxRows: MAX_DATA_ROWS,
@@ -106,24 +104,6 @@ hrEmployees.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Logs only the error name and code; never a message body, query or value. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
 
 /**
  * The employee ids that already own each hash. Chunked because a 500-row file

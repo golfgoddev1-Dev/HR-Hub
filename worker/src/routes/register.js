@@ -18,6 +18,7 @@ import {
   tokenRateLimitKey,
 } from "../rate-limit.js";
 import { turnstileEnabled, verifyTurnstile } from "../turnstile.js";
+import { UUID_PATTERN, logError, readStrictJson } from "../http.js";
 
 const register = new Hono();
 
@@ -42,11 +43,6 @@ const RATE_LIMIT_CONTEXT_BINDING = "RL_CONTEXT_IP";
 const RATE_LIMIT_SUBMIT_IP_BINDING = "RL_SUBMIT_IP";
 const RATE_LIMIT_SUBMIT_TOKEN_BINDING = "RL_SUBMIT_TOKEN";
 
-// Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
-// nil and max UUIDs.
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const SESSIONS_TABLE = "meeting_sessions";
 const ATTENDANCE_TABLE = "meeting_attendance";
 const ROSTER_TABLE = "meeting_roster";
@@ -55,24 +51,6 @@ register.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  const mediaType = value.split(";")[0].trim().toLowerCase();
-  return mediaType === "application/json";
-}
-
-function logError(scope, error) {
-  console.error(scope, {
-    name: error?.name,
-    code: error?.code,
-    constraint: error?.constraint,
-  });
-}
 
 function toHm(value) {
   if (typeof value !== "string" || value.length < 5) return null;
@@ -263,32 +241,6 @@ function duplicateResponse(c, employee, existing) {
   );
 }
 
-/**
- * Body preflight: JSON content type, at most 4 KB, valid JSON. Returns null when
- * any check fails so the caller can answer 400 before touching a limiter.
- */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function invalidBody(c) {
   return c.json({ ok: false, message: INVALID_BODY_MESSAGE }, 400);
 }
@@ -355,7 +307,7 @@ register.get("/context", async (c) => {
 // --- POST /api/register/submit ---------------------------------------------
 
 register.post("/submit", async (c) => {
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!body) return invalidBody(c);
 
   // Cheap token check before any limiter or database call.

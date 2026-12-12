@@ -58,6 +58,7 @@ import {
   normalizeQuery,
   parsePermissionBody,
 } from "../admin-permissions.js";
+import { UUID_PATTERN, ensureOk, logError, readStrictJson } from "../http.js";
 
 const admin = new Hono();
 
@@ -106,62 +107,13 @@ const TABLE_BY_FLAG = Object.freeze({
   systemAdmin: SYSTEM_ADMINS_TABLE,
 });
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 admin.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
-
-/** JSON object body, at most 4 KB, no other content type accepted. */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-  if (text.trim().length === 0) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 function invalidBody(c) {
@@ -770,7 +722,7 @@ admin.put("/permissions/:employeeId", async (c) => {
   const employeeId = c.req.param("employeeId");
   if (!isUuid(employeeId)) return invalidBody(c);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   const nextFlags = parsePermissionBody(body);
   if (!nextFlags) return invalidBody(c);
 

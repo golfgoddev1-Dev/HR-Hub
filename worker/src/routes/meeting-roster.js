@@ -12,6 +12,7 @@ import {
   normalizeSearchQuery,
   sortThai,
 } from "../meeting-roster.js";
+import { UUID_PATTERN, ensureOk, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const roster = new Hono();
 
@@ -36,52 +37,12 @@ const MEMBER_FIELDS =
   "employee_id,employees!meeting_roster_employee_id_fkey!inner(employee_code,full_name,departments(name),positions(name))";
 const EMPLOYEE_FIELDS = "id,employee_code,full_name,departments(name),positions(name)";
 
-// Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
-// nil and max UUIDs.
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const DASH = "-";
 
 roster.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-/**
- * Body preflight: JSON content type, at most 4 KB, valid JSON. Returns null when
- * any check fails so the caller can answer 400 immediately.
- */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
 
 function invalidBody(c) {
   return c.json({ ok: false, message: INVALID_BODY_MESSAGE }, 400);
@@ -99,21 +60,6 @@ function isStrictEmployeeBody(value) {
     typeof value.employeeId === "string" &&
     UUID_PATTERN.test(value.employeeId)
   );
-}
-
-/** Logs only the error name and code; never a body, message detail or query. */
-function logError(error) {
-  console.error("meeting roster failed", { name: error?.name, code: error?.code });
-}
-
-/** Turns a { error: { code } } db result into a throw so the route answers 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
 }
 
 async function guard(c) {
@@ -194,7 +140,7 @@ roster.get("/", async (c) => {
     const members = sortThai(rows.map(toMember));
     return c.json({ ok: true, count: members.length, members }, 200);
   } catch (error) {
-    logError(error);
+    logError("meeting roster failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });
@@ -242,7 +188,7 @@ roster.get("/search", async (c) => {
     const results = sortThai([...merged.values()]).slice(0, SEARCH_LIMIT);
     return c.json({ ok: true, results }, 200);
   } catch (error) {
-    logError(error);
+    logError("meeting roster failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });
@@ -253,7 +199,7 @@ roster.post("/add", async (c) => {
   const denied = await guard(c);
   if (denied) return denied;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!isStrictEmployeeBody(body)) return invalidBody(c);
 
   try {
@@ -293,7 +239,7 @@ roster.post("/add", async (c) => {
 
     return c.json({ ok: true }, 200);
   } catch (error) {
-    logError(error);
+    logError("meeting roster failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });
@@ -304,7 +250,7 @@ roster.post("/remove", async (c) => {
   const denied = await guard(c);
   if (denied) return denied;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!isStrictEmployeeBody(body)) return invalidBody(c);
 
   try {
@@ -338,7 +284,7 @@ roster.post("/remove", async (c) => {
 
     return c.json({ ok: true }, 200);
   } catch (error) {
-    logError(error);
+    logError("meeting roster failed", error);
     return c.json({ ok: false, message: SAVE_ERROR_MESSAGE }, 500);
   }
 });

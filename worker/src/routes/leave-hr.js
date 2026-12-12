@@ -54,6 +54,7 @@ import { insertWithRequestCode } from "../leave-request-code.js";
 import { createApprovalLinkEmail, invalidateOpenApprovalTokens } from "../approval-link.js";
 import { displayName } from "../leave-calendar.js";
 import { dispatchApprovalEmails } from "../email/approval-queue.js";
+import { UUID_PATTERN, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const leaveHr = new Hono();
 
@@ -127,19 +128,12 @@ const MESSAGE = {
   scopeInvalid: "ต้องระบุขอบเขตเป็น department หรือ employee",
 };
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 leaveHr.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
@@ -152,24 +146,6 @@ function isDate(value) {
 function hasOnlyKeys(value, keys) {
   if (!isPlainObject(value)) return false;
   return Object.keys(value).every((key) => keys.includes(key));
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
 }
 
 /** Sends the just-queued push after the response; cron retries a failure. */
@@ -190,29 +166,6 @@ function dispatchQueued(c, queued, now) {
 function requestContext(c) {
   try {
     return c.executionCtx;
-  } catch {
-    return null;
-  }
-}
-
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-  if (text.trim().length === 0) return {};
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -652,7 +605,7 @@ leaveHr.post("/requests", async (c) => {
   const denied = await guard(c);
   if (denied) return denied.response;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   if (!hasOnlyKeys(body, BACKDATED_KEYS)) return invalidBody(c);
   if (!isUuid(body.employeeId) || !isUuid(body.leaveTypeId) || !isUuid(body.approverId)) {
     return invalidBody(c);
@@ -946,7 +899,7 @@ leaveHr.post("/approvers", async (c) => {
   const denied = await guard(c);
   if (denied) return denied.response;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   if (!hasOnlyKeys(body, ["scope", "departmentId", "employeeId", "applicantId", "priority"])) {
     return invalidBody(c);
   }
@@ -1266,7 +1219,7 @@ leaveHr.post("/holidays", async (c) => {
   const denied = await guard(c);
   if (denied) return denied.response;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   if (!hasOnlyKeys(body, ["holiday_date", "name"])) return invalidBody(c);
   if (typeof body.holiday_date !== "string" || DATE_PATTERN.test(body.holiday_date) === false) {
     return c.json({ ok: false, message: MESSAGES.dateFormat }, 400);
@@ -1441,7 +1394,7 @@ leaveHr.put("/settings", async (c) => {
   const denied = await guard(c);
   if (denied) return denied.response;
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   const settingKeys = [
     "certificateRetentionDays",
     "leaveRetentionEnabled",

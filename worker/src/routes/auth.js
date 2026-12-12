@@ -26,6 +26,7 @@ import { createDb } from "../db.js";
 import { normalizeEndpoint } from "../push/endpoint.js";
 import { isActiveApprover } from "../leave-approvers.js";
 import { checkRateLimit, clientIp, ipRateLimitKey } from "../rate-limit.js";
+import { ensureOk, isPlainObject } from "../http.js";
 
 const auth = new Hono();
 
@@ -72,10 +73,6 @@ const PIN_CONFIRM_MESSAGE = "PIN ทั้งสองช่องไม่ต�
 const SET_PIN_FAILED_MESSAGE = "ไม่สามารถตั้ง PIN ได้ กรุณาลองใหม่";
 const CHANGE_PIN_FORBIDDEN_MESSAGE = "เฉพาะผู้ดูแลระบบเท่านั้นที่เปลี่ยน PIN ได้";
 const CHANGE_PIN_PATH = "/change-pin";
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Strict body check: same keys, no extras, every value a string. */
 function hasExactStringKeys(value, keys) {
@@ -124,16 +121,6 @@ function setSessionCookie(c, env, token) {
 /** Logs only the error name and code, never a message or a body. */
 function logFailure(scope, error) {
   console.error(scope, { name: error && error.name, code: error && error.code });
-}
-
-/** Turns a { error: { code } } db result into a throw, so the route answers 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
 }
 
 function failedAttempts(value) {

@@ -27,6 +27,7 @@
 
 import { createDb } from "./db.js";
 import { bangkokToday, normalizeTime } from "./register-window.js";
+import { logError } from "./http.js";
 
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,10 +44,6 @@ export const BATCH_LIMIT = 10;
 export const AUTO_ABSENT_CRON = "*/5 * * * *";
 /** PostgREST `in.(...)` lists stay at 100 ids per call. */
 const IN_CHUNK_SIZE = 100;
-
-function logError(error) {
-  console.error("[auto-absent-error]", error?.code ?? error?.name);
-}
 
 function parseDayKey(dayKey) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof dayKey === "string" ? dayKey : "");
@@ -251,7 +248,7 @@ async function gatherRunInputs(env, at, { write, gate }) {
       });
       skipDates = new Set(rows.map((row) => row.skip_date));
     } catch (error) {
-      logError(error);
+      logError("[auto-absent-error]", error);
       return { stopped: true, reason: "skip-dates" };
     }
 

@@ -38,6 +38,7 @@ import {
   closeCycle,
   normalizeCutoffTime,
 } from "../cycle-close.js";
+import { UUID_PATTERN, ensureOk, isPlainObject, logError, readStrictJson } from "../http.js";
 
 // --- Manual status change (POST /attendance-status) -------------------------
 // The controller may correct one person's status for the round the page shows.
@@ -50,44 +51,8 @@ const STATUS_UPDATE_ACTION = "meeting_attendance_status_updated";
 const DELETE_ACTION = "meeting_attendance_deleted";
 const MAX_BODY_BYTES = 4 * 1024;
 
-// Same set as Express's z.uuid(): versions 1-8 with an RFC variant, plus the
-// nil and max UUIDs, case-insensitive.
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 // Strict body: exactly these keys. reason and shift are optional and may be null.
 const STATUS_BODY_KEYS = new Set(["code", "cycle", "employeeId", "statusCode", "reason", "shift"]);
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
 
 function isStrictStatusUpdateBody(value) {
   if (!isPlainObject(value)) return false;
@@ -129,24 +94,9 @@ function sharedDeviceCounts(rows) {
     row.device_id ? groups.get(`${row.session_id}\u0000${row.device_id}`) - 1 : 0;
 }
 
-/** Turns a { error: { code } } db result into a throw so the route answers 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
-
 const INVALID_INPUT_MESSAGE = "ข้อมูลไม่ถูกต้อง";
 const TYPE_ERROR_MESSAGE = "ประเภทการประชุมไม่ถูกต้อง";
 const SERVER_ERROR_MESSAGE = "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง";
-
-/** Same as the Express route: only the error name/code, never data or secrets. */
-function logError(error) {
-  console.error("[meeting-dashboard-error]", error?.code ?? error?.name);
-}
 
 const TYPES_TABLE = "meeting_types";
 const SESSIONS_TABLE = "meeting_sessions";
@@ -436,9 +386,6 @@ function statusCountsToLabels(counts) {
   return labels;
 }
 
-
-
-
 dashboard.get("/", async (c) => {
   const guardResult = await guard(c);
   if (!guardResult.ok) return reject(c, guardResult.status, guardResult.message);
@@ -520,7 +467,7 @@ dashboard.get("/", async (c) => {
       },
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -550,7 +497,7 @@ dashboard.get("/cycles", async (c) => {
       })),
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -630,7 +577,7 @@ dashboard.get("/dept", async (c) => {
       notYet: people.filter((person) => person.status === NOT_YET_LABEL).length,
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -707,7 +654,7 @@ dashboard.get("/registrants", async (c) => {
       items,
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -790,7 +737,7 @@ dashboard.get("/monthly-summary", async (c) => {
       top,
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -812,7 +759,7 @@ dashboard.post("/attendance-status", async (c) => {
   const guardResult = await guard(c);
   if (!guardResult.ok) return reject(c, guardResult.status, guardResult.message);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!body || !isStrictStatusUpdateBody(body)) return reject(c, 400, INVALID_INPUT_MESSAGE);
   if (!VALID_CODES.has(body.code)) return reject(c, 400, INVALID_INPUT_MESSAGE);
   if (!CYCLE_PATTERN.test(body.cycle)) return reject(c, 400, INVALID_INPUT_MESSAGE);
@@ -860,7 +807,7 @@ dashboard.post("/attendance-status", async (c) => {
       shift: patch.shift,
     });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -876,7 +823,7 @@ dashboard.post("/attendance-delete", async (c) => {
   const guardResult = await guard(c);
   if (!guardResult.ok) return reject(c, guardResult.status, guardResult.message);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!body || !isStrictDeleteBody(body)) return reject(c, 400, INVALID_INPUT_MESSAGE);
   if (!VALID_CODES.has(body.code)) return reject(c, 400, INVALID_INPUT_MESSAGE);
   if (!CYCLE_PATTERN.test(body.cycle)) return reject(c, 400, INVALID_INPUT_MESSAGE);
@@ -923,7 +870,7 @@ dashboard.post("/attendance-delete", async (c) => {
 
     return c.json({ ok: true });
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return reject(c, 500, SERVER_ERROR_MESSAGE);
   }
 });
@@ -938,7 +885,7 @@ dashboard.post("/close-cycle", async (c) => {
 
   // The strict body is exactly { code, cycle }; anything else is a 400, the
   // same rule server/cycle-close.js applies on the Express side.
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   const db = createDb(c.env);
   const outcome = await closeCycle({
     body,

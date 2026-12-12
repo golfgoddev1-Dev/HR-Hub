@@ -68,6 +68,7 @@ import {
 import { isDateString as isCalendarDate, spanDays as calendarSpanDays } from "../leave-rules.js";
 import { readHolidayRows } from "../leave-holidays.js";
 import { bangkokToday } from "../register-window.js";
+import { UUID_PATTERN, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const leave = new Hono();
 
@@ -127,17 +128,10 @@ const ALLOWED_KEYS = [
   "reason",
 ];
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 leave.use("*", async (c, next) => {
   c.header(SECRET_HEADER, "no-store");
   await next();
 });
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
@@ -148,28 +142,9 @@ function hasOnlyKeys(value, keys) {
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
 function isMultipartContentType(value) {
   if (typeof value !== "string") return false;
   return value.split(";")[0].trim().toLowerCase() === "multipart/form-data";
-}
-
-/** Logs only the error name and code; never a body or a person's data. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
 }
 
 /**
@@ -194,30 +169,6 @@ function dispatchQueued(c, queued, now) {
 function requestContext(c) {
   try {
     return c.executionCtx;
-  } catch {
-    return null;
-  }
-}
-
-/** JSON object body, at most 8 KB, no other content type accepted. */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-  if (text.trim().length === 0) return {};
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -479,7 +430,7 @@ leave.post("/requests", async (c) => {
     fields = parsed.fields;
     file = parsed.file;
   } else {
-    fields = await readStrictJson(c);
+    fields = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   }
 
   if (!hasOnlyKeys(fields, ALLOWED_KEYS)) return invalidBody(c);
@@ -1484,7 +1435,7 @@ async function decide(c, status) {
 
   let note = null;
   if (status === "rejected") {
-    const body = await readStrictJson(c);
+    const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
     if (!hasOnlyKeys(body, ["reason"]) || typeof body.reason !== "string") {
       return invalidBody(c);
     }

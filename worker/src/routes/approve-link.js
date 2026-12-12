@@ -42,6 +42,7 @@ import {
   ipRateLimitKey,
   tokenRateLimitKey,
 } from "../rate-limit.js";
+import { isPlainObject, logError, readStrictJson } from "../http.js";
 
 export const APPROVAL_LINK_PREFIX = "/api/approve-link";
 
@@ -85,41 +86,9 @@ approveLink.use("*", async (c, next) => {
   await next();
 });
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function hasOnlyKeys(value, keys) {
   if (!isPlainObject(value)) return false;
   return Object.keys(value).every((key) => keys.includes(key));
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-  if (text.trim().length === 0) return {};
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The one answer for an expired, used or otherwise unusable link. */
@@ -153,10 +122,6 @@ async function enforceLimit(c, bindingName, key) {
   );
 }
 
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
 function approvalSecret(c) {
   const secret = c.env?.APPROVAL_LINK_SECRET;
   return typeof secret === "string" && secret.length >= 32 ? secret : null;
@@ -169,7 +134,7 @@ function approvalSecret(c) {
 async function openRequest(c, keys) {
   if (c.req.header(CSRF_HEADER) !== "1") return invalidRequest(c, 403);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES, emptyAsObject: true });
   if (!hasOnlyKeys(body, keys) || !isApprovalToken(body.token)) return invalidRequest(c);
   return { body };
 }

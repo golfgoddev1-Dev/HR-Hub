@@ -24,6 +24,7 @@ import {
   shiftLeadRows,
   validateShiftLeadEntries,
 } from "../shift-leads.js";
+import { isPlainObject, logError, readStrictJson } from "../http.js";
 
 const DEPARTMENTS_TABLE = "departments";
 const EMPLOYEES_TABLE = "employees";
@@ -65,20 +66,6 @@ const PROBLEMS = Object.freeze({
   department_not_found: { message: MESSAGE.department_not_found, status: 404 },
 });
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
-/** Logs a scope, name and code only: never a body, label or address. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code ?? null });
-}
-
 function invalidBody(c) {
   return c.json({ ok: false, code: "invalid", message: MESSAGE.invalid }, 400);
 }
@@ -86,28 +73,6 @@ function invalidBody(c) {
 function problemResponse(c, code) {
   const problem = PROBLEMS[code] ?? PROBLEMS.invalid;
   return c.json({ ok: false, code, message: problem.message }, problem.status);
-}
-
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 async function loadDepartment(db, departmentId) {
@@ -189,7 +154,7 @@ shiftLeads.put("/:departmentId/shift-leads", async (c) => {
   const departmentId = c.req.param("departmentId");
   if (!isUuid(departmentId)) return invalidBody(c);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!body || !isPlainObject(body) || Object.keys(body).some((key) => key !== "leads")) {
     return invalidBody(c);
   }

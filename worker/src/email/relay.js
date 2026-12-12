@@ -15,6 +15,7 @@
 // permanent until the configuration or the caller changes.
 
 import { getRequiredEnv } from "../env.js";
+import { isPlainObject } from "../http.js";
 
 export const APPS_SCRIPT_URL_ENV = "APPS_SCRIPT_URL";
 export const MAIL_RELAY_SECRET_ENV = "MAIL_RELAY_SECRET";
@@ -61,10 +62,6 @@ const EMAIL_PATTERN = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 const SUBJECT_CONTROL = /[\u0000\r\n]/;
 // No control character anywhere in an address.
 const ADDRESS_CONTROL = /[\u0000-\u001f\u007f]/;
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isSingleEmail(value) {
   return (

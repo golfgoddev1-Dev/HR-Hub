@@ -10,6 +10,7 @@
 
 import { dateFormat } from "./date-format.js";
 import { bangkokToday } from "./register-window.js";
+import { logError } from "./http.js";
 
 const BANGKOK_TIME_ZONE = "Asia/Bangkok";
 
@@ -23,10 +24,6 @@ export const SERVER_ERROR_MESSAGE = "ระบบขัดข้องชั่�
 
 const CYCLE_PATTERN = /^\d{4}-\d{2}(-\d{2})?$/;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-function logError(error) {
-  console.error("[meeting-dashboard-error]", error?.code ?? error?.name);
-}
 
 function asDate(now) {
   if (now instanceof Date) return now;
@@ -193,7 +190,7 @@ export async function closeCycle({
 
     return { status: 200, body: { ok: true, inserted } };
   } catch (error) {
-    logError(error);
+    logError("[meeting-dashboard-error]", error);
     return { status: 500, body: { ok: false, message: SERVER_ERROR_MESSAGE } };
   }
 }

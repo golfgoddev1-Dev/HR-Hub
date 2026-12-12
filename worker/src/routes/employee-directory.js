@@ -33,6 +33,7 @@ import {
 import { decryptNationalId, encryptNationalId } from "../import/national-id-crypto.js";
 import { requireRole } from "../require-role.js";
 import { normalizeSearch, buildSearchFilter } from "../search-filter.js";
+import { UUID_PATTERN, ensureOk, isPlainObject, logError, readStrictJson } from "../http.js";
 
 const EMPLOYEES_TABLE = "employees";
 const DEPARTMENTS_TABLE = "departments";
@@ -85,74 +86,22 @@ const MESSAGE = {
   saveError: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
 };
 
-const UUID_PATTERN =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
-
 const FULL_EMPLOYEE_COLUMNS =
   "id,employee_code,name_prefix,full_name,email,phone,department_id,position_id,is_active,departments(name),positions(name)";
 const SEARCH_EMPLOYEE_COLUMNS =
   "id,employee_code,name_prefix,full_name,email,phone,department_id,position_id,is_active,departments(name),positions(name)";
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
 function text(value) {
   return typeof value === "string" ? value : "";
 }
 
-/** Logs only the error name and code; never a body, name or value. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
-
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
-
 /** First row of a to-one embed, which PostgREST returns as object or array. */
 function firstEmbedded(value) {
   return Array.isArray(value) ? value[0] ?? null : value ?? null;
-}
-
-/**
- * Body preflight: JSON content type, at most 16 KB, valid JSON. Returns null
- * when any check fails so the caller can answer 400 immediately.
- */
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let textBody;
-  try {
-    textBody = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(textBody).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(textBody);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Strict body: only the given keys, no extras. Missing keys are checked by the caller. */
@@ -423,7 +372,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
     const employeeId = c.req.param("id");
     if (!isUuid(employeeId)) return invalidBody(c);
 
-    const body = await readStrictJson(c);
+    const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
     const keys = [
       "employeeCode",
       "firstName",
@@ -776,7 +725,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
     const employeeId = c.req.param("id");
     if (!isUuid(employeeId)) return invalidBody(c);
 
-    const body = await readStrictJson(c);
+    const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
     if (!hasOnlyKeys(body, ["departmentId", "positionId"])) return invalidBody(c);
     if (!Object.prototype.hasOwnProperty.call(body, "departmentId")) return invalidBody(c);
     if (!isUuid(body.departmentId)) return invalidBody(c);
@@ -898,7 +847,7 @@ export function createEmployeeDirectoryRoutes({ role, adminTable, manageAll = fa
     const id = c.req.param("id");
     if (!isUuid(id)) return invalidBody(c);
 
-    const body = await readStrictJson(c);
+    const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
     if (!hasOnlyKeys(body, ["name"]) || !Object.prototype.hasOwnProperty.call(body, "name")) {
       return invalidBody(c);
     }

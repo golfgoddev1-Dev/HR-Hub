@@ -16,6 +16,7 @@ import {
   todayOf,
   weekdayOf,
 } from "../meeting-overview.js";
+import { logError } from "../http.js";
 
 const overview = new Hono();
 
@@ -40,11 +41,6 @@ overview.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-/** Logs only the error name and code; never a body, token or message detail. */
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
-}
 
 /** Keeps only HH:mm (normalizeTime from register-window, not duplicated). */
 function toHm(value) {

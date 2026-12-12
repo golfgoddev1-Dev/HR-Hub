@@ -11,6 +11,7 @@ import { createDb } from "../db.js";
 import { requireRole } from "../require-role.js";
 import { base64UrlToBytes } from "../push/base64url.js";
 import { ENDPOINT_MAX_LENGTH, normalizeEndpoint } from "../push/endpoint.js";
+import { isPlainObject, logError, readStrictJson } from "../http.js";
 
 export { normalizeEndpoint };
 
@@ -41,22 +42,9 @@ notifications.use("*", async (c, next) => {
   await next();
 });
 
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJsonContentType(value) {
-  if (typeof value !== "string") return false;
-  return value.split(";")[0].trim().toLowerCase() === "application/json";
-}
-
 function hasOnlyKeys(value, keys) {
   if (!isPlainObject(value)) return false;
   return Object.keys(value).every((key) => keys.includes(key));
-}
-
-function logError(scope, error) {
-  console.error(scope, { name: error?.name, code: error?.code });
 }
 
 /** The account preference is separate from the device subscription row. */
@@ -70,28 +58,6 @@ async function setAccountEnabled(db, employeeId, enabled) {
     throw Object.assign(new Error("notification preference failed"), {
       code: updated.error.code,
     });
-  }
-}
-
-async function readStrictJson(c) {
-  if (!isJsonContentType(c.req.header("Content-Type"))) return null;
-
-  const declaredLength = Number(c.req.header("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
-
-  let text;
-  try {
-    text = await c.req.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
-
-  try {
-    const parsed = JSON.parse(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
   }
 }
 
@@ -181,7 +147,7 @@ notifications.post("/subscribe", async (c) => {
   const auth = await sessionOf(c);
   if (auth.status) return c.json({ ok: false, message: auth.message }, auth.status);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!hasOnlyKeys(body, SUBSCRIBE_KEYS)) {
     return c.json({ ok: false, message: MESSAGE.invalid }, 400);
   }
@@ -278,7 +244,7 @@ notifications.post("/unsubscribe", async (c) => {
   const auth = await sessionOf(c);
   if (auth.status) return c.json({ ok: false, message: auth.message }, auth.status);
 
-  const body = await readStrictJson(c);
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
   if (!hasOnlyKeys(body, ["endpoint"])) {
     return c.json({ ok: false, message: MESSAGE.invalid }, 400);
   }

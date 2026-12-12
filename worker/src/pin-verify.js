@@ -11,6 +11,7 @@ import { getRequiredEnv } from "./env.js";
 import { timingSafeEqualHex } from "./crypto.js";
 import { pinHash } from "./pin-rules.js";
 import { allowedLoginTypesFor } from "./session.js";
+import { ensureOk } from "./http.js";
 
 const CREDENTIALS_TABLE = "employee_credentials";
 
@@ -21,16 +22,6 @@ export const PIN_INVALID_MESSAGE = "เลขบัตรประชาชน�
 export const PIN_LOCKED_MESSAGE = "บัญชีถูกล็อกชั่วคราว";
 // A parallel attempt on the same account is still being checked.
 export const PIN_BUSY_MESSAGE = "ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่";
-
-/** Turns a { error: { code } } db result into a throw so callers answer 500. */
-function ensureOk(result) {
-  if (result && result.error) {
-    const error = new Error("database write failed");
-    error.code = result.error.code;
-    throw error;
-  }
-  return result;
-}
 
 function failedAttempts(value) {
   const attempts = Number(value);

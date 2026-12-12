@@ -22,16 +22,13 @@ import {
   publicCertificateRequest,
   sendCertificate,
 } from "../medical-certificate.js";
+import { logError } from "../http.js";
 
 const EMPLOYEES_TABLE = "employees";
 const LEAVE_REQUESTS_TABLE = "leave_requests";
 const LEAVE_TYPES_TABLE = "leave_types";
 
 const LIST_LIMIT = 100;
-
-function logError(scope, error) {
-  console.error(scope, { name: error?.name ?? null, code: error?.code ?? null });
-}
 
 const medicalCertificates = new Hono();
 
