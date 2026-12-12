@@ -79,7 +79,7 @@ function matches(params, row) {
   return true;
 }
 
-async function createFake({ mustChangePin = true, role = "hr" } = {}) {
+async function createFake({ mustChangePin = true, role = "hr", failGet = false } = {}) {
   const now = new Date();
   const state = {
     employees: [
@@ -134,6 +134,7 @@ async function createFake({ mustChangePin = true, role = "hr" } = {}) {
     const body = init.body ? JSON.parse(init.body) : null;
 
     if (method === "GET") {
+      if (failGet) throw new Error("database unavailable");
       return jsonResponse(
         rowsForTable(table, (state[table] ?? []).filter((row) => matches(params, row)), state)
       );
@@ -335,6 +336,25 @@ test("change-pin needs a session", async (t) => {
 
   assert.equal(response.status, 401);
   assert.equal(fake.writes.length, 0);
+});
+
+test("change-pin answers 503 and changes nothing when the session read fails", async (t) => {
+  const fake = await createFake({ failGet: true });
+  t.after(() => fake.restore());
+
+  const before = fake.credential().pin_hash;
+  const response = await changePin();
+  const body = await response.json();
+
+  // The session could not be checked: the route refuses with 503, it does not
+  // pretend the caller is signed out and it does not touch the credential.
+  assert.equal(response.status, 503);
+  assert.equal(body.ok, false);
+  assert.equal(body.message, "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง");
+  assert.deepEqual(fake.writes, []);
+  assert.equal(fake.credential().pin_hash, before);
+  assert.equal(fake.credential().must_change_pin, true);
+  assert.equal(fake.state.audit_logs.length, 0);
 });
 
 test("change-pin rejects a weak PIN and a mismatched confirmation", async (t) => {

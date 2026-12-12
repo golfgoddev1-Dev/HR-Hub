@@ -16,6 +16,9 @@ const SESSIONS_TABLE = "auth_sessions";
 // costs one subrequest instead of five.
 export const SESSION_CONTEXT_SELECT =
   "*,employees!inner(id,is_active,employee_credentials(must_change_pin),hr_admins(employee_id),meeting_admins(employee_id),system_admins(employee_id))";
+// One wording for the one case where the check did not run: a database hiccup
+// is a retry, not a sign-out.
+export const SESSION_UNAVAILABLE_MESSAGE = "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง";
 
 function base64Url(bytes) {
   let binary = "";
@@ -111,6 +114,9 @@ function loginTypesOf(employee) {
 /**
  * Resolves a raw session token. Every failure is { ok: false }; this function
  * never throws. Sessions are revoked when idle, inactive, or no longer allowed.
+ * A read that never completed answers { ok: false, unavailable: true }: the
+ * caller never gets a session from it, and can answer 503 instead of telling a
+ * signed-in employee that they are signed out.
  *
  * `mustChangePin` comes from the same read. The approval queue that the employee
  * landing path used to need is no longer read here: only /api/auth/me and login
@@ -174,6 +180,8 @@ export async function readSession(env, token) {
       mustChangePin: mustChangePin === true,
     };
   } catch {
-    return { ok: false };
+    // Network, a non-2xx answer, a broken body, or a failed revoke/touch: the
+    // session could not be checked, so no session is granted.
+    return { ok: false, unavailable: true };
   }
 }

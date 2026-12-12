@@ -290,14 +290,25 @@ test("readSession: no credential row means the PIN need not change", async (t) =
   assert.equal(result.mustChangePin, false);
 });
 
-test("readSession: thrown errors are swallowed into { ok: false }", async (t) => {
+test("readSession: a read that fails (throw or non-2xx) is unavailable, not a sign-out", async (t) => {
   freeze(t);
-  const fake = installFetch(() => {
-    throw new Error("network unavailable");
-  });
-  t.after(() => fake.restore());
+  const answers = [
+    () => {
+      throw new Error("network unavailable");
+    },
+    () => jsonResponse({ code: "XX000" }, 500),
+  ];
 
-  assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
+  for (const answer of answers) {
+    const fake = installFetch(answer);
+    try {
+      // No session is returned, and the caller can tell this apart from a real
+      // rejection (unknown token, idle, inactive, wrong role).
+      assert.deepEqual(await readSession(ENV, TOKEN), { ok: false, unavailable: true });
+    } finally {
+      fake.restore();
+    }
+  }
 });
 
 // --- allowed login types ---------------------------------------------------
@@ -470,6 +481,22 @@ test("requireRole returns 403 when the embedded PIN flag is still set", async (t
   assert.deepEqual(await requireRole(ENV, request, ["employee"]), {
     status: 403,
     message: "ต้องเปลี่ยน PIN ก่อนใช้งานระบบ",
+  });
+});
+
+test("requireRole answers 503 and grants nothing when the session read fails", async (t) => {
+  freeze(t);
+  const fake = installFetch(() => {
+    throw new Error("database unavailable");
+  });
+  t.after(() => fake.restore());
+
+  const request = new Request("https://app.test/leave", {
+    headers: { Cookie: `hr_session=${TOKEN}` },
+  });
+  assert.deepEqual(await requireRole(ENV, request, ["employee"]), {
+    status: 503,
+    message: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
   });
 });
 

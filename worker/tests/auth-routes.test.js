@@ -650,6 +650,18 @@ test("me: no cookie is 401", async (t) => {
   assert.equal(fake.calls.length, 0);
 });
 
+test("me: an unreachable database is 503, not a sign-out", async (t) => {
+  const fake = createFakeDb({ failGet: true });
+  t.after(() => fake.restore());
+
+  const res = await me("t".repeat(43));
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), {
+    ok: false,
+    message: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
+  });
+});
+
 test("me: a valid session returns role and redirectTo without employeeId", async (t) => {
   freeze(t);
   const token = "me-test-token";

@@ -1,7 +1,7 @@
 // Role guard. Routes come in a later step.
 
 import { parseCookies, sessionCookieName } from "./cookie.js";
-import { readSession } from "./session.js";
+import { SESSION_UNAVAILABLE_MESSAGE, readSession } from "./session.js";
 
 const MESSAGE_UNAUTHENTICATED = "ไม่ได้เข้าสู่ระบบ";
 const MESSAGE_FORBIDDEN = "ไม่มีสิทธิ์เข้าถึงส่วนนี้";
@@ -13,15 +13,20 @@ const MESSAGE_PIN_CHANGE_REQUIRED = "ต้องเปลี่ยน PIN ก�
  * otherwise { ok: true, session }.
  *
  * The PIN flag rides along with the session read, so the guard adds no request
- * of its own. A database read that fails leaves no session at all, which answers
- * 401: a caller with an unchanged PIN cannot slip through during a hiccup.
+ * of its own. A database read that fails leaves no session at all: it answers
+ * 503 ("try again"), never a session, so a caller with an unchanged PIN cannot
+ * slip through during a hiccup and is not told that they are signed out.
  */
 export async function requireRole(env, request, roles) {
   const cookies = parseCookies(request.headers.get("Cookie"));
   const session = await readSession(env, cookies[sessionCookieName]);
 
   if (!session.ok) {
-    return { status: 401, message: MESSAGE_UNAUTHENTICATED };
+    // The check never ran, so nothing is granted: a database hiccup is a retry,
+    // not a sign-out.
+    return session.unavailable === true
+      ? { status: 503, message: SESSION_UNAVAILABLE_MESSAGE }
+      : { status: 401, message: MESSAGE_UNAUTHENTICATED };
   }
 
   const allowedRoles = Array.isArray(roles) ? roles : [];

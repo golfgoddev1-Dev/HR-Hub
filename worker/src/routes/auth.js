@@ -13,7 +13,12 @@ import {
   sessionCookieOptions,
 } from "../cookie.js";
 import { pinHash, validatePin } from "../pin-rules.js";
-import { createSession, landingPathFor, readSession } from "../session.js";
+import {
+  SESSION_UNAVAILABLE_MESSAGE,
+  createSession,
+  landingPathFor,
+  readSession,
+} from "../session.js";
 // The PIN attempt sequence lives in one shared implementation (login and the
 // dashboard reason route both run it verbatim).
 import { PIN_BUSY_MESSAGE, counterFilter, verifyPinAttempt } from "../pin-verify.js";
@@ -270,7 +275,13 @@ auth.get("/me", async (c) => {
     const token = parseCookies(c.req.header("Cookie"))[sessionCookieName];
     const session = await readSession(c.env, token);
     if (!session.ok) {
-      return c.json({ ok: false, message: UNAUTHENTICATED_MESSAGE }, 401);
+      // A read that never completed is not a sign-out: 503 keeps the client from
+      // clearing its cache and telling a signed-in employee to log in again.
+      const unavailable = session.unavailable === true;
+      return c.json(
+        { ok: false, message: unavailable ? SESSION_UNAVAILABLE_MESSAGE : UNAUTHENTICATED_MESSAGE },
+        unavailable ? 503 : 401
+      );
     }
     // The PIN flag comes with the session read; no second request is needed.
     const mustChangePin = session.mustChangePin === true;
@@ -464,8 +475,14 @@ auth.post("/change-pin", async (c) => {
   try {
     const token = parseCookies(c.req.header("Cookie"))[sessionCookieName];
     const session = await readSession(c.env, token);
-    if (!session.ok || !token) {
-      return c.json({ ok: false, message: UNAUTHENTICATED_MESSAGE }, 401);
+    if (!session.ok) {
+      // The same rule as /me: a read that never completed is a retry, not a
+      // sign-out, so the change-PIN page keeps the user instead of bouncing them.
+      const unavailable = session.unavailable === true;
+      return c.json(
+        { ok: false, message: unavailable ? SESSION_UNAVAILABLE_MESSAGE : UNAUTHENTICATED_MESSAGE },
+        unavailable ? 503 : 401
+      );
     }
 
     const body = await readJson(c);
