@@ -3,6 +3,7 @@
 // third lead, and the audit row carries a count only.
 
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -165,7 +166,7 @@ function installFetch(state) {
 
     if (method === "GET") {
       const rows = (state[table] ?? []).filter((row) => matches(row, params));
-      return jsonResponse(rows);
+      return jsonResponse(rowsForTable(table, rows, state));
     }
 
     if (method === "POST") {

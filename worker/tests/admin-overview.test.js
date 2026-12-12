@@ -5,6 +5,7 @@
 //   of rows counted in memory, and nothing is written or audited;
 // - the body carries totals only, so no name, code, national ID or email.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -157,9 +158,9 @@ async function createFake({ state = buildState(), failTable = null } = {}) {
       if (table === "auth_sessions") {
         const raw = params.get("token_hash");
         const wanted = raw && raw.startsWith("eq.") ? raw.slice(3) : null;
-        return jsonResponse(sessions.filter((row) => wanted === null || row.token_hash === wanted));
+        const rows = sessions.filter((row) => wanted === null || row.token_hash === wanted);
+        return jsonResponse(rowsForTable(table, rows, state));
       }
-      if (table === "employee_credentials") return jsonResponse([]);
       return jsonResponse((state[table] ?? []).filter((row) => matches(row, params)));
     }
 

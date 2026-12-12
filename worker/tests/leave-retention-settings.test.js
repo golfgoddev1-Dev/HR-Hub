@@ -3,6 +3,7 @@
 // and the daily job reads the stored flag. The preview is a dry run.
 
 import test from "node:test";
+import { sessionContext } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -106,16 +107,12 @@ function createSettingsFake({ role = "hr", settings = initialSettings(), leaves 
     if (method === "GET") {
       if (table === "auth_sessions") {
         // A cleanup read has no token_hash filter; it must not see this session.
-        return params.get("token_hash") ? jsonResponse([session]) : jsonResponse([]);
+        return params.get("token_hash")
+          ? jsonResponse([sessionContext(session, { hr: role === "hr" })])
+          : jsonResponse([]);
       }
       if (table === "hr_admins") {
         return jsonResponse(role === "hr" ? [{ employee_id: HR_ID }] : []);
-      }
-      if (table === "meeting_admins" || table === "system_admins") return jsonResponse([]);
-      if (table === "employees") {
-        const wanted = params.get("id") ?? "";
-        const id = wanted.startsWith("eq.") ? wanted.slice(3) : null;
-        return jsonResponse(id ? [{ id, is_active: true }] : []);
       }
       if (table === "leave_settings") return jsonResponse([state.settings]);
       if (table === "leave_requests") {

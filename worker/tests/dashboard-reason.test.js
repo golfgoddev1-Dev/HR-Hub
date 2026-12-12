@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sessionContext } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -113,7 +114,6 @@ async function createBackend(options = {}) {
   const calls = [];
   const credUpdates = [];
   const auditCalls = [];
-  let adminSelectCount = 0;
   const credential = {
     employee_id: CONTROLLER_ID,
     pin_hash: options.bcryptHash ? BCRYPT_HASH : await pinHash(PEPPER, CONTROLLER_ID, PIN_OK),
@@ -139,14 +139,19 @@ async function createBackend(options = {}) {
       };
       lastSessionRole = roles[params.get("token_hash")?.replace("eq.", "")] ?? null;
       if (lastSessionRole) {
-        return jsonResponse([{
-          id: "sess-row-1",
-          employee_id: CONTROLLER_ID,
-          login_role: lastSessionRole,
-          last_active_at: new Date(NOW_MS).toISOString(),
-          expires_at: "2026-11-10T15:00:00.000Z",
-          revoked_at: null,
-        }]);
+        return jsonResponse([
+          sessionContext(
+            {
+              id: "sess-row-1",
+              employee_id: CONTROLLER_ID,
+              login_role: lastSessionRole,
+              last_active_at: new Date(NOW_MS).toISOString(),
+              expires_at: "2026-11-10T15:00:00.000Z",
+              revoked_at: null,
+            },
+            { meeting: lastSessionRole === "meeting_controller" }
+          ),
+        ]);
       }
       return jsonResponse([]);
     }
@@ -161,22 +166,14 @@ async function createBackend(options = {}) {
       return jsonResponse(active ? [{ id: CONTROLLER_ID, is_active: true }] : [{ id: CONTROLLER_ID, is_active: false }]);
     }
     if (["hr_admins", "meeting_admins", "system_admins"].includes(table)) {
-      // allowedLoginTypesFor runs twice per request: once inside readSession
-      // and again at the reason route's PIN step. Since the parallel lookup it
-      // asks hr_admins, meeting_admins and system_admins together, so one wave
-      // is 3 selects (not 2) and every second wave is the PIN wave. The fake
-      // tracks the running count so `roleGranted: false` can deny membership
-      // only in the PIN wave while the session wave stays valid.
-      adminSelectCount += 1;
-      const pinWave = Math.floor((adminSelectCount - 1) / 3) % 2 === 1;
-      const controllerRow = table === "meeting_admins" &&
+      // The PIN step asks for the three admin tables in one wave; the session
+      // read carries its membership, so this wave is the PIN check itself.
+      const roleRow =
+        table === "meeting_admins" &&
         params.get("employee_id") === `eq.${CONTROLLER_ID}` &&
-        lastSessionRole === "meeting_controller" &&
-        (options.roleGranted !== false || !pinWave);
-      return jsonResponse(controllerRow ? [{ employee_id: CONTROLLER_ID }] : []);
+        options.roleGranted !== false;
+      return jsonResponse(roleRow ? [{ employee_id: CONTROLLER_ID }] : []);
     }
-    if (table === "leave_requests") return jsonResponse([]);
-    if (table === "leave_requests") return jsonResponse([]);
 
     if (options.failTable && table === options.failTable) {
       return jsonResponse({ code: "fake-db-down" }, 500);
@@ -256,9 +253,9 @@ test("strict body rejects extras and malformed values with 400 before any PIN or
       assert.deepEqual(await res.json(), { ok: false, error: INVALID_INPUT });
       // The role guard reads must_change_pin for every allowed session; this route
       // still performs no PIN check or credential read of its own.
-      const credentialCalls = tableCalls(backend, "employee_credentials")
-        .filter((call) => call.method !== "PATCH")
-        .filter((call) => !call.url.includes("select=must_change_pin"));
+      const credentialCalls = tableCalls(backend, "employee_credentials").filter(
+        (call) => call.method !== "PATCH"
+      );
       assert.equal(credentialCalls.length, 0);
       assert.equal(tableCalls(backend, "meeting_types").length, 0);
       assert.equal(backend.auditCalls.length, 0);
@@ -273,9 +270,9 @@ test("strict body rejects extras and malformed values with 400 before any PIN or
     const big = await post(undefined, { body: "a".repeat(4 * 1024 + 1) });
     assert.equal(big.status, 400);
     assert.deepEqual(await big.json(), { ok: false, error: INVALID_INPUT });
-    const rawCredentialCalls = tableCalls(backend, "employee_credentials")
-      .filter((call) => call.method !== "PATCH")
-      .filter((call) => !call.url.includes("select=must_change_pin"));
+    const rawCredentialCalls = tableCalls(backend, "employee_credentials").filter(
+      (call) => call.method !== "PATCH"
+    );
     assert.equal(rawCredentialCalls.length, 0);
     assert.equal(tableCalls(backend, "meeting_types").length, 0);
     assert.equal(backend.auditCalls.length, 0);
@@ -312,11 +309,9 @@ test("auth: 401 without a cookie and 403 for an employee session, with no lookup
     assert.equal(employee.status, 403);
     assert.deepEqual(await employee.json(), { ok: false, error: FORBIDDEN });
 
-    // The session read carries the PIN flag, so that one credentials read is
-    // expected; nothing else about the credential (hash, counter) is touched.
-    const credentialReads = tableCalls(backend, "employee_credentials");
-    assert.equal(credentialReads.length, 1);
-    assert.equal(credentialReads[0].url.includes("select=must_change_pin"), true);
+    // The session read carries the PIN flag, so a guard refusal touches no
+    // credential row at all: no hash, no counter.
+    assert.equal(tableCalls(backend, "employee_credentials").length, 0);
     assert.equal(backend.credUpdates.length, 0);
     assert.equal(tableCalls(backend, "meeting_types").length, 0);
     assert.equal(backend.auditCalls.length, 0);

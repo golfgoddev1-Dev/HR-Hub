@@ -10,8 +10,6 @@ export const SESSION_IDLE_MS = 15 * 60 * 1000;
 // database write per request on a busy page.
 const TOUCH_INTERVAL_MS = 60 * 1000;
 const SESSIONS_TABLE = "auth_sessions";
-const EMPLOYEES_TABLE = "employees";
-const CREDENTIALS_TABLE = "employee_credentials";
 // One nested read answers what the guard needs: the session row, the employee,
 // the PIN flag and the three admin tables that decide the login role. PostgREST
 // returns the embedded rows in the same answer, so an authenticated request
@@ -111,23 +109,6 @@ function loginTypesOf(employee) {
 }
 
 /**
- * true while the current PIN was issued by HR and the employee has not replaced
- * it yet. Used by the fallback read only; a read error answers false, as before.
- */
-async function pinChangeRequiredFor(env, employeeId) {
-  try {
-    const credential = await createDb(env).select(CREDENTIALS_TABLE, {
-      columns: "must_change_pin",
-      filters: [["employee_id", "eq", employeeId]],
-      single: true,
-    });
-    return credential ? credential.must_change_pin === true : false;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Resolves a raw session token. Every failure is { ok: false }; this function
  * never throws. Sessions are revoked when idle, inactive, or no longer allowed.
  *
@@ -161,39 +142,18 @@ export async function readSession(env, token) {
     }
 
     // The embedded answer carries the employee, the admin rows and the PIN flag.
-    // A row without the `employees` key means the embed did not apply (an older
-    // PostgREST, or a test double): fall back to the separate reads.
-    const embedded = Object.prototype.hasOwnProperty.call(row, "employees");
-    let employee = embedded ? firstOf(row.employees) : null;
-    let allowed = employee ? loginTypesOf(employee) : null;
-    let mustChangePin = embedded
-      ? firstOf(employee?.employee_credentials)?.must_change_pin === true
-      : null;
-
-    if (!embedded) {
-      [employee, allowed] = await Promise.all([
-        db.select(EMPLOYEES_TABLE, {
-          columns: "*",
-          filters: [["id", "eq", session.employee_id]],
-          single: true,
-        }),
-        allowedLoginTypesFor(env, session.employee_id),
-      ]);
-    }
-
+    const employee = firstOf(session.employees);
     if (!employee || employee.is_active !== true) {
       await revokeSession(env, session.id);
       return { ok: false };
     }
-    if (!allowed.includes(session.login_role)) {
+    if (!loginTypesOf(employee).includes(session.login_role)) {
       await revokeSession(env, session.id);
       return { ok: false };
     }
 
-    if (mustChangePin === null) {
-      mustChangePin = await pinChangeRequiredFor(env, session.employee_id);
-    }
-
+    const mustChangePin =
+      firstOf(employee.employee_credentials)?.must_change_pin === true;
     const role = session.login_role;
     if (now.getTime() - lastActiveMs >= TOUCH_INTERVAL_MS) {
       await db.update(

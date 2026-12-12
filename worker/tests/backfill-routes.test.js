@@ -5,6 +5,7 @@ import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
 import { buildSheetXlsx, parseXlsx } from "../src/import/xlsx.js";
 import { BACKFILL_HEADERS } from "../src/import/backfill/validate.js";
+import { sessionContext } from "./helpers/session-context.js";
 
 const TOKEN = "c".repeat(43);
 const EMPLOYEE_TOKEN = "d".repeat(43);
@@ -148,12 +149,13 @@ async function createFake(options = {}) {
     const body = init.body ? JSON.parse(init.body) : null;
 
     if (method === "GET") {
-      if (table === "auth_sessions") return jsonResponse(state.sessions.filter((row) => matches(params, row)));
-      if (table === "employees") return jsonResponse(state.employees.filter((row) => matches(params, row)));
-      if (table === "hr_admins") return jsonResponse([]);
-      if (table === "meeting_admins") {
-        return jsonResponse([{ employee_id: CONTROLLER_ID }].filter((row) => matches(params, row)));
+      if (table === "auth_sessions") {
+        const rows = state.sessions.filter((row) => matches(params, row));
+        return jsonResponse(
+          rows.map((row) => sessionContext(row, { meeting: row.employee_id === CONTROLLER_ID }))
+        );
       }
+      if (table === "employees") return jsonResponse(state.employees.filter((row) => matches(params, row)));
       if (table === "meeting_types") return jsonResponse(state.types);
       if (table === "departments") return jsonResponse([{ id: "dept-1", name: "ฝ่ายบุคคล" }]);
       if (table === "positions") return jsonResponse([{ id: "pos-1", name: "หัวหน้างาน" }]);

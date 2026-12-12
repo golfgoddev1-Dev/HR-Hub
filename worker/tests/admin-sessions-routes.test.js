@@ -1,6 +1,7 @@
 // /api/admin/sessions, /sessions/:id/revoke and /accounts/:id/unlock — role gate,
 // what is listed, the own-session rule, the writes, and the audit rows.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -90,6 +91,7 @@ async function createFake() {
 
     if (method === "GET") {
       let rows = (state[table] ?? []).filter((row) => matches(params, row));
+      rows = rowsForTable(table, rows, state);
       const order = params.get("order");
       if (order === "last_active_at.desc") rows = [...rows].sort((a, b) => Date.parse(b.last_active_at) - Date.parse(a.last_active_at));
       const limit = Number(params.get("limit"));

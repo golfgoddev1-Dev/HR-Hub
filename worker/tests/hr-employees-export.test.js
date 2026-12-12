@@ -5,6 +5,7 @@
 // so the assertion is about what a person opens in Excel, not about the route's
 // internal rows.
 import test from "node:test";
+import { sessionContextFromTables } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -189,7 +190,15 @@ async function createFake(options = {}) {
 
     if (method === "GET") {
       if (table === "auth_sessions") {
-        return jsonResponse(sessions.filter((row) => matches(params, row)));
+        const rows = sessions.filter((row) => matches(params, row));
+        return jsonResponse(
+          rows.map((row) =>
+            sessionContextFromTables(row, {
+              employees: state.sessions,
+              hr_admins: state.hrAdmins,
+            })
+          )
+        );
       }
       if (table === "hr_admins") {
         return jsonResponse(state.hrAdmins.filter((row) => matches(params, row)));

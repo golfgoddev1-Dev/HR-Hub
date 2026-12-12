@@ -9,6 +9,7 @@ import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
 import { nationalIdHash } from "../src/national-id.js";
 import { pinHash, validatePin } from "../src/pin-rules.js";
+import { rowsForTable } from "./helpers/session-context.js";
 
 const PIN_PEPPER = "test-pin-pepper";
 const RESET_SECRET = "test-reset-secret";
@@ -130,7 +131,9 @@ async function createFake(overrides = {}) {
     calls.push({ url, method, table, body });
 
     if (method === "GET") {
-      return jsonResponse((state[table] ?? []).filter((row) => matches(params, row)));
+      return jsonResponse(
+        rowsForTable(table, (state[table] ?? []).filter((row) => matches(params, row)), state)
+      );
     }
     if (method === "PATCH") {
       const patch = body ?? {};

@@ -7,6 +7,7 @@ import { sha256Hex } from "../src/crypto.js";
 // monthly-summary call path step by step in the top tests below.
 import { topAbsentPerDept } from "../src/meeting-dashboard.js";
 import { STATUS_LABEL_BY_CODE } from "../src/meeting-overview.js";
+import { sessionContext } from "./helpers/session-context.js";
 
 // --- Fake project constants. Synthetic values only: no real employee data. ---
 const NOW_MS = Date.parse("2026-11-10T03:00:00.000Z"); // Tuesday 10:00 Bangkok
@@ -113,9 +114,8 @@ function tableOf(url) {
 function createBackend(options = {}) {
   const calls = [];
   const auditCalls = [];
-  // Role of the token seen in the last auth_sessions lookup. readSession queries
-  // the session row first, then allowedLoginTypesFor, so this tracks who is
-  // asking: the controller lands in meeting_admins, the employee does not.
+  // Role of the token seen in the last auth_sessions lookup, so the embedded
+  // session answer can name the controller membership.
   let lastSessionRole = null;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -134,14 +134,19 @@ function createBackend(options = {}) {
       };
       lastSessionRole = roles[params.get("token_hash")?.replace("eq.", "")] ?? null;
       if (lastSessionRole) {
-        return jsonResponse([{
-          id: "sess-row-1",
-          employee_id: EMPLOYEE_ID,
-          login_role: lastSessionRole,
-          last_active_at: new Date(NOW_MS).toISOString(),
-          expires_at: "2026-11-10T15:00:00.000Z",
-          revoked_at: null,
-        }]);
+        return jsonResponse([
+          sessionContext(
+            {
+              id: "sess-row-1",
+              employee_id: EMPLOYEE_ID,
+              login_role: lastSessionRole,
+              last_active_at: new Date(NOW_MS).toISOString(),
+              expires_at: "2026-11-10T15:00:00.000Z",
+              revoked_at: null,
+            },
+            { meeting: lastSessionRole === "meeting_controller" }
+          ),
+        ]);
       }
       return jsonResponse([]);
     }
@@ -154,16 +159,6 @@ function createBackend(options = {}) {
       auditCalls.push({ ...call, body: init.body });
       return jsonResponse([]);
     }
-    // allowedLoginTypesFor (session.js): the controller must land in
-    // meeting_admins; the plain employee role must hit none of the three.
-    if (["hr_admins", "meeting_admins", "system_admins"].includes(table)) {
-      const isControllerRow = table === "meeting_admins" &&
-        params.get("employee_id") === `eq.${EMPLOYEE_ID}` &&
-        lastSessionRole === "meeting_controller";
-      return jsonResponse(isControllerRow ? [{ employee_id: EMPLOYEE_ID }] : []);
-    }
-    // readSession only lists leave_requests for the plain employee role.
-    if (table === "leave_requests") return jsonResponse([]);
 
     if (options.failTable && table === options.failTable) {
       return jsonResponse({ code: "fake-db-down" }, 500);
@@ -1341,24 +1336,22 @@ function BackendNoType() {
       if ((init.method ?? "GET") === "PATCH") return emptyResponse();
       const hash = await sha256Hex(CONTROLLER_TOKEN);
       if (new URL(String(input)).searchParams.get("token_hash") === `eq.${hash}`) {
-        return jsonResponse([{
-          id: "sess-row-1",
-          employee_id: EMPLOYEE_ID,
-          login_role: "meeting_controller",
-          last_active_at: new Date(NOW_MS).toISOString(),
-          expires_at: "2026-11-10T15:00:00.000Z",
-          revoked_at: null,
-        }]);
+        return jsonResponse([
+          sessionContext(
+            {
+              id: "sess-row-1",
+              employee_id: EMPLOYEE_ID,
+              login_role: "meeting_controller",
+              last_active_at: new Date(NOW_MS).toISOString(),
+              expires_at: "2026-11-10T15:00:00.000Z",
+              revoked_at: null,
+            },
+            { meeting: true }
+          ),
+        ]);
       }
       return jsonResponse([]);
     }
-    if (table === "employees" && !String(new URL(String(input)).searchParams.get("select") ?? "").includes("departments")) {
-      return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }]);
-    }
-    if (table === "meeting_admins") return jsonResponse([{ employee_id: EMPLOYEE_ID }]);
-    if (table === "hr_admins" || table === "system_admins") return jsonResponse([]);
-    if (table === "leave_requests") return jsonResponse([]);
-    if (table === "audit_logs") return jsonResponse([]);
     // A missing meeting type is an empty list, not a database failure: the
     // routes must answer 400 with the exact Thai type message, never 500.
     if (table === "meeting_types") return jsonResponse([]);

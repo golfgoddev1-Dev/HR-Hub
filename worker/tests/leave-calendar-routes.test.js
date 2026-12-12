@@ -6,6 +6,7 @@
 // GET /api/leave/holidays?from=&to= returns date and name for any signed-in
 // employee role.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -230,6 +231,7 @@ async function createBackend() {
     if (method !== "GET") return emptyResponse(method === "PATCH" ? 204 : 201);
 
     let rows = (state[table] ?? []).filter((row) => matches(row, parsed.searchParams));
+    rows = rowsForTable(table, rows, state);
     const rawLimit = parsed.searchParams.get("limit");
     if (rawLimit !== null) {
       const limit = Number(rawLimit);

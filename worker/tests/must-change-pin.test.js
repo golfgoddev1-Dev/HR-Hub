@@ -3,6 +3,7 @@
 // src/app.js, so these tests call real routes through the app with a fake
 // database; nothing touches a real project.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 
@@ -114,8 +115,6 @@ async function createFake({ mustChangePin = true, role = "hr" } = {}) {
         revoked_at: null,
         last_active_at: now.toISOString(),
         expires_at: new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString(),
-        // The session query embeds the flag, like PostgREST does for the real row.
-        employee_credentials: [{ must_change_pin: mustChangePin }],
       },
     ],
     audit_logs: [],
@@ -135,7 +134,9 @@ async function createFake({ mustChangePin = true, role = "hr" } = {}) {
     const body = init.body ? JSON.parse(init.body) : null;
 
     if (method === "GET") {
-      return jsonResponse((state[table] ?? []).filter((row) => matches(params, row)));
+      return jsonResponse(
+        rowsForTable(table, (state[table] ?? []).filter((row) => matches(params, row)), state)
+      );
     }
     if (method === "PATCH") {
       const patch = body ?? {};
@@ -148,7 +149,13 @@ async function createFake({ mustChangePin = true, role = "hr" } = {}) {
             (item) => item.employee_id === row.employee_id
           );
           if (credential) {
-            row.employee_credentials = [{ must_change_pin: credential.must_change_pin === true }];
+            // The session read embeds the flag, so keep the fake answer in step.
+            row.employees = {
+              ...(row.employees ?? { id: row.employee_id, is_active: true }),
+              employee_credentials: [
+                { must_change_pin: credential.must_change_pin === true },
+              ],
+            };
           }
         }
       }

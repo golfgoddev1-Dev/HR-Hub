@@ -1,6 +1,7 @@
 // The employee profile is read-only. These tests pin the remaining reads and
 // prove the old self-service PATCH is refused at the Worker for every role.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -88,7 +89,6 @@ async function createBackend({ role = "employee", employeeOverrides = {} } = {})
       },
     ],
     employees: [{ ...EMPLOYEE, id: employeeId, ...employeeOverrides }],
-    employee_credentials: [],
     departments: DEPARTMENTS.map((row) => ({ ...row })),
     positions: POSITIONS.map((row) => ({ ...row })),
     name_prefixes: PREFIXES.map((row) => ({ ...row })),
@@ -110,7 +110,9 @@ async function createBackend({ role = "employee", employeeOverrides = {} } = {})
     calls.push({ url, method, table, init });
 
     if (method === "GET") {
-      return jsonResponse((state[table] ?? []).filter((row) => matches(row, params)));
+      return jsonResponse(
+        rowsForTable(table, (state[table] ?? []).filter((row) => matches(row, params)), state)
+      );
     }
     return emptyResponse(204);
   };
@@ -159,12 +161,8 @@ test("GET /me returns the caller's own record and no national id", async (t) => 
   assert.equal(body.profile.positionName, "เจ้าหน้าที่");
   assert.equal("nationalId" in body.profile, false);
 
-  const credentialReads = fake.calls.filter(
-    (entry) =>
-      entry.table === "employee_credentials" &&
-      !new URL(entry.url).searchParams.get("select")?.includes("must_change_pin")
-  );
-  assert.deepEqual(credentialReads, []);
+  // The session read embeds the PIN flag, so the profile reads no credential row.
+  assert.equal(fake.calls.filter((entry) => entry.table === "employee_credentials").length, 0);
 });
 
 test("GET /me reports the account notification setting", async (t) => {

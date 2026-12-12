@@ -13,12 +13,7 @@ import {
   sessionCookieOptions,
 } from "../cookie.js";
 import { pinHash, validatePin } from "../pin-rules.js";
-import {
-  allowedLoginTypesFor,
-  createSession,
-  landingPathFor,
-  readSession,
-} from "../session.js";
+import { createSession, landingPathFor, readSession } from "../session.js";
 // The PIN attempt sequence lives in one shared implementation (login and the
 // dashboard reason route both run it verbatim).
 import { PIN_BUSY_MESSAGE, counterFilter, verifyPinAttempt } from "../pin-verify.js";

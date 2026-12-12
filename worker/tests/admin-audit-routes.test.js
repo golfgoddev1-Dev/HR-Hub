@@ -1,5 +1,6 @@
 // GET /api/admin/audit — role gate, filters, paging and what a row may reveal.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -80,6 +81,7 @@ async function createFake(auditRows) {
     calls.push({ table, method, query: parsed.search });
     if (method !== "GET") return new Response(null, { status: 204 });
     let rows = (state[table] ?? []).filter((row) => matches(parsed.searchParams, row));
+    rows = rowsForTable(table, rows, state);
     if (parsed.searchParams.get("order") === "id.desc") rows = [...rows].sort((a, b) => b.id - a.id);
     const limit = Number(parsed.searchParams.get("limit"));
     return jsonResponse(limit > 0 ? rows.slice(0, limit) : rows);

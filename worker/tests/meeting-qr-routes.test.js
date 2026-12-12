@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
+import { sessionContext } from "./helpers/session-context.js";
 
 // Fake project values. Not real credentials, tokens or employee data.
 const CONTROLLER_COOKIE_TOKEN = "controller-session-cookie-token";
@@ -136,23 +137,17 @@ function createBackend(options = {}) {
     if (table === "auth_sessions" && method === "GET") {
       const hash = await controllerHash();
       if (params.get("token_hash") === `eq.${hash}`) {
-        return jsonResponse([sessionRow(state.sessionRole)]);
+        return jsonResponse([
+          sessionContext(sessionRow(state.sessionRole), {
+            hr: state.sessionRole === "hr",
+            meeting: state.sessionRole === "meeting_controller",
+            system: state.sessionRole === "system_admin",
+          }),
+        ]);
       }
       return jsonResponse([]);
     }
     if (table === "auth_sessions" && method === "PATCH") return emptyResponse();
-    if (table === "employees") return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }]);
-    if (
-      table === "hr_admins" ||
-      table === "meeting_admins" ||
-      table === "system_admins"
-    ) {
-      const isAdminTable =
-        (state.sessionRole === "hr" && table === "hr_admins") ||
-        (state.sessionRole === "meeting_controller" && table === "meeting_admins");
-      return jsonResponse(isAdminTable ? [{ employee_id: EMPLOYEE_ID }] : []);
-    }
-    if (table === "leave_requests") return jsonResponse([]);
 
     // --- meeting tables ---
     if (state.fail) throw new Error("database unavailable");

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sessionContext } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -138,16 +139,6 @@ async function createFake(options = {}) {
     expires_at: new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString(),
   });
 
-  const sessions = {
-    [await sha256Hex(HR_TOKEN)]: { role: "hr", employeeId: HR_ID },
-    [await sha256Hex(CONTROLLER_TOKEN)]: { role: "meeting_controller", employeeId: CONTROLLER_ID },
-    [await sha256Hex(EMPLOYEE_TOKEN)]: { role: "employee", employeeId: EMPLOYEE_ID },
-    [await sha256Hex(LONELY_CONTROLLER_TOKEN)]: {
-      role: "meeting_controller",
-      employeeId: LONELY_ID,
-    },
-  };
-
   const state = {
     sessions: [
       await sessionRow(HR_TOKEN, HR_ID, "hr", "session-hr"),
@@ -185,10 +176,7 @@ async function createFake(options = {}) {
     },
     employee_credentials: options.credentials ?? [],
     audit: [],
-    lonelyMeetingReads: 0,
   };
-
-  state.lastSession = null;
 
   const withEmbeds = (row) => {
     const department = state.departments.find((item) => item.id === row.department_id) ?? null;
@@ -208,33 +196,31 @@ async function createFake(options = {}) {
 
     if (method === "GET") {
       if (table === "auth_sessions") {
-        const hash = params.get("token_hash");
-        const tokenHash = hash ? decodeURIComponent(hash.replace(/^eq\./, "")) : null;
-        const session = sessions[tokenHash] ?? null;
-        state.lastSession = session;
         const rows = state.sessions.filter((row) => matches(params, row));
-        return jsonResponse(rows);
+        return jsonResponse(
+          rows.map((row) =>
+            sessionContext(row, {
+              employee: state.employees.find((item) => item.id === row.employee_id),
+              hr: state.adminRows.hr.some((item) => item.employee_id === row.employee_id),
+              meeting: state.adminRows.meeting_controller.some(
+                (item) => item.employee_id === row.employee_id
+              ),
+              system: (state.adminRows.system_admin ?? []).some(
+                (item) => item.employee_id === row.employee_id
+              ),
+            })
+          )
+        );
       }
 
       if (isRoleTable) {
-        const session = state.lastSession;
-        const roleTable = {
-          hr: "hr_admins",
-          meeting_controller: "meeting_admins",
-          employee: null,
-        }[session?.role ?? ""];
-        if (roleTable !== table) return jsonResponse([]);
-
-        // readSession reads the table once to validate the session, then the
-        // route re-reads it. The lonely controller is served only in the
-        // session wave, so the session stays valid while the route check fails.
-        if (session?.employeeId === LONELY_ID && table === "meeting_admins") {
-          state.lonelyMeetingReads += 1;
-          return jsonResponse(state.lonelyMeetingReads % 2 === 1 ? [{ employee_id: LONELY_ID }] : []);
-        }
-
-        const rows = state.adminRows[session.role] ?? [];
-        return jsonResponse(rows.filter((row) => matches(params, row)));
+        // The controller guard re-reads its own membership table on every call.
+        const key = {
+          hr_admins: "hr",
+          meeting_admins: "meeting_controller",
+          system_admins: "system_admin",
+        }[table];
+        return jsonResponse((state.adminRows[key] ?? []).filter((row) => matches(params, row)));
       }
 
       if (table === "employees") {
@@ -259,8 +245,6 @@ async function createFake(options = {}) {
           state.employee_credentials.filter((row) => matches(params, row))
         );
       }
-
-      if (table === "leave_requests") return jsonResponse([]);
 
       return jsonResponse([]);
     }
@@ -351,15 +335,10 @@ test("HR searches an employee and sees department and position, with no ID card 
   assert.equal(body.results[0].positionName, "เจ้าหน้าที่");
   assert.equal(/national/i.test(text), false);
   assert.equal(/\d{13}/.test(text), false);
-  // The directory itself never reads credentials; the only credentials read is the
-  // role guard's must_change_pin lookup.
-  const credentialReads = fake.calls.filter(
-    (call) =>
-      call.url.includes("employee_credentials") &&
-      !call.url.includes("select=must_change_pin") &&
-      // The session read embeds the PIN flag; only a standalone credentials
-      // read would mean the directory itself asked for credential columns.
-      !call.url.includes("employee_credentials(")
+  // The directory itself never reads the credentials table; the session read
+  // only embeds the PIN flag.
+  const credentialReads = fake.calls.filter((call) =>
+    call.url.includes("/rest/v1/employee_credentials")
   );
   assert.deepEqual(credentialReads, []);
 });
@@ -411,11 +390,12 @@ test("other roles, anonymous callers and revoked admins are refused", async (t) 
   });
   assert.equal(controllerOnHr.status, 403);
 
-  // Same role on the right prefix, but no longer in meeting_admins.
+  // Same role on the right prefix, but no longer in meeting_admins: the session
+  // read finds no membership and revokes the session.
   const removedAdmin = await request(searchUrl(CONTROLLER_BASE, "สมชาย"), {
     headers: cookie(LONELY_CONTROLLER_TOKEN),
   });
-  assert.equal(removedAdmin.status, 403);
+  assert.equal(removedAdmin.status, 401);
 
   const hrOnController = await request(searchUrl(CONTROLLER_BASE, "สมชาย"), {
     headers: cookie(HR_TOKEN),

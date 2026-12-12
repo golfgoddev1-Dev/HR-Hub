@@ -1,4 +1,5 @@
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 
@@ -137,13 +138,20 @@ function createFakeDb(overrides = {}) {
       }
       if (table === "leave_requests") return jsonResponse(state.leaveRequests);
       if (table === "auth_sessions") {
+        const rows = state.sessions.filter(
+          (row) =>
+            matchesEq(params, "id", row) &&
+            matchesEq(params, "token_hash", row) &&
+            matchesEq(params, "revoked_at", row)
+        );
         return jsonResponse(
-          state.sessions.filter(
-            (row) =>
-              matchesEq(params, "id", row) &&
-              matchesEq(params, "token_hash", row) &&
-              matchesEq(params, "revoked_at", row)
-          )
+          rowsForTable("auth_sessions", rows, {
+            employees: state.employees,
+            employee_credentials: state.credentials,
+            hr_admins: state.admins.hr_admins,
+            meeting_admins: state.admins.meeting_admins,
+            system_admins: state.admins.system_admins,
+          })
         );
       }
       if (table === "pin_reset_codes") {

@@ -11,6 +11,7 @@ import {
   readSession,
 } from "../src/session.js";
 import { requireRole } from "../src/require-role.js";
+import { sessionContext } from "./helpers/session-context.js";
 
 // Fake project values. Not real credentials.
 const ENV = {
@@ -76,16 +77,26 @@ function sessionRow(overrides = {}) {
   };
 }
 
-/** Fake backend for a full employee session read. */
-function sessionFlowHandler({ loginRole = "employee", employee = { id: EMPLOYEE_ID, is_active: true }, pending = null, admins = {}, lastActive } = {}) {
+/** A session row the way PostgREST returns it with the embedded context. */
+function embeddedRow({ loginRole = "employee", employee, lastActive, ...flags } = {}) {
+  return sessionContext(
+    sessionRow({
+      login_role: loginRole,
+      ...(lastActive ? { last_active_at: lastActive } : {}),
+    }),
+    { employee, ...flags }
+  );
+}
+
+/**
+ * Fake backend for a session read. Only auth_sessions is answered: every other
+ * read would mean the worker left the single embedded request.
+ */
+function sessionFlowHandler({ loginRole = "employee", employee, lastActive, ...flags } = {}) {
   return ({ url, init }) => {
     if ((init.method ?? "GET") === "PATCH") return emptyResponse();
-    const table = tableOf(url);
-    if (table === "auth_sessions") return jsonResponse([sessionRow({ login_role: loginRole, ...(lastActive ? { last_active_at: lastActive } : {}) })]);
-    if (table === "employees") return jsonResponse([employee]);
-    if (table === "leave_requests") return jsonResponse(pending ? [{ id: "leave-1" }] : []);
-    if (table === "hr_admins" || table === "meeting_admins" || table === "system_admins") {
-      return jsonResponse(admins[table] ? [{ employee_id: EMPLOYEE_ID }] : []);
+    if (tableOf(url) === "auth_sessions") {
+      return jsonResponse([embeddedRow({ loginRole, employee, lastActive, ...flags })]);
     }
     return jsonResponse([]);
   };
@@ -120,10 +131,8 @@ test("readSession: unknown token returns { ok: false }", async (t) => {
 
 test("readSession: idle session is revoked and rejected", async (t) => {
   freeze(t);
-  const fake = installFetch(({ init }) =>
-    (init.method ?? "GET") === "GET"
-      ? jsonResponse([sessionRow({ last_active_at: "2026-01-01T08:44:59.000Z" })])
-      : emptyResponse()
+  const fake = installFetch(
+    sessionFlowHandler({ lastActive: "2026-01-01T08:44:59.000Z" })
   );
   t.after(() => fake.restore());
 
@@ -139,25 +148,16 @@ test("readSession: idle session is revoked and rejected", async (t) => {
 
 test("readSession: inactive employee is revoked and rejected", async (t) => {
   freeze(t);
-  const fake = installFetch(({ url, init }) => {
-    if ((init.method ?? "GET") === "PATCH") return emptyResponse();
-    const table = tableOf(url);
-    if (table === "auth_sessions") return jsonResponse([sessionRow()]);
-    if (table === "employees") return jsonResponse([{ id: EMPLOYEE_ID, is_active: false }]);
-    return jsonResponse([]);
-  });
+  const fake = installFetch(
+    sessionFlowHandler({ employee: { id: EMPLOYEE_ID, is_active: false } })
+  );
   t.after(() => fake.restore());
 
   assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
-  // Session read, then the employee and the three admin-table lookups in
-  // parallel, then the revoke PATCH.
-  assert.equal(fake.calls.length, 6);
-  assert.equal(
-    fake.calls[1].url,
-    `${BASE}/employees?select=*&id=eq.${EMPLOYEE_ID}&limit=1`
-  );
-  assert.equal(fake.calls[5].init.method, "PATCH");
-  assert.deepEqual(JSON.parse(fake.calls[5].init.body), { revoked_at: NOW_ISO });
+  // The embedded employee is inactive: one read, then the revoke PATCH.
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].init.method, "PATCH");
+  assert.deepEqual(JSON.parse(fake.calls[1].init.body), { revoked_at: NOW_ISO });
 });
 
 test("readSession: role that is no longer allowed is revoked and rejected", async (t) => {
@@ -166,26 +166,29 @@ test("readSession: role that is no longer allowed is revoked and rejected", asyn
   t.after(() => fake.restore());
 
   assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
-  assert.equal(fake.calls.length, 6);
-  assert.equal(
-    fake.calls[2].url,
-    `${BASE}/hr_admins?select=employee_id&employee_id=eq.${EMPLOYEE_ID}&limit=1`
-  );
-  assert.equal(
-    fake.calls[3].url,
-    `${BASE}/meeting_admins?select=employee_id&employee_id=eq.${EMPLOYEE_ID}&limit=1`
-  );
-  assert.equal(
-    fake.calls[4].url,
-    `${BASE}/system_admins?select=employee_id&employee_id=eq.${EMPLOYEE_ID}&limit=1`
-  );
-  assert.equal(fake.calls[5].init.method, "PATCH");
-  assert.deepEqual(JSON.parse(fake.calls[5].init.body), { revoked_at: NOW_ISO });
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].init.method, "PATCH");
+  assert.deepEqual(JSON.parse(fake.calls[1].init.body), { revoked_at: NOW_ISO });
+});
+
+test("readSession: a session row without the embedded employee is refused", async (t) => {
+  freeze(t);
+  const fake = installFetch(({ url, init }) => {
+    if ((init.method ?? "GET") === "PATCH") return emptyResponse();
+    if (tableOf(url) === "auth_sessions") return jsonResponse([sessionRow()]);
+    // Any other table means the worker tried a second read.
+    return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }]);
+  });
+  t.after(() => fake.restore());
+
+  assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].init.method, "PATCH");
 });
 
 test("readSession: success touches last_active_at", async (t) => {
   freeze(t);
-  const fake = installFetch(sessionFlowHandler({ loginRole: "hr", admins: { hr_admins: true } }));
+  const fake = installFetch(sessionFlowHandler({ loginRole: "hr", hr: true }));
   t.after(() => fake.restore());
 
   assert.deepEqual(await readSession(ENV, TOKEN), {
@@ -195,25 +198,19 @@ test("readSession: success touches last_active_at", async (t) => {
     redirectTo: "/hr",
     mustChangePin: false,
   });
-  // Fallback path: session read, employee + 3 admin lookups in parallel, the PIN
-  // flag read, then the touch PATCH.
-  assert.equal(fake.calls.length, 7);
-  assert.equal(fake.calls[5].init.method, "GET");
+  // The read, then the touch PATCH: nothing in between.
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].init.method, "PATCH");
   assert.equal(
-    fake.calls[5].url,
-    `${BASE}/employee_credentials?select=must_change_pin&employee_id=eq.${EMPLOYEE_ID}&limit=1`
-  );
-  assert.equal(fake.calls[6].init.method, "PATCH");
-  assert.equal(
-    fake.calls[6].url,
+    fake.calls[1].url,
     `${BASE}/auth_sessions?id=eq.${SESSION_ID}&revoked_at=is.null`
   );
-  assert.deepEqual(JSON.parse(fake.calls[6].init.body), { last_active_at: NOW_ISO });
+  assert.deepEqual(JSON.parse(fake.calls[1].init.body), { last_active_at: NOW_ISO });
 });
 
-test("readSession: the approval queue is no longer read with the session", async (t) => {
+test("readSession: the approval queue is not read with the session", async (t) => {
   freeze(t);
-  const fake = installFetch(sessionFlowHandler({ pending: { id: "leave-1" } }));
+  const fake = installFetch(sessionFlowHandler());
   t.after(() => fake.restore());
 
   assert.deepEqual(await readSession(ENV, TOKEN), {
@@ -242,31 +239,10 @@ test("readSession: employee without pending leave is routed to /leave", async (t
 
 // --- readSession: the single embedded read ---------------------------------
 
-/** A session row the way PostgREST returns it with the embedded context. */
-function embeddedRow({ loginRole = "employee", employee, lastActive = NOW_ISO } = {}) {
-  return {
-    ...sessionRow({ login_role: loginRole, last_active_at: lastActive }),
-    employees:
-      employee === undefined
-        ? { id: EMPLOYEE_ID, is_active: true, employee_credentials: null }
-        : employee,
-  };
-}
-
 test("readSession: one request resolves the session, the employee, the PIN flag and the role", async (t) => {
   freeze(t);
-  const fake = installFetch(() =>
-    jsonResponse([
-      embeddedRow({
-        loginRole: "hr",
-        employee: {
-          id: EMPLOYEE_ID,
-          is_active: true,
-          employee_credentials: { must_change_pin: true },
-          hr_admins: { employee_id: EMPLOYEE_ID },
-        },
-      }),
-    ])
+  const fake = installFetch(
+    sessionFlowHandler({ loginRole: "hr", hr: true, mustChangePin: true, lastActive: NOW_ISO })
   );
   t.after(() => fake.restore());
 
@@ -285,21 +261,14 @@ test("readSession: one request resolves the session, the employee, the PIN flag 
 test("readSession: the embedded admin tables map to the login role in order", async (t) => {
   freeze(t);
   const cases = [
-    [{ hr_admins: { employee_id: EMPLOYEE_ID }, system_admins: { employee_id: EMPLOYEE_ID } }, "hr"],
-    [{ meeting_admins: { employee_id: EMPLOYEE_ID } }, "meeting_controller"],
-    [{ system_admins: { employee_id: EMPLOYEE_ID } }, "system_admin"],
+    [{ hr: true, system: true }, "hr"],
+    [{ meeting: true }, "meeting_controller"],
+    [{ system: true }, "system_admin"],
     [{}, "employee"],
   ];
 
-  for (const [admins, role] of cases) {
-    const fake = installFetch(() =>
-      jsonResponse([
-        embeddedRow({
-          loginRole: role,
-          employee: { id: EMPLOYEE_ID, is_active: true, employee_credentials: null, ...admins },
-        }),
-      ])
-    );
+  for (const [flags, role] of cases) {
+    const fake = installFetch(sessionFlowHandler({ loginRole: role, ...flags, lastActive: NOW_ISO }));
     try {
       const result = await readSession(ENV, TOKEN);
       assert.equal(result.ok, true);
@@ -313,27 +282,12 @@ test("readSession: the embedded admin tables map to the login role in order", as
 
 test("readSession: no credential row means the PIN need not change", async (t) => {
   freeze(t);
-  const fake = installFetch(() => jsonResponse([embeddedRow()]));
+  const fake = installFetch(sessionFlowHandler({ lastActive: NOW_ISO }));
   t.after(() => fake.restore());
 
   const result = await readSession(ENV, TOKEN);
   assert.equal(result.ok, true);
   assert.equal(result.mustChangePin, false);
-});
-
-test("readSession: a role the embedded tables do not allow is revoked", async (t) => {
-  freeze(t);
-  const fake = installFetch(({ init }) =>
-    (init.method ?? "GET") === "PATCH"
-      ? emptyResponse()
-      : jsonResponse([embeddedRow({ loginRole: "hr", employee: { id: EMPLOYEE_ID, is_active: true } })])
-  );
-  t.after(() => fake.restore());
-
-  assert.deepEqual(await readSession(ENV, TOKEN), { ok: false });
-  assert.equal(fake.calls.length, 2);
-  assert.equal(fake.calls[1].init.method, "PATCH");
-  assert.deepEqual(JSON.parse(fake.calls[1].init.body), { revoked_at: NOW_ISO });
 });
 
 test("readSession: thrown errors are swallowed into { ok: false }", async (t) => {
@@ -505,11 +459,23 @@ test("requireRole returns the session when the role is allowed", async (t) => {
   assert.equal(result.session.role, "employee");
 });
 
+test("requireRole returns 403 when the embedded PIN flag is still set", async (t) => {
+  freeze(t);
+  const fake = installFetch(sessionFlowHandler({ mustChangePin: true, lastActive: NOW_ISO }));
+  t.after(() => fake.restore());
+
+  const request = new Request("https://app.test/leave", {
+    headers: { Cookie: `hr_session=${TOKEN}` },
+  });
+  assert.deepEqual(await requireRole(ENV, request, ["employee"]), {
+    status: 403,
+    message: "ต้องเปลี่ยน PIN ก่อนใช้งานระบบ",
+  });
+});
+
 test("readSession: a session touched in the last minute is not rewritten", async (t) => {
   freeze(t);
-  const fake = installFetch(
-    sessionFlowHandler({ loginRole: "hr", admins: { hr_admins: true }, lastActive: NOW_ISO })
-  );
+  const fake = installFetch(sessionFlowHandler({ loginRole: "hr", hr: true, lastActive: NOW_ISO }));
   t.after(() => fake.restore());
 
   assert.equal((await readSession(ENV, TOKEN)).ok, true);

@@ -3,6 +3,7 @@
 // and keep the { id, name } shape the page binds to. The database is a fake
 // fetch, so no row is read or written.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -107,7 +108,7 @@ async function createBackend() {
 
     if (method === "GET") {
       const rows = (state[table] ?? []).filter((row) => matches(url.searchParams, row));
-      return jsonResponse(rows);
+      return jsonResponse(rowsForTable(table, rows, state));
     }
     return emptyResponse(method === "POST" ? 201 : 204);
   };

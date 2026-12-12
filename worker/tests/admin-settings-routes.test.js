@@ -1,6 +1,7 @@
 // GET /api/admin/settings — role gate, the leave row with who changed it, the
 // holidays, the fixed security policy, and nothing beyond code and name.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -66,6 +67,7 @@ async function createFake(extra) {
     calls.push({ table, method });
     if (method === "PATCH" || method === "POST") return new Response(null, { status: 204 });
     let rows = (state[table] ?? []).filter((row) => matches(parsed.searchParams, row));
+    rows = rowsForTable(table, rows, state);
     if (method === "HEAD") {
       return new Response(null, { status: 200, headers: { "Content-Range": `0-0/${rows.length}` } });
     }

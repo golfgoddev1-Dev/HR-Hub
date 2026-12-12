@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sessionContextFromTables } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -180,13 +181,21 @@ async function createFake(options = {}) {
     const table = parsed.pathname.split("/").pop();
 
     if (method === "GET") {
-      if (table === "auth_sessions") return jsonResponse(sessions.filter((row) => matches(params, row)));
+      if (table === "auth_sessions") {
+        const rows = sessions.filter((row) => matches(params, row));
+        return jsonResponse(
+          rows.map((row) =>
+            sessionContextFromTables(row, {
+              employees: state.employees,
+              employee_credentials: state.credentials,
+              hr_admins: [{ employee_id: HR_ID }],
+            })
+          )
+        );
+      }
       if (table === "employees") return jsonResponse(state.employees.filter((row) => matches(params, row)));
       if (table === "employee_credentials") {
         return jsonResponse(state.credentials.filter((row) => matches(params, row)));
-      }
-      if (table === "hr_admins") {
-        return jsonResponse([{ employee_id: HR_ID }].filter((row) => matches(params, row)));
       }
       return jsonResponse([]);
     }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
+import { rowsForTable } from "./helpers/session-context.js";
 
 const ENV = {
   SUPABASE_URL: "https://fake-project.supabase.co",
@@ -134,7 +135,9 @@ async function createBackend() {
     calls.push({ url, method, table });
 
     if (method === "GET") {
-      return jsonResponse((state[table] ?? []).filter((row) => matches(params, row)));
+      return jsonResponse(
+        rowsForTable(table, (state[table] ?? []).filter((row) => matches(params, row)), state)
+      );
     }
     return new Response(null, { status: 204 });
   };

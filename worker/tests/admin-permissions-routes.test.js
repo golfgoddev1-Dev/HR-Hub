@@ -5,6 +5,7 @@
 // three 409 business rules, the audit row per changed flag (and the fact that it
 // carries no flag value or personal data), and which table each flag writes.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -237,7 +238,7 @@ async function createFake(overrides = {}) {
       );
       const limit = Number(params.get("limit"));
       const sliced = Number.isFinite(limit) && limit > 0 ? rows.slice(0, limit) : rows;
-      return jsonResponse(sliced);
+      return jsonResponse(rowsForTable(table, sliced, state));
     }
 
     if (method === "PATCH") {

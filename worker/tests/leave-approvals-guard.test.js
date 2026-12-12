@@ -6,6 +6,7 @@
 // approver. /api/auth/me carries the same fact as a read-only isApprover flag so
 // the menu needs no second source of truth.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -170,7 +171,7 @@ async function createBackend() {
 
     if (method === "GET") {
       const rows = (state[table] ?? []).filter((row) => matches(row, parsed.searchParams));
-      return jsonResponse(rows);
+      return jsonResponse(rowsForTable(table, rows, state));
     }
     if (method === "PATCH") return emptyResponse(204);
     if (method === "POST") return emptyResponse(201);

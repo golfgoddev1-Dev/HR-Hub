@@ -5,6 +5,7 @@
 //
 // The database and the push service are a fake fetch: nothing leaves the test.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -141,7 +142,11 @@ async function createBackend({ failQueueInsert = false, queue = [], subscription
     calls.push({ url, method, table });
 
     if (method === "GET") {
-      const found = (state[table] ?? []).filter((row) => matches(params, row));
+      const found = rowsForTable(
+        table,
+        (state[table] ?? []).filter((row) => matches(params, row)),
+        state
+      );
       const limit = Number(params.get("limit"));
       return jsonResponse(Number.isInteger(limit) && limit > 0 ? found.slice(0, limit) : found);
     }

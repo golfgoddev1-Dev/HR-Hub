@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
+import { rowsForTable } from "./helpers/session-context.js";
 
 const ENV = {
   SUPABASE_URL: "https://fake-project.supabase.co",
@@ -96,7 +97,6 @@ async function createBackend() {
         is_active: true,
       },
     ],
-    employee_credentials: [],
     departments: [{ id: DEPARTMENT_ID, name: "ฝ่ายบุคคล", is_active: true }],
     name_prefixes: [{ name: "นาย", is_active: true }],
     holidays: [{ holiday_date: "2026-01-01", name: "วันขึ้นปีใหม่" }],
@@ -127,7 +127,9 @@ async function createBackend() {
     }
 
     if (method === "GET") {
-      return jsonResponse((state[table] ?? []).filter((row) => matches(params, row)));
+      return jsonResponse(
+        rowsForTable(table, (state[table] ?? []).filter((row) => matches(params, row)), state)
+      );
     }
 
     return new Response(null, { status: 204 });
@@ -209,10 +211,6 @@ test("the new paths expose no PIN and no national ID", async (t) => {
     assert.deepEqual(Object.keys(row).sort(), ["date", "name"]);
   }
 
-  // Nothing in this test's state was ever read for a PIN.
-  const credentialReads = fake.calls.filter((entry) => entry.table === "employee_credentials");
-  for (const read of credentialReads) {
-    assert.equal(new URL(read.url).searchParams.get("select"), "must_change_pin");
-    assert.equal(read.url.includes(PIN), false);
-  }
+  // The session read carries the PIN flag, so no credential row is read at all.
+  assert.equal(fake.calls.filter((entry) => entry.table === "employee_credentials").length, 0);
 });

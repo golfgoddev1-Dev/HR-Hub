@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sessionContext } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -179,16 +180,18 @@ async function createFake(options = {}) {
     const body = init.body ? JSON.parse(init.body) : null;
 
     if (method === "GET") {
-      if (table === "auth_sessions") return jsonResponse(allSessions().filter((row) => matches(params, row)));
+      if (table === "auth_sessions") {
+        const rows = allSessions().filter((row) => matches(params, row));
+        return jsonResponse(
+          rows.map((row) => sessionContext(row, { hr: row.employee_id === HR_ID }))
+        );
+      }
       if (table === "employees") return jsonResponse(state.employees.filter((row) => matches(params, row)));
       if (table === "employee_credentials") {
         return jsonResponse(state.credentials.filter((row) => matches(params, row)));
       }
       if (table === "name_prefixes") return jsonResponse(state.prefixes);
       if (table === "departments") return jsonResponse(state.departments);
-      if (table === "hr_admins") {
-        return jsonResponse([{ employee_id: HR_ID }].filter((row) => matches(params, row)));
-      }
       if (table === "audit_logs") return jsonResponse([]);
       return jsonResponse([]);
     }

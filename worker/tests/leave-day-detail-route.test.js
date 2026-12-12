@@ -2,6 +2,7 @@
 // HR sees every request; an active approver sees only requests they decide.
 // Reason and the other review fields never reach anyone else.
 import test from "node:test";
+import { rowsForTable } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -247,6 +248,7 @@ async function createBackend() {
     if (method !== "GET") return new Response(null, { status: 204 });
 
     let rows = (state[table] ?? []).filter((row) => matches(row, parsed.searchParams));
+    rows = rowsForTable(table, rows, state);
     const order = parsed.searchParams.get("order");
     if (order) {
       const [column, direction, nulls] = order.split(".");

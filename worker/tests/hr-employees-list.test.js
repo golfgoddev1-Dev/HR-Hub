@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sessionContextFromTables } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -169,7 +170,15 @@ async function createFake(options = {}) {
 
     if (method === "GET") {
       if (table === "auth_sessions") {
-        return jsonResponse(sessions.filter((row) => matches(params, row)));
+        const rows = sessions.filter((row) => matches(params, row));
+        return jsonResponse(
+          rows.map((row) =>
+            sessionContextFromTables(row, {
+              employees: state.employees,
+              hr_admins: state.hrAdmins,
+            })
+          )
+        );
       }
       if (table === "hr_admins") {
         return jsonResponse(state.hrAdmins.filter((row) => matches(params, row)));
@@ -235,15 +244,10 @@ test("HR searches employees by name without any national ID in the response", as
   assert.equal(body.results[0].isActive, true);
   assert.match(body.results[0].id, /^[0-9a-f-]{36}$/);
 
-  // No national ID, and the list itself never reads credentials: the only
-  // credentials read is the session guard's must_change_pin lookup.
-  const credentialReads = fake.calls.filter(
-    (call) =>
-      call.url.includes("employee_credentials") &&
-      !call.url.includes("select=must_change_pin") &&
-      // The session read embeds the PIN flag; only a standalone credentials
-      // read would mean the list itself asked for credential columns.
-      !call.url.includes("employee_credentials(")
+  // No national ID, and the list itself never reads the credentials table: the
+  // session read only embeds the PIN flag.
+  const credentialReads = fake.calls.filter((call) =>
+    call.url.includes("/rest/v1/employee_credentials")
   );
   assert.deepEqual(credentialReads, []);
   assert.equal(/national/i.test(text), false);

@@ -4,6 +4,7 @@
 // view, and no log line carries a name, path, URL or file name.
 
 import test from "node:test";
+import { sessionContext } from "./helpers/session-context.js";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -108,11 +109,17 @@ function createFake({
     }
 
     if (method === "GET") {
-      if (table === "auth_sessions") return jsonResponse([session]);
+      if (table === "auth_sessions") {
+        return jsonResponse([
+          sessionContext(session, {
+            employee: { id: employeeId, is_active: true },
+            hr: role === "hr",
+          }),
+        ]);
+      }
       if (table === "hr_admins") {
         return jsonResponse(role === "hr" ? [{ employee_id: employeeId }] : []);
       }
-      if (table === "meeting_admins" || table === "system_admins") return jsonResponse([]);
       if (table === "employees") {
         const wanted = params.get("id") ?? "";
         const id = wanted.startsWith("eq.") ? wanted.slice(3) : null;

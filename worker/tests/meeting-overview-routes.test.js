@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import app from "../src/app.js";
 import { sha256Hex } from "../src/crypto.js";
+import { sessionContext } from "./helpers/session-context.js";
 
 // Fake project values. Not real credentials, tokens or employee data.
 const EMPLOYEE_ID = "123e4567-e89b-42d3-a456-426614174000";
@@ -120,27 +121,19 @@ function createBackend(options = {}) {
       if (method === "GET") {
         const hash = await controllerHash();
         if (params.get("token_hash") === `eq.${hash}`) {
-          return jsonResponse([sessionRow(state.sessionRole)]);
+          return jsonResponse([
+            sessionContext(sessionRow(state.sessionRole), {
+              hr: state.sessionRole === "hr",
+              meeting: state.sessionRole === "meeting_controller",
+              system: state.sessionRole === "system_admin",
+            }),
+          ]);
         }
         return jsonResponse([]);
       }
       state.writes.push({ table, method });
       return emptyResponse();
     }
-    if (table === "employees") {
-      const params = parsed.searchParams;
-      if ((params.get("select") ?? "") === "*") {
-        return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }]);
-      }
-      return jsonResponse([]);
-    }
-    if (table === "hr_admins" || table === "meeting_admins" || table === "system_admins") {
-      const isAdminTable =
-        (state.sessionRole === "hr" && table === "hr_admins") ||
-        (state.sessionRole === "meeting_controller" && table === "meeting_admins");
-      return jsonResponse(isAdminTable ? [{ employee_id: EMPLOYEE_ID }] : []);
-    }
-    if (table === "leave_requests") return jsonResponse([]);
 
     if (state.fail) throw new Error("database unavailable");
 
@@ -352,13 +345,7 @@ test("overview GET has no side effects: read-only calls and nothing written", as
 
   // Every table call is a GET; the only non-GET anywhere is the session layer's
   // auth_sessions last-active touch, which is not part of the overview.
-  // The role guard's must_change_pin read is the one extra GET; nothing is
-  // written and the overview itself only reads.
-  const writes = fake.state.writes.filter(
-    (row) =>
-      row.table !== "auth_sessions" &&
-      !(row.table === "employee_credentials" && row.method === "GET")
-  );
+  const writes = fake.state.writes.filter((row) => row.table !== "auth_sessions");
   assert.deepEqual(writes, []);
   for (const call of fake.calls) {
     const method = call.init.method ?? "GET";
