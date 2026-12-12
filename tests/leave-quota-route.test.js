@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 
 const TOKEN = 'q'.repeat(43)
 const HR_ID = '99999999-9999-4999-8999-999999999999'
@@ -93,7 +94,7 @@ function createFake({
     state.calls.push({ url, method })
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'employee_credentials') {
         return jsonResponse([{ employee_id: sessionEmployeeId, must_change_pin: false }])
       }

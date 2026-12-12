@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 import { findOverlappingRequest } from '../worker/src/leave-overlap.js'
 
 const TOKEN = 'h'.repeat(43)
@@ -117,7 +118,7 @@ function createFake({
     const table = tableOf(url)
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'hr_admins') return jsonResponse([{ employee_id: HR_ID }])
       if (table === 'meeting_admins' || table === 'system_admins') return jsonResponse([])
       if (table === 'employees') {

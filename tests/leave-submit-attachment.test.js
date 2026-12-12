@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 import { MAX_ATTACHMENT_BYTES } from '../worker/src/leave-attachment.js'
 
 const TOKEN = 'e'.repeat(43)
@@ -81,7 +82,7 @@ function createFake({ holidaysFail = false, insertFail = false } = {}) {
     const table = tableOf(url)
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'hr_admins' || table === 'meeting_admins' || table === 'system_admins') {
         return jsonResponse([])
       }

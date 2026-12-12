@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 
 const HR_ID = '33333333-3333-4333-8333-333333333333'
 const EMPLOYEE_ID = '11111111-1111-4111-8111-111111111111'
@@ -52,7 +53,7 @@ function createFake({ sessionEmployee = HR_ID, role = 'hr', saved = [] } = {}) {
     const params = new URL(url).searchParams
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'hr_admins') {
         return jsonResponse(role === 'hr' ? [{ employee_id: sessionEmployee }] : [])
       }

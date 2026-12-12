@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 
 const TOKEN = 'h'.repeat(43)
 const HR_ID = '33333333-3333-4333-8333-333333333333'
@@ -51,7 +52,7 @@ function createFake({ role = 'hr', hrAdmin = true, departmentRows = [], employee
     calls.push({ method, table, url: url.toString() })
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'employees') return jsonResponse([{ id: HR_ID, full_name: 'HR', is_active: true }])
       if (table === 'hr_admins') return jsonResponse(hrAdmin ? [{ employee_id: HR_ID }] : [])
       if (table === 'employee_credentials') return jsonResponse([])
@@ -174,8 +175,8 @@ describe('POST /api/leave/hr/approvers/:id/reactivate', () => {
   })
 
   it('refuses a role hr session that is no longer in hr_admins', async () => {
-    // readSession re-reads the admin tables, so the session itself is no longer
-    // allowed and the guard never runs. Either way nothing is written.
+    // The route re-reads hr_admins on every request, so a role hr session without
+    // that row is refused. Either way nothing is written.
     const fake = createFake({ hrAdmin: false, employeeRows: [EMPLOYEE_SCOPE_ROW] })
     try {
       const response = await reactivate()

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 
 const TOKEN = 'h'.repeat(43)
 const HR_ID = '33333333-3333-4333-8333-333333333333'
@@ -62,7 +63,7 @@ function createFake({ holidays = EXISTING } = {}) {
     const table = tableOf(url)
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'hr_admins') return jsonResponse([{ employee_id: HR_ID }])
       if (table === 'employees') {
         return jsonResponse([

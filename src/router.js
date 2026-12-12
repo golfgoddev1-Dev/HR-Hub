@@ -1,6 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { getSession } from './api.js'
+import { getSession, sessionNotice, sessionUnavailable } from './api.js'
 import RoleShell from './components/RoleShell.vue'
 import PageLoading from './components/PageLoading.vue'
 // The allow-lists live in src/lib/route-access.js so pages can ask the same
@@ -256,7 +256,7 @@ export const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   if (!to.meta.requiresAuth) return true
 
   // The session comes from the shared cache, which login and logout both clear.
@@ -264,6 +264,16 @@ router.beforeEach(async (to) => {
   // clearAll() the next navigation asks the Worker again and gets a 401.
   const session = await getSession()
   if (!session) {
+    // A failed check is not a sign-out: stop here and let the user retry, so a
+    // database hiccup never sends a user to /login. The notice is raised only
+    // for a real page change (or the first load, where `from` has no matched
+    // route); a query-only update on the same page stays silent, and so does a
+    // session read a page makes in the background.
+    if (sessionUnavailable.value) {
+      if (from.matched.length === 0 || to.path !== from.path) sessionNotice.value = true
+      return false
+    }
+
     // Preserve only a notification destination, so signing in from a push tap
     // returns to that page. Every other signed-out page keeps the old redirect.
     const target = loginTargetForPath(to.path)

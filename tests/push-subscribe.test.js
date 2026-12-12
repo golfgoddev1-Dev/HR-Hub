@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 import app from '../worker/src/app.js'
+import { sessionWithContext } from './helpers/session-context.js'
 import { sha256Hex } from '../worker/src/crypto.js'
 
 const TOKEN = 'p'.repeat(43)
@@ -78,7 +79,7 @@ async function createFake({ existing = null } = {}) {
     const table = tableOf(url)
 
     if (method === 'GET') {
-      if (table === 'auth_sessions') return jsonResponse([session])
+      if (table === 'auth_sessions') return jsonResponse([sessionWithContext(session)])
       if (table === 'employees') return jsonResponse([{ id: EMPLOYEE_ID, is_active: true }])
       if (table === 'push_subscriptions') {
         return jsonResponse(state.existing ? [state.existing] : [])

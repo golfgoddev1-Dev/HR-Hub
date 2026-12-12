@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import { router } from './router.js'
-import { verifySession } from './api.js'
+import { sessionNotice, sessionUnavailable, verifySession } from './api.js'
 import { clearAll } from './lib/data-cache.js'
 import { createVuetify } from 'vuetify'
 import 'vuetify/styles/core'
@@ -25,6 +25,13 @@ window.addEventListener('pageshow', async (event) => {
 
   const session = await verifySession()
   if (session) return
+
+  // A failed check is not a sign-out: keep the page and raise the notice, which
+  // asks for a retry.
+  if (sessionUnavailable.value) {
+    sessionNotice.value = true
+    return
+  }
 
   clearAll()
   window.location.replace('/login')
