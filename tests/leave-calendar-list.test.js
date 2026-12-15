@@ -15,11 +15,15 @@ const H = vi.hoisted(() => ({
 }))
 
 vi.mock('../src/lib/data-cache.js', () => ({
-  getCached: async () => ({ holidays: [] }),
+  // The calendar read goes through the cache too: run its loader, and keep the
+  // holidays stub for the separate holiday key.
+  getCached: async (key, loader) =>
+    String(key).startsWith('leave:calendar') ? loader() : { holidays: [] },
 }))
 
 vi.mock('../src/lib/shared-data.js', () => ({
-  DATA_KEYS: {},
+  DATA_KEYS: { leaveCalendar: 'leave:calendar' },
+  PAGE_TTL_MS: 60_000,
   SHARED_TTL_MS: 60_000,
   dataKey: { leaveHolidays: (from, to) => `holidays:${from}:${to}` },
   errorTextOf: (error, fallback) => fallback,

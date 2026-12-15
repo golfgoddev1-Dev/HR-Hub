@@ -6,8 +6,12 @@
 // and the counts are of people, not records: a multi-day request covers each of
 // its days, two requests by one person still count once.
 
-import { isIsoDate } from './leave-calendar.js'
+import { addIsoDays, isIsoDate } from './leave-calendar.js'
 import { formatThaiDateNumericLong } from './thai-date.js'
+
+// A leave request cannot be longer than a year; the cap only stops a corrupt
+// end date from expanding the day loop without limit.
+const MAX_EVENT_DAYS = 366
 
 export const MOBILE_CALENDAR_BREAKPOINT = 768
 export const SHORT_THAI_WEEKDAYS = Object.freeze(['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'])
@@ -62,22 +66,40 @@ function datesOf(event) {
   return { start, end }
 }
 
-/** Distinct visible people on approved and pending leave for one day. */
-export function dayStatusCounts(events, date) {
-  if (!isIsoDate(date)) return { approved: 0, pending: 0 }
+/**
+ * Every day's distinct approved and pending people in one pass over the events.
+ * A Map keyed by YYYY-MM-DD, so rendering the month grid reads one entry per
+ * cell instead of scanning the whole list for every cell.
+ */
+export function dayStatusCountsByDate(events) {
+  const buckets = new Map()
 
-  const approved = new Set()
-  const pending = new Set()
   for (const event of Array.isArray(events) ? events : []) {
     if (!event || event.kind === 'holiday') continue
     if (event.status !== 'approved' && event.status !== 'pending') continue
 
     const span = datesOf(event)
-    if (!span || date < span.start || date > span.end) continue
-    ;(event.status === 'approved' ? approved : pending).add(personKey(event))
+    if (!span) continue
+    const key = personKey(event)
+    const side = event.status === 'approved' ? 'approved' : 'pending'
+
+    let date = span.start
+    for (let day = 0; day < MAX_EVENT_DAYS && date && date <= span.end; day += 1) {
+      let bucket = buckets.get(date)
+      if (!bucket) {
+        bucket = { approved: new Set(), pending: new Set() }
+        buckets.set(date, bucket)
+      }
+      bucket[side].add(key)
+      date = addIsoDays(date, 1)
+    }
   }
 
-  return { approved: approved.size, pending: pending.size }
+  const counts = new Map()
+  for (const [date, bucket] of buckets) {
+    counts.set(date, { approved: bucket.approved.size, pending: bucket.pending.size })
+  }
+  return counts
 }
 
 /**

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EXPORT_MAX_PAGES,
   EXPORT_PAGE_SIZE,
+  EXPORT_PREFETCH,
   bangkokDateTime,
   collectLeaveRows,
   csvCell,
@@ -89,17 +90,83 @@ describe('collecting every page', () => {
     expect(EXPORT_PAGE_SIZE).toBe(50)
   })
 
-  it('follows hasMore until the last page', async () => {
+  it('asks for page 1 alone, so a short export makes one request', async () => {
+    const seen = []
+    const result = await collectLeaveRows(async (query) => {
+      const page = Number(new URLSearchParams(query).get('page'))
+      seen.push(page)
+      return { ok: true, results: [{ requestCode: `p${page}` }], hasMore: false }
+    }, {})
+
+    expect(seen).toEqual([1])
+    expect(result.rows.map((row) => row.requestCode)).toEqual(['p1'])
+    expect(result.truncated).toBe(false)
+  })
+
+  it('follows hasMore until the last page, prefetching only after page 1 says so', async () => {
     const seen = []
     const result = await collectLeaveRows(async (query) => {
       const page = Number(new URLSearchParams(query).get('page'))
       seen.push(page)
       return { ok: true, results: [{ requestCode: `p${page}` }], hasMore: page < 3, scanCapped: page === 2 }
     }, {})
-    expect(seen).toEqual([1, 2, 3])
+    // Page 1 first; page 2..5 then travel together and pages past the end are
+    // ignored.
+    expect(seen).toEqual([1, 2, 3, 4, 5])
+    expect(EXPORT_PREFETCH).toBe(4)
     expect(result.rows.map((row) => row.requestCode)).toEqual(['p1', 'p2', 'p3'])
     expect(result.truncated).toBe(false)
     expect(result.scanCapped).toBe(true)
+  })
+
+  it('ignores a failed page that comes after the last needed one', async () => {
+    const result = await collectLeaveRows(async (query) => {
+      const page = Number(new URLSearchParams(query).get('page'))
+      if (page === 1) return { ok: true, results: [{ requestCode: 'p1' }], hasMore: true }
+      if (page === 2) return { ok: true, results: [{ requestCode: 'p2' }], hasMore: false }
+      throw new Error('page past the end failed')
+    }, {})
+
+    expect(result.rows.map((row) => row.requestCode)).toEqual(['p1', 'p2'])
+    expect(result.truncated).toBe(false)
+  })
+
+  it('fetches the next window in parallel after page 1 reports more', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+    let active = 0
+    let maxActive = 0
+    const waiting = []
+    const pending = collectLeaveRows((query) => {
+      const page = Number(new URLSearchParams(query).get('page'))
+      if (page === 1) return Promise.resolve({ ok: true, results: [{ requestCode: 'p1' }], hasMore: true })
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      return new Promise((resolve) => {
+        waiting.push(() => {
+          active -= 1
+          resolve({ ok: true, results: [{ requestCode: `p${page}` }], hasMore: false })
+        })
+      })
+    }, {})
+
+    await tick()
+    expect(waiting).toHaveLength(EXPORT_PREFETCH)
+    for (const release of waiting) release()
+    const result = await pending
+
+    expect(maxActive).toBe(EXPORT_PREFETCH)
+    expect(result.rows.map((row) => row.requestCode)).toEqual(['p1', 'p2'])
+  })
+
+  it('throws when page 1 fails, by error or by a bad reply', async () => {
+    await expect(
+      collectLeaveRows(async () => {
+        throw new Error('network down')
+      }, {})
+    ).rejects.toThrow('network down')
+    await expect(collectLeaveRows(async () => ({ ok: false }), {})).rejects.toMatchObject({
+      userMessage: 'ส่งออกไฟล์ไม่สำเร็จ กรุณาลองใหม่',
+    })
   })
 
   it('stops at the page cap and says the file was cut', async () => {

@@ -2,7 +2,7 @@
 // the shell stays in the entry, no component imports a font from a CDN, the head
 // carries the description and the noindex rule, robots.txt refuses every path,
 // and source maps are not published.
-import { readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,6 +17,8 @@ const VITE = readSource(new URL('../vite.config.js', import.meta.url))
 const PAGE_LOADING = readSource(
   new URL('../src/components/PageLoading.vue', import.meta.url)
 )
+const FONTS = readSource(new URL('../src/fonts.css', import.meta.url))
+const HEADERS = readSource(new URL('../public/_headers', import.meta.url))
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 
 function vueFiles(dir) {
@@ -59,6 +61,12 @@ describe('route-level splitting', () => {
     }
   })
 
+  it('loads the spreadsheet parser only when a file is chosen', () => {
+    const page = readSource('src/pages/MeetingBackfillImportPage.vue')
+    expect(page).not.toMatch(/^import \* as XLSX from 'xlsx'/m)
+    expect(page).toContain("await import('xlsx')")
+  })
+
   it('renders a content-area placeholder while a chunk loads, never a blank shell', () => {
     expect(ROUTER).toContain('loadingComponent: PageLoading')
     expect(ROUTER).toContain('delay: 0')
@@ -88,20 +96,41 @@ describe('fonts', () => {
     expect(offenders).toEqual([])
   })
 
-  it('loads the icon font once from index.html', () => {
-    const fontLinks = [
-      ...INDEX.matchAll(/<link\b[^>]*fonts\.googleapis\.com\/css2[^>]*>/g),
-    ].map((match) => match[0])
+  it('self-hosts the icon font and keeps Google Fonts out of the app', () => {
+    expect(INDEX).not.toContain('fonts.googleapis.com')
+    expect(INDEX).not.toContain('fonts.gstatic.com')
+    expect(INDEX).not.toContain('data-fonts')
+    expect(HEADERS).not.toContain('fonts.googleapis.com')
+    expect(HEADERS).not.toContain('fonts.gstatic.com')
 
-    expect(fontLinks).toHaveLength(1)
-    expect(fontLinks[0]).toContain('Material+Symbols+Outlined:wght,FILL@100..700,0..1')
-    expect(fontLinks[0]).toContain('display=swap')
-    // The same families the component styles ask for.
-    for (const family of ['Prompt', 'Sarabun', 'IBM+Plex+Sans']) {
-      expect(fontLinks[0], family).toContain(family)
+    expect(FONTS).toContain("font-family: 'Material Symbols Outlined'")
+    // Imported from src/ so Vite emits a content-hashed /assets URL: a new
+    // subset never reuses the cached file of an older one.
+    expect(FONTS).toContain("url('./assets/fonts/material-symbols-outlined.woff2')")
+    expect(FONTS).not.toContain("url('/fonts/material-symbols-outlined.woff2')")
+    expect(FONTS).toContain('.material-symbols-outlined {')
+    expect(FONTS).toContain("font-feature-settings: 'liga'")
+
+    const font = readFileSync(new URL('../src/assets/fonts/material-symbols-outlined.woff2', import.meta.url))
+    expect(font.subarray(0, 4).toString('ascii')).toBe('wOF2')
+    expect(font.length).toBeGreaterThan(10_000)
+    expect(font.length).toBeLessThan(40_000)
+  })
+
+  it('self-hosts the text fonts from @fontsource', () => {
+    const MAIN = readSource(new URL('../src/main.js', import.meta.url))
+
+    expect(MAIN).toContain("import './fonts.css'")
+    for (const file of [
+      '@fontsource/prompt/thai-500.css',
+      '@fontsource/prompt/latin-700.css',
+      '@fontsource/sarabun/thai-400.css',
+      '@fontsource/sarabun/latin-700.css',
+      '@fontsource/ibm-plex-sans/latin-400.css',
+      '@fontsource/ibm-plex-sans-thai/thai-400.css',
+    ]) {
+      expect(FONTS, file).toContain(file)
     }
-    expect(INDEX).toContain('<link rel="preconnect" href="https://fonts.googleapis.com" />')
-    expect(INDEX).toContain('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />')
   })
 })
 

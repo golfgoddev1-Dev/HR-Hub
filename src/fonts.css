@@ -1,0 +1,64 @@
+/* Self-hosted fonts. Each import carries one weight and one unicode subset, so
+   the browser downloads only the Thai and Latin files the page actually uses.
+   The Material Symbols icon font is a 61-icon subset in src/assets/fonts,
+   rebuilt with scripts/fetch-icon-subset.mjs from src/lib/icon-names.js. Vite
+   hashes its file name under /assets, so a new subset never hits an old cache. */
+
+/* Prompt: headings and buttons. */
+@import '@fontsource/prompt/thai-500.css';
+@import '@fontsource/prompt/latin-500.css';
+@import '@fontsource/prompt/thai-600.css';
+@import '@fontsource/prompt/latin-600.css';
+@import '@fontsource/prompt/thai-700.css';
+@import '@fontsource/prompt/latin-700.css';
+
+/* Sarabun: body copy. */
+@import '@fontsource/sarabun/thai-400.css';
+@import '@fontsource/sarabun/latin-400.css';
+@import '@fontsource/sarabun/thai-500.css';
+@import '@fontsource/sarabun/latin-500.css';
+@import '@fontsource/sarabun/thai-600.css';
+@import '@fontsource/sarabun/latin-600.css';
+@import '@fontsource/sarabun/thai-700.css';
+@import '@fontsource/sarabun/latin-700.css';
+
+/* IBM Plex Sans: figures and codes (Latin only). */
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+
+/* IBM Plex Sans Thai: Thai figures and dense table text. */
+@import '@fontsource/ibm-plex-sans-thai/thai-400.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-500.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-600.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-700.css';
+
+/* Material Symbols Outlined: the self-hosted 61-icon subset. The base class
+   carries the ligature and sizing rules that the Google Fonts stylesheet used
+   to supply, so every icon span renders without a third-party stylesheet. */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('./assets/fonts/material-symbols-outlined.woff2') format('woff2');
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}

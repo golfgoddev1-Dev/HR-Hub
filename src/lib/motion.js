@@ -15,7 +15,8 @@
 // - reduced motion jumps straight to the final state, with no animation at all;
 // - failure is silent: if the import throws, every helper is a no-op or paints the
 //   final value, and the page still renders and works with no motion.
-import { prefersReducedMotion } from './background-quality.js'
+import { afterFirstPaint } from './after-first-paint.js'
+import { deviceHints, initialTier, prefersReducedMotion } from './background-quality.js'
 import { DURATION, EASE, ENTRANCE, LIFT, PRESS } from './motion-tokens.js'
 
 const PRESS_SELECTOR = 'button, .v-btn, .primary-link, [data-press]'
@@ -37,6 +38,36 @@ function loadGsap() {
 
 function reduced() {
   return prefersReducedMotion()
+}
+
+/**
+ * True when the page is on the static tier, so no motion library is needed.
+ * The shell publishes the live tier on <html>; before it does, the same device
+ * hints the shell starts from decide (reduced motion is the static case).
+ */
+function staticTier() {
+  if (typeof document === 'undefined') return false
+  const published = document.documentElement.dataset.bgTier
+  if (published) return published === 'static'
+  return initialTier(deviceHints()) === 'static'
+}
+
+/**
+ * Resolves once the browser has painted its first content. After that it is a
+ * resolved promise at no cost; before that it waits for the paint (or the
+ * helper's deadline), so GSAP never loads on the pre-paint path.
+ */
+function waitForFirstPaint() {
+  let seen = false
+  try {
+    seen = (performance.getEntriesByName?.('first-contentful-paint')?.length ?? 0) > 0
+  } catch {
+    seen = false
+  }
+  if (seen) return Promise.resolve()
+  return new Promise((resolve) => {
+    afterFirstPaint(() => resolve())
+  })
 }
 
 function finePointer() {
@@ -64,7 +95,18 @@ export async function countUp(element, target, options = {}) {
     element.textContent = String(Math.round(value))
   }
 
-  if (reduced()) {
+  // The static tier asks for no motion, so the number is painted at once and
+  // GSAP is never fetched for it.
+  if (reduced() || staticTier()) {
+    paint(final)
+    return final
+  }
+
+  // GSAP is fetched only after the first paint, so the page's own content is
+  // never held back by the animation chunk. The tier can turn static while we
+  // wait (the shell benchmark), so it is checked again.
+  await waitForFirstPaint()
+  if (reduced() || staticTier()) {
     paint(final)
     return final
   }
@@ -131,8 +173,12 @@ export async function fadeRoute(element) {
  * Reduced motion, a coarse pointer or a failed import all end here with a no-op:
  * the page is usable, it simply does not move.
  */
-export async function installUiMotion(root = typeof document === 'undefined' ? null : document) {
-  if (!root || reduced()) return () => {}
+export async function installUiMotion(
+  root = typeof document === 'undefined' ? null : document,
+  tier = 'high'
+) {
+  // The static tier draws no scene and asks for no motion: GSAP is not fetched.
+  if (!root || reduced() || tier === 'static') return () => {}
 
   const gsap = await loadGsap()
   if (!gsap) return () => {}

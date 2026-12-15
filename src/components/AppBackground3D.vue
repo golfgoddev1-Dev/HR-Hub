@@ -25,6 +25,7 @@ import {
   normalizedTier,
 } from '../lib/background-quality.js'
 import { fadeRoute, installUiMotion } from '../lib/motion.js'
+import { afterFirstPaint } from '../lib/after-first-paint.js'
 
 // Loaded only for a tier that actually draws, so a reduced-motion or static visitor
 // never downloads TresJS at all.
@@ -42,6 +43,9 @@ const route = useRoute()
 
 const config = computed(() => QUALITY_TIERS[tier.value])
 const isStatic = computed(() => tier.value === 'static')
+// The scene mounts after the first paint, so the page's own content is never
+// held back by the renderer chunk. The tier flag is still set before paint.
+const sceneReady = ref(false)
 // TresJS clamps devicePixelRatio to this range; low drops below 1 on purpose.
 const dpr = computed(() => {
   const cap = config.value.pixelRatioCap
@@ -52,9 +56,17 @@ const dpr = computed(() => {
 // drop to an 8px blur (and lose tilt), static drops the blur entirely. Removing the
 // attribute on unmount sends the panels back to the full-strength default, which is
 // also what /login (no background at all) uses.
+let releaseMotion = () => {}
+
+function dropMotion() {
+  releaseMotion()
+  releaseMotion = () => {}
+}
+
 watch(
   tier,
   (value) => {
+    if (value === 'static') dropMotion()
     if (typeof document === 'undefined') return
     document.documentElement.dataset.bgTier = value
   },
@@ -64,7 +76,7 @@ watch(
 let benchmark = null
 let probeId = 0
 let lastProbeAt = 0
-let releaseMotion = () => {}
+let cancelDeferred = () => {}
 
 /**
  * The tier benchmark. It samples raw frame times on its own rAF for at most one
@@ -112,6 +124,8 @@ function fallbackToStatic() {
 
 /** The route change: fade the new page in, once per navigation. */
 async function onRouteChange() {
+  // Static draws no scene and loads no GSAP, so there is no route fade to play.
+  if (isStatic.value || !sceneReady.value) return
   await nextTick()
   const page =
     document.querySelector('.app-layout-inner > main') ||
@@ -120,28 +134,40 @@ async function onRouteChange() {
 }
 
 onMounted(() => {
-  benchmark = createBenchmark(tier.value, {
-    coarsePointer: hints.coarsePointer,
-    reducedMotion: hints.reducedMotion,
-  })
-  if (!isStatic.value) startProbe()
+  // Everything costly waits for the first paint: the renderer chunk, the
+  // benchmark and GSAP. A static tier draws nothing, so it loads neither.
+  cancelDeferred = afterFirstPaint(() => {
+    if (!isStatic.value) sceneReady.value = true
 
-  // Interface motion (GSAP) is installed from the signed-in shell only, and only
-  // after its lazy import resolves. A failure leaves a working, still page.
-  installUiMotion().then((release) => {
-    if (typeof release === 'function') releaseMotion = release
+    benchmark = createBenchmark(tier.value, {
+      coarsePointer: hints.coarsePointer,
+      reducedMotion: hints.reducedMotion,
+    })
+    if (!isStatic.value) startProbe()
+
+    // Interface motion (GSAP) is installed from the signed-in shell only, and
+    // only after its lazy import resolves. A failure leaves a working, still
+    // page. The static tier keeps its no-motion state and never fetches GSAP.
+    if (!isStatic.value) {
+      installUiMotion(document, tier.value).then((release) => {
+        if (typeof release !== 'function') return
+        // The benchmark may have dropped to static while GSAP was loading.
+        if (isStatic.value) release()
+        else releaseMotion = release
+      })
+    }
+    onRouteChange()
   })
-  onRouteChange()
 })
 
 watch(() => route?.path, onRouteChange)
 
 onBeforeUnmount(() => {
+  cancelDeferred()
   if (probeId) cancelAnimationFrame(probeId)
   probeId = 0
   benchmark = null
-  releaseMotion()
-  releaseMotion = () => {}
+  dropMotion()
   if (typeof document !== 'undefined') delete document.documentElement.dataset.bgTier
 })
 </script>
@@ -154,7 +180,7 @@ onBeforeUnmount(() => {
     data-app-background
     aria-hidden="true"
   >
-    <TresBackdrop v-if="!isStatic" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @failed="fallbackToStatic" />
+    <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @failed="fallbackToStatic" />
     <!-- A slow light sweep over the gradient. Purely CSS, transparent, and drawn
          under every panel; the static and reduced-motion tiers switch it off. -->
     <div class="app-background-sweep" aria-hidden="true"></div>

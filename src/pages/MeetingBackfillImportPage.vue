@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue'
-import * as XLSX from 'xlsx'
 
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -61,7 +60,10 @@ function cellText(value) {
 }
 
 /** Reads the first worksheet into rows plus their real Excel row numbers. */
-function readWorkbook(buffer) {
+async function readWorkbook(buffer) {
+  // The parser is its own chunk: it is fetched when a file is chosen, not when
+  // this page opens.
+  const XLSX = await import('xlsx')
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: false })
   const sheetName = workbook.SheetNames[0]
   const sheet = sheetName ? workbook.Sheets[sheetName] : null
@@ -245,7 +247,7 @@ async function onFileChange(event) {
   stage.value = 'checking'
 
   try {
-    const workbook = readWorkbook(await file.arrayBuffer())
+    const workbook = await readWorkbook(await file.arrayBuffer())
     if (workbook.error) {
       stage.value = 'idle'
       fileError.value = workbook.error

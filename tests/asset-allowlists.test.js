@@ -1,8 +1,8 @@
 // Automated guards for the trimmed frontend assets.
 //
-// Material Symbols is loaded with an explicit icon_names list in index.html.
-// A name outside that list renders as text, so every icon source in src/ is
-// checked here. Vuetify utility CSS is trimmed to the classes in
+// Material Symbols is a self-hosted subset built from ICON_NAMES in
+// src/lib/icon-names.js. A name outside that list renders as text, so every
+// icon source in src/ is checked here. Vuetify utility CSS is trimmed to the classes in
 // src/vuetify-utilities.css; a class outside that file silently loses styling.
 //
 // Exclusion rules:
@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import { ICON_NAMES } from '../src/lib/icon-names.js'
 import { readSource } from './helpers/read-source.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -51,14 +52,7 @@ function readProjectFile(file) {
   return readSource(join(ROOT, file))
 }
 
-const HTML = readProjectFile('index.html')
 const UTILITY_CSS = readProjectFile('src/vuetify-utilities.css')
-
-function parseIconAllowlist() {
-  const match = HTML.match(/icon_names=([^&"']+)/)
-  if (!match) throw new Error('index.html is missing the Material Symbols icon_names parameter')
-  return new Set(match[1].split(',').map((name) => name.trim()).filter(Boolean))
-}
 
 function parseUtilityAllowlist() {
   // The allowlist lives inside the Vuetify utilities layer. Ignore the layer
@@ -70,7 +64,7 @@ function parseUtilityAllowlist() {
   )
 }
 
-const ICON_ALLOWLIST = parseIconAllowlist()
+const ICON_ALLOWLIST = new Set(ICON_NAMES)
 const UTILITY_ALLOWLIST = parseUtilityAllowlist()
 
 // The menu/config icon names. These are the values behind the `item.icon`
@@ -224,7 +218,7 @@ function scanIconLiterals(sources, allowlist) {
             problem(
               file,
               line,
-              `Icon "${content}" is not in icon_names in index.html; add the exact name there`
+              `Icon "${content}" is not in ICON_NAMES (src/lib/icon-names.js); add the exact name there`
             )
           )
         }
@@ -256,7 +250,7 @@ function scanIconLiterals(sources, allowlist) {
           problem(
             file,
             lineAt(source, match.index),
-            `Icon "${value}" is not in icon_names in index.html; add the exact name there`
+            `Icon "${value}" is not in ICON_NAMES (src/lib/icon-names.js); add the exact name there`
           )
         )
       }
@@ -274,7 +268,7 @@ function scanIconLiterals(sources, allowlist) {
             problem(
               file,
               lineAt(source, match.index),
-              `Icon "${value}" is not in icon_names in index.html; add the exact name there`
+              `Icon "${value}" is not in ICON_NAMES (src/lib/icon-names.js); add the exact name there`
             )
           )
         }
@@ -336,7 +330,7 @@ function scanDynamicIcons(sources, allowlist, bindings) {
     for (const icon of expected.icons) {
       if (!allowlist.has(icon)) {
         problems.push(
-          `${file}: dynamic icon binding allows "${icon}", but it is not in icon_names in index.html`
+          `${file}: dynamic icon binding allows "${icon}", but it is not in ICON_NAMES (src/lib/icon-names.js)`
         )
       }
     }
@@ -358,7 +352,7 @@ function scanNamedIconSources(sources, allowlist) {
           problem(
             file,
             lineAt(source, match.index),
-            `Icon constant value "${icon}" is not in icon_names in index.html`
+            `Icon constant value "${icon}" is not in ICON_NAMES (src/lib/icon-names.js)`
           )
         )
       }
@@ -375,7 +369,7 @@ function scanNamedIconSources(sources, allowlist) {
           problem(
             file,
             lineAt(source, match.index),
-            `Icon "${icon}" in STATUS_ICON is not in icon_names in index.html`
+            `Icon "${icon}" in STATUS_ICON is not in ICON_NAMES (src/lib/icon-names.js)`
           )
         )
       }
@@ -418,14 +412,14 @@ function formatProblems(problems) {
 }
 
 describe('trimmed asset allowlists', () => {
-  it('parses the 61 icon names and the utility allowlist', () => {
+  it('reads the 61 icon names and the utility allowlist', () => {
     expect(ICON_ALLOWLIST.size).toBe(61)
     expect(UTILITY_ALLOWLIST).toEqual(
       new Set(['mt-4', 'mb-3', 'mb-4'])
     )
   })
 
-  it('uses only icons present in index.html icon_names', () => {
+  it('uses only icons present in ICON_NAMES (src/lib/icon-names.js)', () => {
     expect(formatProblems(scanIconLiterals(ALL_SOURCES, ICON_ALLOWLIST))).toBe('')
     expect(
       formatProblems(scanDynamicIcons(ALL_SOURCES, ICON_ALLOWLIST, DYNAMIC_ICON_BINDINGS))

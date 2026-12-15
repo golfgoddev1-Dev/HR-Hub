@@ -168,12 +168,24 @@ beforeEach(() => {
   tresMock.canvases.length = 0
   tresMock.loopHooks.length = 0
   tresMock.released = 0
+  // The shell defers its scene to the first idle moment. Run that callback at
+  // once here, so the mount tests do not wait on a real idle period; the
+  // deferral itself is covered by tests/after-first-paint.test.js.
+  vi.stubGlobal('requestIdleCallback', (callback) => {
+    callback()
+    return 1
+  })
+  vi.stubGlobal('cancelIdleCallback', () => {})
+  // Report the paint entry as already present, so the shell schedules its scene
+  // at once instead of waiting for a real first-contentful-paint.
+  vi.spyOn(performance, 'getEntriesByName').mockReturnValue([{ name: 'first-contentful-paint' }])
 })
 
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
@@ -497,6 +509,44 @@ describe('the background shell', () => {
     wrapper.unmount()
   })
 
+  it('waits for the first paint before mounting the scene', async () => {
+    const observers = []
+    class FakeObserver {
+      constructor(callback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    const idle = []
+    vi.stubGlobal('PerformanceObserver', FakeObserver)
+    vi.stubGlobal('requestIdleCallback', (callback) => {
+      idle.push(callback)
+      return 1
+    })
+    performance.getEntriesByName.mockReturnValue([])
+
+    const wrapper = mount(AppBackground3D, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.find('[data-app-background]').exists()).toBe(true)
+    expect(tresMock.canvases).toHaveLength(0)
+    expect(observers).toHaveLength(1)
+
+    observers[0].callback({ getEntries: () => [{ name: 'first-contentful-paint' }] })
+    await flushPromises()
+    expect(idle).toHaveLength(1)
+    expect(tresMock.canvases).toHaveLength(0)
+
+    idle[0]()
+    for (let pass = 0; pass < 4; pass += 1) {
+      await vi.dynamicImportSettled()
+      await flushPromises()
+    }
+    expect(tresMock.canvases.length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
   it('hands the scene the mood of the current route', () => {
     expect(SHELL_SOURCE_FOR_MOOD).toContain(':path="route?.path"')
     // The scene module stays out of the shell chunk, so a static visitor never loads it.
@@ -574,6 +624,95 @@ describe('the GSAP motion helper', () => {
     await fadeRoute(card)
     expect(card.style.transform ?? '').toBe('')
     expect(card.style.opacity ?? '').toBe('')
+  })
+
+  it('loads no GSAP and installs no listener on the static tier', async () => {
+    vi.stubGlobal('matchMedia', (query) => ({
+      media: query,
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }))
+
+    const addListener = vi.spyOn(document, 'addEventListener')
+    const release = await installUiMotion(document, 'static')
+    expect(typeof release).toBe('function')
+    expect(addListener).not.toHaveBeenCalled()
+    release()
+    addListener.mockRestore()
+  })
+
+  it('paints the number at once on the static tier, without loading GSAP', async () => {
+    vi.stubGlobal('matchMedia', (query) => ({
+      media: query,
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }))
+    document.documentElement.dataset.bgTier = 'static'
+
+    const element = document.createElement('span')
+    document.body.appendChild(element)
+    const pending = countUp(element, 42)
+    // Painted before any import could resolve: the GSAP path is not taken.
+    expect(element.textContent).toBe('42')
+    expect(await pending).toBe(42)
+
+    delete document.documentElement.dataset.bgTier
+  })
+
+  it('waits for the first paint before loading GSAP', async () => {
+    vi.stubGlobal('matchMedia', (query) => ({
+      media: query,
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }))
+    delete document.documentElement.dataset.bgTier
+    // No first-contentful-paint entry yet: the page is still painting.
+    performance.getEntriesByName.mockReturnValue([])
+    const observers = []
+    class FakeObserver {
+      constructor(callback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('PerformanceObserver', FakeObserver)
+    const idle = []
+    vi.stubGlobal('requestIdleCallback', (callback) => {
+      idle.push(callback)
+      return 1
+    })
+    vi.stubGlobal('cancelIdleCallback', () => {})
+
+    const element = document.createElement('span')
+    element.textContent = '0'
+    document.body.appendChild(element)
+    const pending = countUp(element, 9, { duration: 0 })
+    await flushPromises()
+    // Still waiting for the paint: nothing changed and no idle step ran.
+    expect(element.textContent).toBe('0')
+    expect(observers).toHaveLength(1)
+    expect(idle).toHaveLength(0)
+
+    observers[0].callback({ getEntries: () => [{ name: 'first-contentful-paint' }] })
+    await flushPromises()
+    expect(idle).toHaveLength(1)
+    idle[0]()
+    expect(await pending).toBe(9)
+    expect(element.textContent).toBe('9')
   })
 
   it('still paints the number when GSAP cannot load', async () => {

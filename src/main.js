@@ -7,6 +7,7 @@ import { createVuetify } from 'vuetify'
 import 'vuetify/styles/core'
 import 'vuetify/styles/colors'
 import './vuetify-utilities.css'
+import './fonts.css'
 import { defaults, theme } from './theme.js'
 import './styles.css'
 

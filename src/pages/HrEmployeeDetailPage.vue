@@ -179,8 +179,9 @@ async function saveQuotas() {
 }
 
 onMounted(async () => {
-  await load()
-  if (employee.value) await readQuotas()
+  // The employee record and the leave quotas are independent reads that both
+  // use the route id: run them together, so the page waits for one round trip.
+  await Promise.all([load(), readQuotas()])
 })
 </script>
 

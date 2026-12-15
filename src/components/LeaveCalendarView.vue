@@ -40,12 +40,13 @@ import {
   SHORT_THAI_WEEKDAYS,
   dayAriaLabel,
   dayIndicator,
-  dayStatusCounts,
+  dayStatusCountsByDate,
 } from '../lib/leave-calendar-mobile.js'
 import LeaveRequestDetail from './LeaveRequestDetail.vue'
 import { getCached } from '../lib/data-cache.js'
 import {
   DATA_KEYS,
+  PAGE_TTL_MS,
   SHARED_TTL_MS,
   dataKey,
   errorTextOf,
@@ -123,9 +124,21 @@ const rangeLabel = computed(() => {
 
 const groupedDayRows = computed(() => groupDayRows(dayPanel.value?.rows ?? []))
 
+// Distinct approved and pending people per day, counted once per data load.
+// Every cell, aria-label and the day panel read this Map instead of re-scanning
+// the whole event list.
+const statusCountsByDate = computed(() => dayStatusCountsByDate(leaveEvents.value))
+
+function pendingCountOn(date) {
+  return statusCountsByDate.value.get(date)?.pending ?? 0
+}
+
+// The month view is the only grid view, so the options object does not depend on
+// the raw window width: a resize rebuilds them only when the phone breakpoint
+// changes.
 const options = computed(() => ({
   plugins: [dayGridPlugin],
-  initialView: initialCalendarView(width.value),
+  initialView: initialCalendarView(),
   locale: thLocale,
   firstDay: 0,
   height: 'auto',
@@ -181,6 +194,13 @@ function toHolidayEvent(holiday) {
   }
 }
 
+// One cache entry per range and department, so moving back to a month just
+// viewed paints from memory. Mutations clear the 'leave:calendar' prefix.
+function calendarKey(range) {
+  const department = props.isHr && departmentId.value ? departmentId.value : ''
+  return `${DATA_KEYS.leaveCalendar}:${range.from}:${range.to}:${department}`
+}
+
 async function load(range) {
   if (!range) return
   loadedRange.value = range
@@ -192,7 +212,13 @@ async function load(range) {
 
   try {
     const [calendarData, holidayData] = await Promise.all([
-      requestJson(`/api/leave/calendar?${params.toString()}`),
+      // The calendar read is cached for a minute per range; a failed read is
+      // never stored, so the next visit asks again.
+      getCached(
+        calendarKey(range),
+        () => requestJson(`/api/leave/calendar?${params.toString()}`),
+        { ttlMs: PAGE_TTL_MS }
+      ),
       // Holidays barely change: 30 minutes per range, shared with the leave form.
       getCached(
         dataKey.leaveHolidays(range.from, range.to),
@@ -261,7 +287,7 @@ function openDayPanel(date, cell) {
     date: key,
     rows,
     approved: Number.isFinite(approved) && approved > 0 ? approved : rows.length,
-    pending: dayStatusCounts(leaveEvents.value, key).pending,
+    pending: pendingCountOn(key),
     // The phone cell shows only a grey bar; the name belongs here.
     holiday: holidayNameOn(key),
   }
@@ -326,7 +352,7 @@ function renderPhoneDayCell(arg) {
   // show exactly what the server counted. Pending is a separate client count
   // over the visible events already in memory.
   const approved = Number(dayCounts.value[date] ?? 0)
-  const pending = dayStatusCounts(leaveEvents.value, date).pending
+  const pending = pendingCountOn(date)
   const indicator = dayIndicator({
     approved,
     pending,
@@ -461,7 +487,7 @@ function decorateDayCell(info) {
     'aria-label',
     dayAriaLabel(date, {
       approved: Number(dayCounts.value[date] ?? 0),
-      pending: dayStatusCounts(leaveEvents.value, date).pending,
+      pending: pendingCountOn(date),
     })
   )
 
@@ -492,8 +518,18 @@ async function loadDepartments() {
   }
 }
 
+// A resize can fire many times per second while a window is dragged. Wait for
+// it to settle, then update only when the width really changed.
+const RESIZE_DEBOUNCE_MS = 150
+let resizeTimer = 0
+
 function onResize() {
-  width.value = window.innerWidth
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    resizeTimer = 0
+    const next = window.innerWidth
+    if (next !== width.value) width.value = next
+  }, RESIZE_DEBOUNCE_MS)
 }
 
 onMounted(() => {
@@ -502,6 +538,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(resizeTimer)
+  resizeTimer = 0
   window.removeEventListener('resize', onResize)
 })
 </script>

@@ -234,11 +234,17 @@ async function loadCycleOptions() {
 async function loadDashboard() {
   loading.value = true
   errorMessage.value = ''
-  await loadCycleOptions()
   try {
     const params = new URLSearchParams({ code: code.value, mode: mode.value })
     if (value.value) params.set('value', value.value)
-    const { ok, data } = await requestJson('GET', `/api/meeting/dashboard?${params.toString()}`)
+    // The cycle list and the dashboard do not depend on each other: run both
+    // reads at once, so the page waits for one round trip instead of two.
+    // loadCycleOptions never rejects (it keeps the previous empty list).
+    const [, dashboardReply] = await Promise.all([
+      loadCycleOptions(),
+      requestJson('GET', `/api/meeting/dashboard?${params.toString()}`),
+    ])
+    const { ok, data } = dashboardReply
     if (!ok || data.ok !== true) {
       errorMessage.value = typeof data.message === 'string' ? data.message : LOAD_ERROR_MESSAGE
       return

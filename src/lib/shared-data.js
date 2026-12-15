@@ -58,6 +58,7 @@ export const DATA_KEYS = {
   myRequests: 'leave:requests:mine',
   hrRequests: 'leave:hr:requests',
   leaveTypes: 'leave:types',
+  leaveCalendar: 'leave:calendar',
   leaveShifts: 'leave:shifts',
   leaveHolidays: 'leave:holidays',
   hrCatalog: 'leave:hr:catalog',
@@ -213,6 +214,7 @@ export function invalidateApprovals() {
 export function invalidateLeaveRequests() {
   invalidatePrefix('leave:requests')
   invalidatePrefix('leave:hr:requests')
+  invalidatePrefix(DATA_KEYS.leaveCalendar)
   invalidatePrefix(DATA_KEYS.approvals)
   invalidatePrefix(DATA_KEYS.adminOverview)
 }
@@ -240,6 +242,7 @@ export function applyApprovalDecision(requestId) {
 export function invalidateDecidedLeave() {
   invalidatePrefix('leave:requests')
   invalidatePrefix('leave:hr:requests')
+  invalidatePrefix(DATA_KEYS.leaveCalendar)
   invalidatePrefix(DATA_KEYS.adminOverview)
 }
 
@@ -250,6 +253,7 @@ export function invalidateApproverConfig() {
 
 export function invalidateLeaveHolidays() {
   invalidatePrefix(DATA_KEYS.leaveHolidays)
+  invalidatePrefix(DATA_KEYS.leaveCalendar)
   invalidatePrefix(DATA_KEYS.hrHolidays)
   invalidatePrefix(DATA_KEYS.hrCatalog)
 }

@@ -7,6 +7,8 @@
 export const EXPORT_PAGE_SIZE = 50
 /** 40 pages of 50: past this the file is cut and the page says so. */
 export const EXPORT_MAX_PAGES = 40
+/** Pages fetched together: the first page of a window says whether the rest are needed. */
+export const EXPORT_PREFETCH = 4
 
 export const EXPORT_ERROR = 'ส่งออกไฟล์ไม่สำเร็จ กรุณาลองใหม่'
 
@@ -84,26 +86,64 @@ export function exportQuery(filters, page) {
   return params.toString()
 }
 
+function checkedPage(data) {
+  if (!data || data.ok !== true || !Array.isArray(data.results)) {
+    const failure = new Error('export page failed')
+    failure.userMessage = typeof data?.message === 'string' ? data.message : EXPORT_ERROR
+    throw failure
+  }
+  return data
+}
+
 /**
  * Every row for `filters`, page by page. `fetchPage(query)` resolves to the
  * parsed reply and throws on a failed call; a reply that is not ok also throws,
  * so a half-read list never becomes a file.
+ *
+ * Page 1 is read alone, because only its `hasMore` says whether any more pages
+ * exist: a short export makes one request. After that, pages are fetched in
+ * parallel windows of EXPORT_PREFETCH; inside a window, the first page with
+ * `hasMore !== true` ends the read and the later pages are ignored, including
+ * their failures.
  */
 export async function collectLeaveRows(fetchPage, filters) {
   const rows = []
   let scanCapped = false
-  for (let page = 1; page <= EXPORT_MAX_PAGES; page += 1) {
-    const data = await fetchPage(exportQuery(filters, page))
-    if (!data || data.ok !== true || !Array.isArray(data.results)) {
-      const error = new Error('export page failed')
-      error.userMessage = typeof data?.message === 'string' ? data.message : EXPORT_ERROR
-      throw error
-    }
+  let done = false
+
+  const take = (data) => {
     rows.push(...data.results)
     scanCapped = scanCapped || data.scanCapped === true
-    if (data.hasMore !== true) return { rows, truncated: false, scanCapped }
+    if (data.hasMore !== true) done = true
   }
-  return { rows, truncated: true, scanCapped }
+
+  take(checkedPage(await fetchPage(exportQuery(filters, 1))))
+  let page = 2
+
+  while (!done && page <= EXPORT_MAX_PAGES) {
+    const last = Math.min(page + EXPORT_PREFETCH - 1, EXPORT_MAX_PAGES)
+    const pages = []
+    for (let next = page; next <= last; next += 1) pages.push(next)
+
+    const replies = await Promise.all(
+      pages.map((next) =>
+        fetchPage(exportQuery(filters, next)).then(
+          (data) => ({ data }),
+          (error) => ({ error })
+        )
+      )
+    )
+
+    for (let index = 0; index < replies.length && !done; index += 1) {
+      const { data, error } = replies[index]
+      if (error) throw error
+      take(checkedPage(data))
+    }
+
+    page = last + 1
+  }
+
+  return { rows, truncated: !done, scanCapped }
 }
 
 /** "ใบลา-2026-11-01-ถึง-2026-11-30.csv", or "ใบลา-ทั้งหมด-<today>.csv" without a range. */

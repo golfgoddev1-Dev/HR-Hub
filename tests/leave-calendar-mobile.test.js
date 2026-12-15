@@ -10,7 +10,7 @@ import {
   SHORT_THAI_WEEKDAYS,
   dayAriaLabel,
   dayIndicator,
-  dayStatusCounts,
+  dayStatusCountsByDate,
   pillCount,
 } from '../src/lib/leave-calendar-mobile.js'
 
@@ -70,39 +70,57 @@ describe('the pill count', () => {
 })
 
 describe('the visible day counts', () => {
-  it('counts people, not records, and keeps statuses apart', () => {
-    const counts = dayStatusCounts(
-      [
-        event(),
-        event({ id: 'r2' }),
-        event({ id: 'r3', status: 'pending', employeeName: 'นาง สมหญิง' }),
-        event({ id: 'r4', status: 'rejected' }),
-      ],
-      '2026-11-06'
-    )
+  const countsOn = (events, date) => dayStatusCountsByDate(events).get(date) ?? { approved: 0, pending: 0 }
 
-    expect(counts).toEqual({ approved: 1, pending: 1 })
+  it('counts people, not records, and keeps statuses apart', () => {
+    const events = [
+      event(),
+      event({ id: 'r2' }),
+      event({ id: 'r3', status: 'pending', employeeName: 'นาง สมหญิง' }),
+      event({ id: 'r4', status: 'rejected' }),
+    ]
+
+    expect(countsOn(events, '2026-11-06')).toEqual({ approved: 1, pending: 1 })
   })
 
   it('counts a multi-day request on every day it covers', () => {
     const events = [event({ endDate: '2026-11-08', days: 3 })]
 
-    expect(dayStatusCounts(events, '2026-11-06').approved).toBe(1)
-    expect(dayStatusCounts(events, '2026-11-07').approved).toBe(1)
-    expect(dayStatusCounts(events, '2026-11-08').approved).toBe(1)
-    expect(dayStatusCounts(events, '2026-11-09').approved).toBe(0)
+    expect(countsOn(events, '2026-11-06').approved).toBe(1)
+    expect(countsOn(events, '2026-11-07').approved).toBe(1)
+    expect(countsOn(events, '2026-11-08').approved).toBe(1)
+    expect(countsOn(events, '2026-11-09').approved).toBe(0)
+  })
+
+  it('builds one map for every day in a single pass', () => {
+    const counts = dayStatusCountsByDate([
+      event({ endDate: '2026-11-08' }),
+      event({
+        id: 'r2',
+        employeeName: 'นาง สมหญิง',
+        status: 'pending',
+        startDate: '2026-11-07',
+        endDate: '2026-11-07',
+      }),
+      event({ id: 'r3', kind: 'holiday', status: undefined }),
+    ])
+
+    expect(counts.get('2026-11-06')).toEqual({ approved: 1, pending: 0 })
+    expect(counts.get('2026-11-07')).toEqual({ approved: 1, pending: 1 })
+    expect(counts.get('2026-11-08')).toEqual({ approved: 1, pending: 0 })
+    expect(counts.has('2026-11-09')).toBe(false)
+    expect(dayStatusCountsByDate(null).size).toBe(0)
+  })
+
+  it('caps a corrupt end date instead of looping for years', () => {
+    const counts = dayStatusCountsByDate([event({ endDate: '2099-12-31' })])
+    expect(counts.size).toBeLessThanOrEqual(366)
   })
 
   it('ignores holidays, invalid dates and unusable spans', () => {
-    expect(dayStatusCounts([event({ kind: 'holiday', status: undefined })], '2026-11-06')).toEqual({
-      approved: 0,
-      pending: 0,
-    })
-    expect(dayStatusCounts([event({ startDate: '2026-11-08', endDate: '2026-11-06' })], '2026-11-07')).toEqual({
-      approved: 0,
-      pending: 0,
-    })
-    expect(dayStatusCounts([event()], '2026-02-30')).toEqual({ approved: 0, pending: 0 })
+    expect(dayStatusCountsByDate([event({ kind: 'holiday', status: undefined })]).size).toBe(0)
+    expect(dayStatusCountsByDate([event({ startDate: '2026-11-08', endDate: '2026-11-06' })]).size).toBe(0)
+    expect(dayStatusCountsByDate([event({ startDate: '2026-02-30', endDate: '2026-02-30' })]).size).toBe(0)
   })
 })
 

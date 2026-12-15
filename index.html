@@ -14,16 +14,10 @@
     <link rel="apple-touch-icon" href="/icon.svg" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="HR Hub" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- One stylesheet for every family the app uses, including the Material
-         Symbols icon font the components name. icon_names is the complete set
-         used by src/, sorted as Google Fonts requires. display=swap keeps text
-         visible while the fonts load, and no component imports fonts on its own. -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=admin_panel_settings,arrow_back,badge,beach_access,calendar_month,cancel,check_circle,chevron_left,chevron_right,circle,close,dashboard,domain,download,edit,edit_calendar,engineering,error,event_busy,event_note,fact_check,groups,history,home,how_to_reg,id_card,info,insights,key,lock,login,logout,manage_accounts,medical_information,menu,password,pending,pending_actions,person,pin,progress_activity,qr_code,qr_code_2,qr_code_scanner,refresh,route,search,security,settings,settings_suggest,shield,shield_person,space_dashboard,support_agent,sync,touch_app,upload_file,verified,verified_user,visibility,visibility_off&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Every font is self-hosted through src/fonts.css: the text families from
+         @fontsource and the Material Symbols subset in src/assets/fonts. The icon
+         names live in src/lib/icon-names.js, which tests keep at exactly the
+         icons src/ uses. No stylesheet or font comes from another origin. -->
     <title>HR Hub</title>
   </head>
   <body>
