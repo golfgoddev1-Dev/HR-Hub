@@ -574,6 +574,39 @@ describe('the background shell', () => {
 })
 
 describe('the GSAP motion helper', () => {
+  function stubMotionEnvironment() {
+    vi.stubGlobal('matchMedia', (query) => ({
+      media: query,
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }))
+  }
+
+  /** No first paint yet: a fake observer reports it and idle runs at once. */
+  function stubPaintGate() {
+    const observers = []
+    class FakeObserver {
+      constructor(callback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('PerformanceObserver', FakeObserver)
+    vi.stubGlobal('requestIdleCallback', (callback) => {
+      callback()
+      return 1
+    })
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    performance.getEntriesByName.mockReturnValue([])
+    return observers
+  }
+
   it('imports GSAP dynamically and nothing else', () => {
     expect(MOTION_SOURCE).toContain("import('gsap')")
     expect(MOTION_SOURCE).not.toMatch(/^import .*['"]gsap['"]/m)
@@ -668,15 +701,7 @@ describe('the GSAP motion helper', () => {
   })
 
   it('waits for the first paint before loading GSAP', async () => {
-    vi.stubGlobal('matchMedia', (query) => ({
-      media: query,
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-    }))
+    stubMotionEnvironment()
     delete document.documentElement.dataset.bgTier
     // No first-contentful-paint entry yet: the page is still painting.
     performance.getEntriesByName.mockReturnValue([])
@@ -700,7 +725,7 @@ describe('the GSAP motion helper', () => {
     const element = document.createElement('span')
     element.textContent = '0'
     document.body.appendChild(element)
-    const pending = countUp(element, 9, { duration: 0 })
+    const pending = countUp(element, 9, { durationMs: 0 })
     await flushPromises()
     // Still waiting for the paint: nothing changed and no idle step ran.
     expect(element.textContent).toBe('0')
@@ -715,20 +740,36 @@ describe('the GSAP motion helper', () => {
     expect(element.textContent).toBe('9')
   })
 
+  it('keeps the shown count after the wait instead of flashing to zero', async () => {
+    stubMotionEnvironment()
+    delete document.documentElement.dataset.bgTier
+    const observers = stubPaintGate()
+
+    const element = document.createElement('span')
+    const seen = []
+    let text = '9'
+    Object.defineProperty(element, 'textContent', {
+      get: () => text,
+      set: (value) => {
+        seen.push(String(value))
+        text = String(value)
+      },
+    })
+    document.body.appendChild(element)
+
+    const pending = countUp(element, 9)
+    observers[0].callback({ getEntries: () => [{ name: 'first-contentful-paint' }] })
+    expect(await pending).toBe(9)
+    expect(element.textContent).toBe('9')
+    expect(seen).not.toContain('0')
+  })
+
   it('still paints the number when GSAP cannot load', async () => {
-    vi.stubGlobal('matchMedia', (query) => ({
-      media: query,
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-    }))
+    stubMotionEnvironment()
 
     const element = document.createElement('span')
     document.body.appendChild(element)
-    const value = await countUp(element, 7, { duration: 0 })
+    const value = await countUp(element, 7, { durationMs: 0 })
     expect(value).toBe(7)
     expect(element.textContent).toBe('7')
   })

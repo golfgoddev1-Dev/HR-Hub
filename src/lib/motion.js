@@ -52,22 +52,12 @@ function staticTier() {
   return initialTier(deviceHints()) === 'static'
 }
 
-/**
- * Resolves once the browser has painted its first content. After that it is a
- * resolved promise at no cost; before that it waits for the paint (or the
- * helper's deadline), so GSAP never loads on the pre-paint path.
- */
-function waitForFirstPaint() {
-  let seen = false
+function firstPaintSeen() {
   try {
-    seen = (performance.getEntriesByName?.('first-contentful-paint')?.length ?? 0) > 0
+    return (performance.getEntriesByName?.('first-contentful-paint')?.length ?? 0) > 0
   } catch {
-    seen = false
+    return false
   }
-  if (seen) return Promise.resolve()
-  return new Promise((resolve) => {
-    afterFirstPaint(() => resolve())
-  })
 }
 
 function finePointer() {
@@ -105,8 +95,23 @@ export async function countUp(element, target, options = {}) {
   // GSAP is fetched only after the first paint, so the page's own content is
   // never held back by the animation chunk. The tier can turn static while we
   // wait (the shell benchmark), so it is checked again.
-  await waitForFirstPaint()
-  if (reduced() || staticTier()) {
+  const waitedForPaint = !firstPaintSeen()
+  if (waitedForPaint) {
+    await new Promise((resolve) => {
+      afterFirstPaint(() => resolve())
+    })
+    if (reduced() || staticTier()) {
+      paint(final)
+      return final
+    }
+  }
+
+  // After a pre-paint wait the page already painted the number shown in the
+  // element. Counting from zero now would flash the value backwards, so count
+  // from what is shown and skip the tween when it is already the final value.
+  const shown = waitedForPaint ? Number(element.textContent) : 0
+  const start = Number.isFinite(shown) ? shown : 0
+  if (start === final) {
     paint(final)
     return final
   }
@@ -117,14 +122,11 @@ export async function countUp(element, target, options = {}) {
     return final
   }
 
-  // A caller may still pass a duration in seconds (the old contract); the default
-  // is the shared entrance token, so every count in the app has one speed.
-  const durationMs =
-    options.durationMs ?? (typeof options.duration === 'number' ? options.duration * 1000 : DURATION.entrance)
+  const durationMs = options.durationMs ?? DURATION.entrance
 
-  // Tween a plain counter, never the DOM node's text directly. It starts at zero
-  // (or the value the caller asks for) and only steps through lower numbers.
-  const counter = { value: options.from ?? 0 }
+  // Tween a plain counter, never the DOM node's text directly. It starts at the
+  // shown value (zero for a normal post-paint update) and only steps upward.
+  const counter = { value: start }
   try {
     gsap.to(counter, {
       value: final,
