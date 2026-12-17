@@ -194,6 +194,7 @@ onMounted(load)
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px 16px;
+  min-height: 100px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-row, 14px);
@@ -257,7 +258,8 @@ onMounted(load)
 }
 
 @media (min-width: 760px) {
-  .quota-cards {
+  .quota-cards,
+  .quota-skeleton {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -273,6 +275,7 @@ onMounted(load)
   display: grid;
   gap: 12px;
 }
+
 
 .quota-skeleton-ring {
   display: block;

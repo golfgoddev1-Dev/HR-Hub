@@ -725,6 +725,7 @@ onBeforeUnmount(() => {
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
+    min-height: 342px;
   }
 }
 
