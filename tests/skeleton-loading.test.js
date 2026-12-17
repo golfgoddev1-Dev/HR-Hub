@@ -21,7 +21,7 @@ describe('PageLoading uses a page-shaped skeleton', () => {
   it('keeps the status role and loading text for assistive tech', () => {
     expect(PAGE_LOADING).toContain('role="status"')
     expect(PAGE_LOADING).toContain('aria-live="polite"')
-    expect(PAGE_LOADING).toContain('aria-label="กำลังโหลดหน้า"')
+    expect(PAGE_LOADING).toContain('class="skeleton-status"')
     expect(PAGE_LOADING).toContain('กำลังโหลด')
   })
 

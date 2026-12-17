@@ -1308,7 +1308,6 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: no-preference) {
   @keyframes leave-rise {
     from {
-      opacity: 0;
       transform: translate3d(0, 12px, 0);
     }
   }

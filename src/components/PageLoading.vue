@@ -3,7 +3,8 @@
        sits in the same box as a page, so the nav above it never moves. Kept
        light (no blur, no shadow, no animation) so it does not compete with the
        page chunk for paint time before LCP. -->
-  <main class="content page-loading" role="status" aria-live="polite" aria-label="กำลังโหลดหน้า">
+  <main class="content page-loading" role="status" aria-live="polite">
+    <span class="skeleton-status">กำลังโหลดหน้า…</span>
     <div class="page-loading__head" aria-hidden="true">
       <span class="skeleton-bar page-loading__title"></span>
       <span class="skeleton-bar page-loading__sub"></span>

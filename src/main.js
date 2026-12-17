@@ -12,10 +12,11 @@ import { defaults, theme } from './theme.js'
 import './styles.css'
 import sarabunThai600 from '@fontsource/sarabun/files/sarabun-thai-600-normal.woff2?url'
 import sarabunThai700 from '@fontsource/sarabun/files/sarabun-thai-700-normal.woff2?url'
+import promptThai600 from '@fontsource/prompt/files/prompt-thai-600-normal.woff2?url'
 
-// Thai text swap moves the dock and page rows after first paint. Start the
-// Sarabun Thai subsets with the entry script so the layout stays stable.
-for (const href of [sarabunThai600, sarabunThai700]) {
+// Thai text swap moves the dock and the hero title after first paint. Start
+// those faces with the entry script so the layout stays stable.
+for (const href of [sarabunThai600, sarabunThai700, promptThai600]) {
   const link = document.createElement('link')
   link.rel = 'preload'
   link.as = 'font'
