@@ -683,6 +683,11 @@ onBeforeUnmount(() => {
   align-items: baseline;
   gap: 6px;
   margin: 0;
+  /* Sarabun's baseline sits lower than the IBM Plex Sans Thai line metrics did,
+     so lift the figure visually to keep the digits and unit at the old height.
+     The row keeps its box so nothing below moves. */
+  position: relative;
+  top: -5px;
 }
 
 /* The count is digits, and IBM Plex Sans Thai has no digit glyphs, so Sarabun
@@ -1285,6 +1290,10 @@ onBeforeUnmount(() => {
 
   .stats {
     padding-top: 14px;
+  }
+
+  .stat-figure {
+    top: -4px;
   }
 
   .stat-value {
