@@ -250,7 +250,9 @@ describe('leave home page', () => {
   })
 
   it('composes a desk with the two counts above a list panel', () => {
-    expect(PAGE_SOURCE).toContain('<section class="hero" aria-labelledby="leave-title">')
+    expect(PAGE_SOURCE).toContain(
+      '<section class="hero" :class="{ \'hero-has-stack\': loading || showStack }" aria-labelledby="leave-title">'
+    )
     expect(PAGE_SOURCE).toContain('<h1 id="leave-title" class="title">')
     expect(PAGE_SOURCE).toContain('<dl class="stats">')
     expect(PAGE_SOURCE).toContain('<section class="list-panel"')

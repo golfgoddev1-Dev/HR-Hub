@@ -1,5 +1,4 @@
 <script setup>
-import SkeletonList from '../components/SkeletonList.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PushToggle from '../components/PushToggle.vue'
@@ -187,7 +186,7 @@ onBeforeUnmount(() => {
     </RouterLink>
 
     <!-- The desk: the page's own two numbers and the one action that starts work. -->
-    <section class="hero" aria-labelledby="leave-title">
+    <section class="hero" :class="{ 'hero-has-stack': loading || showStack }" aria-labelledby="leave-title">
       <div class="hero-head">
         <div class="hero-copy">
           <p class="eyebrow">พนักงาน</p>
@@ -334,7 +333,24 @@ onBeforeUnmount(() => {
         <h2 id="requests-title" class="panel-title">รายการใบลา</h2>
       </div>
 
-      <SkeletonList v-if="loading" :rows="4" label="กำลังโหลด…" />
+      <div v-if="loading" class="skeleton-list">
+        <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
+        <div class="skeleton-rows" aria-hidden="true">
+          <div v-for="n in 4" :key="n" class="skeleton-row">
+            <div class="skeleton-row-head">
+              <span class="skeleton-bar skeleton-code"></span>
+              <span class="skeleton-bar skeleton-badge"></span>
+            </div>
+            <span class="skeleton-bar skeleton-title"></span>
+            <div class="skeleton-facts">
+              <span v-for="f in 4" :key="f" class="skeleton-fact">
+                <span class="skeleton-bar skeleton-label"></span>
+                <span class="skeleton-bar skeleton-value"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <v-alert v-else-if="errorMessage" type="error" variant="tonal" class="mb-4">
         {{ errorMessage }}
@@ -714,17 +730,17 @@ onBeforeUnmount(() => {
 /* The hero takes a second column only when a stack exists, so a page with no
    requests keeps the composition it had. */
 @media (min-width: 900px) {
-  .hero:has(.showcase) {
+  .hero-has-stack {
     grid-template-columns: minmax(0, 1fr) 300px;
     align-items: start;
   }
 
-  .hero:has(.showcase) .hero-head,
-  .hero:has(.showcase) .stats {
+  .hero-has-stack .hero-head,
+  .hero-has-stack .stats {
     grid-column: 1;
   }
 
-  .hero:has(.showcase) .showcase {
+  .hero-has-stack .showcase {
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
@@ -1366,6 +1382,85 @@ onBeforeUnmount(() => {
     .stack-leave-active {
     animation: none;
     transition: none;
+  }
+}
+
+.skeleton-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skeleton-list {
+  display: grid;
+  gap: 0;
+  width: 100%;
+}
+
+.skeleton-row {
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 14px;
+}
+
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
+}
+
+.skeleton-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skeleton-code {
+  width: 108px;
+  height: 14px;
+}
+
+.skeleton-badge {
+  width: 64px;
+  height: 24px;
+}
+
+.skeleton-title {
+  width: min(56%, 260px);
+  height: 20px;
+}
+
+.skeleton-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
+}
+
+.skeleton-fact {
+  display: grid;
+  gap: 6px;
+}
+
+.skeleton-label {
+  width: 46%;
+  height: 10px;
+}
+
+.skeleton-value {
+  width: 72%;
+  height: 15px;
+}
+
+@media (min-width: 720px) {
+  .skeleton-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

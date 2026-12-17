@@ -1,5 +1,4 @@
 <script setup>
-import AppLoader from './AppLoader.vue'
 // The employee's own quota position for the current year, one card per leave
 // type that has a quota and a quiet line for a type without one.
 //
@@ -72,7 +71,17 @@ onMounted(load)
       <p class="quota-year">ปี {{ year }}</p>
     </header>
 
-    <AppLoader v-if="loading" label="กำลังโหลด…" />
+    <div v-if="loading" class="quota-skeleton" role="status" aria-live="polite">
+      <span class="quota-skeleton-status">กำลังโหลด…</span>
+      <div v-for="n in 2" :key="n" class="quota-skeleton-card" aria-hidden="true">
+        <span class="quota-skeleton-ring"></span>
+        <span class="quota-skeleton-copy">
+          <span class="quota-skeleton-bar quota-skeleton-title"></span>
+          <span class="quota-skeleton-bar quota-skeleton-line"></span>
+          <span class="quota-skeleton-bar quota-skeleton-line quota-skeleton-line--short"></span>
+        </span>
+      </div>
+    </div>
 
     <div v-else-if="errorMessage" class="quota-error" role="alert">
       <p class="quota-error-text">{{ errorMessage }}</p>
@@ -259,5 +268,63 @@ onMounted(load)
     padding: 16px 16px 18px;
     border-radius: 18px;
   }
+}
+
+.quota-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.quota-skeleton-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.quota-skeleton-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row, 14px);
+}
+
+.quota-skeleton-ring {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.08);
+}
+
+.quota-skeleton-copy {
+  display: grid;
+  gap: 8px;
+}
+
+.quota-skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.12);
+}
+
+.quota-skeleton-title {
+  width: 42%;
+  height: 16px;
+}
+
+.quota-skeleton-line {
+  width: 72%;
+}
+
+.quota-skeleton-line--short {
+  width: 48%;
 }
 </style>

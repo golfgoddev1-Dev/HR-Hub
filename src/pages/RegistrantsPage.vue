@@ -1,5 +1,4 @@
 <script setup>
-import SkeletonList from '../components/SkeletonList.vue'
 // Registrant list for the meeting controller. Read-only: it consumes the
 // existing Worker GET endpoints (dashboard summary for the cycle picker and
 // status labels, dashboard registrants for the rows) and never writes.
@@ -500,7 +499,24 @@ loadPage()
             </button>
           </div>
 
-          <SkeletonList v-if="loading" :rows="5" label="กำลังโหลด…" />
+          <div v-if="loading" class="skeleton-list">
+            <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
+            <div class="skeleton-rows" aria-hidden="true">
+              <div v-for="n in 5" :key="n" class="skeleton-row">
+                <div class="skeleton-row-head">
+                  <span class="skeleton-bar skeleton-code"></span>
+                  <span class="skeleton-bar skeleton-badge"></span>
+                </div>
+                <span class="skeleton-bar skeleton-title"></span>
+                <div class="skeleton-facts">
+                  <span v-for="f in 4" :key="f" class="skeleton-fact">
+                    <span class="skeleton-bar skeleton-label"></span>
+                    <span class="skeleton-bar skeleton-value"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
 
           <p v-else-if="errorMessage" class="inline-error" role="alert">{{ errorMessage }}</p>
 
@@ -1257,6 +1273,92 @@ loadPage()
   .close-btn:hover:enabled,
   .delete-btn:hover:enabled {
     background: #fdecea;
+  }
+}
+
+.skeleton-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skeleton-list {
+  display: grid;
+  gap: 0;
+  width: 100%;
+}
+
+.skeleton-row {
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 14px;
+}
+
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
+}
+
+.skeleton-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.12);
+}
+
+.skeleton-code {
+  width: 108px;
+  height: 14px;
+}
+
+.skeleton-badge {
+  width: 64px;
+  height: 24px;
+}
+
+.skeleton-title {
+  width: min(56%, 260px);
+  height: 20px;
+}
+
+.skeleton-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
+}
+
+.skeleton-fact {
+  display: grid;
+  gap: 6px;
+}
+
+.skeleton-label {
+  width: 46%;
+  height: 10px;
+}
+
+.skeleton-value {
+  width: 72%;
+  height: 15px;
+}
+
+@media (min-width: 720px) {
+  .skeleton-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>
