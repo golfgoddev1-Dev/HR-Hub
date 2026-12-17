@@ -18,7 +18,16 @@ import ibmThai600 from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-
 
 // Text swap moves the dock, hero title, eyebrow and counts after first paint.
 // Start those faces with the entry script so the layout stays stable.
-for (const href of [sarabunThai600, sarabunThai700, promptThai600, ibmThai600]) {
+const fontPreloads = [
+  sarabunThai600,
+  sarabunThai700,
+  promptThai600,
+  // The stat figures use IBM Plex Sans Thai 600. On desktop it is preloaded
+  // before first paint; on phones it is left to the optional face so the
+  // preload does not compete with the resources that paint the hero.
+  ...(window.matchMedia('(min-width: 900px)').matches ? [ibmThai600] : []),
+]
+for (const href of fontPreloads) {
   const link = document.createElement('link')
   link.rel = 'preload'
   link.as = 'font'
