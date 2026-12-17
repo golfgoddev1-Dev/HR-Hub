@@ -18,11 +18,6 @@ compatibility_date = "2026-09-01"
 [triggers]
 crons = ["0 1,9,17 * * *", "0 2 * * *", "*/5 * * * *"]
 
-# Smart Placement: let Cloudflare move the Worker closer to its backends when
-# that helps, instead of pinning it to one region.
-[placement]
-mode = "smart"
-
 # Workers Logs: keep invocation and console logs so a cron run can be checked
 # after the fact (the 02:00 UTC maintenance run, 7-day retention on the free
 # plan). Tail only shows live traffic; without this block nothing is stored.
