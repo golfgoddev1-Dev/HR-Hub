@@ -101,7 +101,7 @@ onMounted(load)
         <span class="count">{{ count }} รายการ</span>
       </div>
 
-      <SkeletonList v-if="loading" :rows="4" />
+      <SkeletonList v-if="loading" />
 
       <v-alert v-else-if="errorMessage" type="error" variant="tonal">{{ errorMessage }}</v-alert>
 

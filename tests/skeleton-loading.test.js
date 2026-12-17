@@ -12,11 +12,11 @@ const MAIN = readSource('src/main.js')
 const STYLES = readSource('src/styles.css')
 
 const pages = [
-  { path: 'src/pages/LeaveHomePage.vue', rows: [4] },
-  { path: 'src/pages/LeaveApprovalsPage.vue', rows: [4] },
+  { path: 'src/pages/LeaveHomePage.vue', rows: [] },
+  { path: 'src/pages/LeaveApprovalsPage.vue', rows: [] },
   { path: 'src/pages/HrLeaveRequestsPage.vue', rows: [5, 3] },
-  { path: 'src/pages/HrEmployeesPage.vue', rows: [4], label: 'กำลังค้นหา…' },
-  { path: 'src/pages/AdminAuditPage.vue', rows: [4], label: 'กำลังโหลดประวัติ…' },
+  { path: 'src/pages/HrEmployeesPage.vue', rows: [], label: 'กำลังค้นหา…' },
+  { path: 'src/pages/AdminAuditPage.vue', rows: [], label: 'กำลังโหลดประวัติ…' },
   { path: 'src/pages/RegistrantsPage.vue', rows: [5] },
 ]
 
@@ -46,6 +46,7 @@ describe('shared skeleton component', () => {
     expect(SKELETON_LIST).toContain('class="skeleton-row" aria-hidden="true"')
     expect(SKELETON_LIST).toContain('v-for="bar in 3"')
     expect(SKELETON_LIST).toContain('class="skeleton-bar"')
+    expect(SKELETON_LIST).toContain('rows: { type: Number, default: 4 }')
     expect(SKELETON_LIST).toContain("default: 'กำลังโหลด…'")
     expect(SKELETON_LIST).not.toContain('<style')
   })
@@ -70,7 +71,7 @@ describe('shared skeleton styles', () => {
   })
 })
 
-describe('main pages and lists use the shared inline skeleton while loading', () => {
+describe('main pages and lists use the shared skeleton while loading', () => {
   for (const page of pages) {
     it(page.path, () => {
       const source = readSource(page.path)
@@ -81,6 +82,7 @@ describe('main pages and lists use the shared inline skeleton while loading', ()
       for (const rows of page.rows) {
         expect(source).toContain(`:rows="${rows}"`)
       }
+      if (page.rows.length === 0) expect(source).not.toContain(':rows=')
       if (page.label) expect(source).toContain(`label="${page.label}"`)
       // No duplicated skeleton markup or per-page styles.
       expect(source).not.toContain('class="skeleton-list"')
@@ -95,10 +97,6 @@ describe('main pages and lists use the shared inline skeleton while loading', ()
       expect(source).not.toContain('shimmerSweep')
     })
   }
-
-  it('preserves the row counts that reserve the list height', () => {
-    expect(pages.map((page) => page.rows.join('+'))).toEqual(['4', '4', '5+3', '4', '4', '5'])
-  })
 
   it('uses the shared skeleton styles in the leave balance panel', () => {
     const source = readSource('src/components/LeaveBalancePanel.vue')

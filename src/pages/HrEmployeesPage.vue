@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
         <span class="panel-meta">{{ searched ? `${results.length} รายการ` : LIMIT_NOTE }}</span>
       </div>
 
-      <SkeletonList v-if="loading" :rows="4" label="กำลังค้นหา…" />
+      <SkeletonList v-if="loading" label="กำลังค้นหา…" />
 
       <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">
         {{ errorMessage }}

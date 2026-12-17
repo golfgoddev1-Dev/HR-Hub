@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
         <h2 id="requests-title" class="panel-title">รายการใบลา</h2>
       </div>
 
-      <SkeletonList v-if="loading" :rows="4" />
+      <SkeletonList v-if="loading" />
 
       <v-alert v-else-if="errorMessage" type="error" variant="tonal" class="mb-4">
         {{ errorMessage }}

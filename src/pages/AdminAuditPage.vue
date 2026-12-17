@@ -136,7 +136,7 @@ onMounted(reload)
       </p>
     </section>
 
-    <SkeletonList v-if="loading" :rows="4" label="กำลังโหลดประวัติ…" />
+    <SkeletonList v-if="loading" label="กำลังโหลดประวัติ…" />
     <p v-else-if="errorMessage && items.length === 0" class="hint hint-error" role="alert">
       {{ errorMessage }}
     </p>
