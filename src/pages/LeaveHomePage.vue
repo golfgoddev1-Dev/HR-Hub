@@ -222,8 +222,6 @@ onBeforeUnmount(() => {
         <span class="skeleton-bar sk-title"></span>
         <span class="skeleton-bar sk-controls"></span>
         <div class="stack-skeleton">
-          <span class="skeleton-bar sk-code"></span>
-          <span class="skeleton-bar sk-type"></span>
           <span class="skeleton-bar sk-line"></span>
           <span class="skeleton-bar sk-line sk-line-short"></span>
         </div>
@@ -337,17 +335,10 @@ onBeforeUnmount(() => {
         <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
         <div class="skeleton-rows" aria-hidden="true">
           <div v-for="n in 4" :key="n" class="skeleton-row">
-            <div class="skeleton-row-head">
-              <span class="skeleton-bar skeleton-code"></span>
-              <span class="skeleton-bar skeleton-badge"></span>
-            </div>
+            <span class="skeleton-bar skeleton-code"></span>
+            <span class="skeleton-bar skeleton-badge"></span>
             <span class="skeleton-bar skeleton-title"></span>
-            <div class="skeleton-facts">
-              <span v-for="f in 4" :key="f" class="skeleton-fact">
-                <span class="skeleton-bar skeleton-label"></span>
-                <span class="skeleton-bar skeleton-value"></span>
-              </span>
-            </div>
+            <span class="skeleton-bar skeleton-meta"></span>
           </div>
         </div>
       </div>
@@ -826,6 +817,7 @@ onBeforeUnmount(() => {
 /* The showcase placeholder keeps the same box as the real card stack. */
 .showcase-loading {
   align-self: center;
+  gap: 12px;
 }
 
 .stack-skeleton {
@@ -841,9 +833,7 @@ onBeforeUnmount(() => {
 }
 
 .skeleton-bar {
-  position: relative;
   display: block;
-  overflow: hidden;
   height: 12px;
   border-radius: 999px;
   background: rgba(30, 27, 75, 0.12);
@@ -858,20 +848,6 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-}
-
-.showcase-loading {
-  gap: 12px;
-}
-
-.sk-code {
-  width: 96px;
-  height: 14px;
-}
-
-.sk-type {
-  width: 62%;
-  height: 22px;
 }
 
 .sk-line {
@@ -1397,13 +1373,15 @@ onBeforeUnmount(() => {
 
 .skeleton-list {
   display: grid;
-  gap: 0;
   width: 100%;
 }
 
 .skeleton-row {
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 10px 12px;
+  min-height: 185px;
   padding: 16px 14px;
   border-radius: 14px;
 }
@@ -1412,55 +1390,33 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
 }
 
-.skeleton-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .skeleton-code {
   width: 108px;
   height: 14px;
 }
 
 .skeleton-badge {
+  justify-self: end;
   width: 64px;
   height: 24px;
 }
 
 .skeleton-title {
+  grid-column: 1 / -1;
   width: min(56%, 260px);
   height: 20px;
 }
 
-.skeleton-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
-}
-
-.skeleton-fact {
-  display: grid;
-  gap: 6px;
-}
-
-.skeleton-label {
-  width: 46%;
-  height: 10px;
-}
-
-.skeleton-value {
+.skeleton-meta {
+  grid-column: 1 / -1;
   width: 72%;
   height: 15px;
+  margin-top: 8px;
 }
 
 @media (min-width: 720px) {
-  .skeleton-facts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .skeleton-row {
+    min-height: 144px;
   }
 }
 </style>

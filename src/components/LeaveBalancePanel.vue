@@ -78,7 +78,6 @@ onMounted(load)
         <span class="quota-skeleton-copy">
           <span class="quota-skeleton-bar quota-skeleton-title"></span>
           <span class="quota-skeleton-bar quota-skeleton-line"></span>
-          <span class="quota-skeleton-bar quota-skeleton-line quota-skeleton-line--short"></span>
         </span>
       </div>
     </div>
@@ -322,9 +321,5 @@ onMounted(load)
 
 .quota-skeleton-line {
   width: 72%;
-}
-
-.quota-skeleton-line--short {
-  width: 48%;
 }
 </style>
