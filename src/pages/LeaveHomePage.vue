@@ -1,5 +1,5 @@
 <script setup>
-import AppLoader from '../components/AppLoader.vue'
+import SkeletonList from '../components/SkeletonList.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PushToggle from '../components/PushToggle.vue'
@@ -217,6 +217,19 @@ onBeforeUnmount(() => {
         </div>
       </dl>
 
+      <!-- While the requests load, reserve the showcase's exact column and
+           height so the desk does not jump when the real cards arrive. -->
+      <div v-if="loading" class="showcase showcase-loading" aria-hidden="true">
+        <span class="skeleton-bar sk-title"></span>
+        <span class="skeleton-bar sk-controls"></span>
+        <div class="stack-skeleton">
+          <span class="skeleton-bar sk-code"></span>
+          <span class="skeleton-bar sk-type"></span>
+          <span class="skeleton-bar sk-line"></span>
+          <span class="skeleton-bar sk-line sk-line-short"></span>
+        </div>
+      </div>
+
       <!-- The desk's one bold element: the employee's own newest requests, one
            card at a time. It moves only while the page is watched, on a device
            that can afford it, and never for a reduced-motion visitor. -->
@@ -321,7 +334,7 @@ onBeforeUnmount(() => {
         <h2 id="requests-title" class="panel-title">รายการใบลา</h2>
       </div>
 
-      <AppLoader v-if="loading" label="กำลังโหลด…" />
+      <SkeletonList v-if="loading" :rows="4" label="กำลังโหลด…" />
 
       <v-alert v-else-if="errorMessage" type="error" variant="tonal" class="mb-4">
         {{ errorMessage }}
@@ -794,6 +807,74 @@ onBeforeUnmount(() => {
   touch-action: pan-y;
 }
 
+/* The showcase placeholder keeps the same box as the real card stack. */
+.showcase-loading {
+  align-self: center;
+}
+
+.stack-skeleton {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 176px;
+  margin-bottom: 26px;
+  padding: 18px 16px;
+  border: 1px solid var(--stack-line);
+  border-radius: var(--radius-row);
+  background-color: var(--leave-home-glass);
+}
+
+.skeleton-bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.12);
+}
+
+.skeleton-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+}
+
+.sk-title {
+  width: 110px;
+  height: 15px;
+}
+
+.sk-controls {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.showcase-loading {
+  gap: 12px;
+}
+
+.sk-code {
+  width: 96px;
+  height: 14px;
+}
+
+.sk-type {
+  width: 62%;
+  height: 22px;
+}
+
+.sk-line {
+  width: 86%;
+  height: 14px;
+}
+
+.sk-line-short {
+  width: 58%;
+}
+
 .stack-ghost {
   position: absolute;
   inset: 0;
@@ -1228,7 +1309,8 @@ onBeforeUnmount(() => {
     font-size: 30px;
   }
 
-  .stack {
+  .stack,
+  .stack-skeleton {
     min-height: 184px;
     margin-bottom: 24px;
   }
@@ -1275,6 +1357,16 @@ onBeforeUnmount(() => {
     animation: leave-rise 0.42s var(--motion-ease) backwards;
     animation-delay: calc((var(--stagger, 0) + 3) * var(--motion-stagger));
   }
+
+  @keyframes shimmerSweep {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  .skeleton-bar::after {
+    animation: shimmerSweep 1.2s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1287,10 +1379,12 @@ onBeforeUnmount(() => {
   .stack-card,
   .stack-toggle,
   .stack-step,
-  .stack-enter-active,
-  .stack-leave-active {
+    .stack-enter-active,
+    .stack-leave-active,
+    .skeleton-bar::after {
     animation: none;
     transition: none;
+    transform: none;
   }
 }
 </style>

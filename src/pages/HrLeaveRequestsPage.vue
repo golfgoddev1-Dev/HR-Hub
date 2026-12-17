@@ -1,5 +1,5 @@
 <script setup>
-import AppLoader from '../components/AppLoader.vue'
+import SkeletonList from '../components/SkeletonList.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { postJson } from '../api.js'
 import { formatThaiDate, formatThaiDateRange } from '../lib/thai-date.js'
@@ -537,7 +537,7 @@ onBeforeUnmount(() => {
         <p v-if="exportMessage" class="state-note" role="status">{{ exportMessage }}</p>
         <p v-if="exportError" class="state-note error" role="alert">{{ exportError }}</p>
 
-        <AppLoader v-if="loading" label="กำลังโหลด…" />
+        <SkeletonList v-if="loading" :rows="5" label="กำลังโหลด…" />
 
         <v-alert v-else-if="errorMessage" type="error" variant="tonal">{{ errorMessage }}</v-alert>
 
@@ -651,7 +651,7 @@ onBeforeUnmount(() => {
           </header>
 
           <p v-if="detail.error" class="state-note error">{{ detail.error }}</p>
-          <AppLoader v-else-if="detailLoading && !detail.requestCode" label="กำลังโหลด…" />
+          <SkeletonList v-else-if="detailLoading && !detail.requestCode" :rows="3" label="กำลังโหลด…" />
           <template v-else>
             <dl class="facts">
               <div class="fact"><dt>รหัส</dt><dd>{{ detail.requestCode || '—' }}</dd></div>

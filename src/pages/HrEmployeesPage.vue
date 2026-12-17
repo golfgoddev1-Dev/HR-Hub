@@ -10,6 +10,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import HrEmployeeExportDialog from '../components/HrEmployeeExportDialog.vue'
+import SkeletonList from '../components/SkeletonList.vue'
 
 const MIN_LENGTH = 2
 const SEARCH_ERROR = 'ไม่สามารถค้นหาได้ กรุณาลองใหม่'
@@ -155,7 +156,6 @@ onBeforeUnmount(() => {
       </label>
 
       <p v-if="hint" class="search-hint">{{ hint }}</p>
-      <p v-if="loading" class="search-hint">กำลังค้นหา…</p>
 
       <div class="finder-actions">
         <button type="button" class="export-link" @click="openExport">
@@ -178,11 +178,13 @@ onBeforeUnmount(() => {
         <span class="panel-meta">{{ searched ? `${results.length} รายการ` : LIMIT_NOTE }}</span>
       </div>
 
+      <SkeletonList v-if="loading" :rows="4" label="กำลังค้นหา…" />
+
       <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">
         {{ errorMessage }}
       </v-alert>
 
-      <div v-if="results.length" class="table">
+      <div v-else-if="results.length" class="table">
         <div class="list-head" aria-hidden="true">
           <span>รหัสพนักงาน</span>
           <span>ชื่อ-สกุล</span>

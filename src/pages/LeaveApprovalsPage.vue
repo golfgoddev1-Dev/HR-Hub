@@ -1,5 +1,5 @@
 <script setup>
-import AppLoader from '../components/AppLoader.vue'
+import SkeletonList from '../components/SkeletonList.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatThaiDate, formatThaiDateRange } from '../lib/thai-date.js'
@@ -102,7 +102,7 @@ onMounted(load)
         <span class="count">{{ count }} รายการ</span>
       </div>
 
-      <AppLoader v-if="loading" label="กำลังโหลด…" />
+      <SkeletonList v-if="loading" :rows="4" label="กำลังโหลด…" />
 
       <v-alert v-else-if="errorMessage" type="error" variant="tonal">{{ errorMessage }}</v-alert>
 

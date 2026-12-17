@@ -14,6 +14,7 @@ import {
   readAuditPage,
 } from '../lib/admin-audit.js'
 import { formatBangkokDate, formatBangkokTime } from '../time.js'
+import SkeletonList from '../components/SkeletonList.vue'
 
 const action = ref('')
 const from = ref('')
@@ -136,7 +137,7 @@ onMounted(reload)
       </p>
     </section>
 
-    <p v-if="loading" class="hint" role="status">กำลังโหลดประวัติ…</p>
+    <SkeletonList v-if="loading" :rows="4" label="กำลังโหลดประวัติ…" />
     <p v-else-if="errorMessage && items.length === 0" class="hint hint-error" role="alert">
       {{ errorMessage }}
     </p>

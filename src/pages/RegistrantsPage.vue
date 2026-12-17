@@ -1,5 +1,5 @@
 <script setup>
-import AppLoader from '../components/AppLoader.vue'
+import SkeletonList from '../components/SkeletonList.vue'
 // Registrant list for the meeting controller. Read-only: it consumes the
 // existing Worker GET endpoints (dashboard summary for the cycle picker and
 // status labels, dashboard registrants for the rows) and never writes.
@@ -500,7 +500,7 @@ loadPage()
             </button>
           </div>
 
-          <AppLoader v-if="loading" label="กำลังโหลด…" />
+          <SkeletonList v-if="loading" :rows="5" label="กำลังโหลด…" />
 
           <p v-else-if="errorMessage" class="inline-error" role="alert">{{ errorMessage }}</p>
 
