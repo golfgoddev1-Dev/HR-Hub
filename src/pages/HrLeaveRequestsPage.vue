@@ -536,12 +536,7 @@ onBeforeUnmount(() => {
         <p v-if="exportMessage" class="state-note" role="status">{{ exportMessage }}</p>
         <p v-if="exportError" class="state-note error" role="alert">{{ exportError }}</p>
 
-        <div v-if="loading" class="skeleton-list">
-          <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
-          <div v-for="n in 5" :key="n" class="skeleton-row" aria-hidden="true">
-            <span v-for="bar in 3" :key="bar" class="skeleton-bar"></span>
-          </div>
-        </div>
+        <SkeletonList v-if="loading" :rows="5" />
 
         <v-alert v-else-if="errorMessage" type="error" variant="tonal">{{ errorMessage }}</v-alert>
 
@@ -655,12 +650,7 @@ onBeforeUnmount(() => {
           </header>
 
           <p v-if="detail.error" class="state-note error">{{ detail.error }}</p>
-          <div v-else-if="detailLoading && !detail.requestCode" class="skeleton-list">
-            <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
-            <div v-for="n in 3" :key="n" class="skeleton-row" aria-hidden="true">
-              <span v-for="bar in 3" :key="bar" class="skeleton-bar"></span>
-            </div>
-          </div>
+          <SkeletonList v-else-if="detailLoading && !detail.requestCode" :rows="3" />
           <template v-else>
             <dl class="facts">
               <div class="fact"><dt>รหัส</dt><dd>{{ detail.requestCode || '—' }}</dd></div>

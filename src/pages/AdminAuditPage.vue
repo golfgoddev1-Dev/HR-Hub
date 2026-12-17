@@ -136,12 +136,7 @@ onMounted(reload)
       </p>
     </section>
 
-    <div v-if="loading" class="skeleton-list">
-      <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลดประวัติ…</p>
-      <div v-for="n in 4" :key="n" class="skeleton-row" aria-hidden="true">
-        <span v-for="bar in 3" :key="bar" class="skeleton-bar"></span>
-      </div>
-    </div>
+    <SkeletonList v-if="loading" :rows="4" label="กำลังโหลดประวัติ…" />
     <p v-else-if="errorMessage && items.length === 0" class="hint hint-error" role="alert">
       {{ errorMessage }}
     </p>

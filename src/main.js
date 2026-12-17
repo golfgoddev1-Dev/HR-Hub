@@ -10,6 +10,7 @@ import './vuetify-utilities.css'
 import './fonts.css'
 import { defaults, theme } from './theme.js'
 import './styles.css'
+import SkeletonList from './components/SkeletonList.vue'
 import sarabunThai600 from '@fontsource/sarabun/files/sarabun-thai-600-normal.woff2?url'
 import sarabunThai700 from '@fontsource/sarabun/files/sarabun-thai-700-normal.woff2?url'
 import promptThai600 from '@fontsource/prompt/files/prompt-thai-600-normal.woff2?url'
@@ -29,6 +30,7 @@ for (const href of [sarabunThai600, sarabunThai700, promptThai600]) {
 const vuetify = createVuetify({ theme, defaults })
 const app = createApp(App)
 
+app.component('SkeletonList', SkeletonList)
 app.use(vuetify)
 app.use(router)
 app.mount('#app')

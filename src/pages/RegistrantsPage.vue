@@ -499,12 +499,7 @@ loadPage()
             </button>
           </div>
 
-          <div v-if="loading" class="skeleton-list">
-            <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลด…</p>
-            <div v-for="n in 5" :key="n" class="skeleton-row" aria-hidden="true">
-              <span v-for="bar in 3" :key="bar" class="skeleton-bar"></span>
-            </div>
-          </div>
+          <SkeletonList v-if="loading" :rows="5" />
 
           <p v-else-if="errorMessage" class="inline-error" role="alert">{{ errorMessage }}</p>
 

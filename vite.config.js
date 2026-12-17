@@ -15,6 +15,7 @@ export default defineConfig({
   // so they are deliberately out of scope here.
   test: {
     include: ['tests/**/*.test.js'],
+    setupFiles: ['./tests/setup.js'],
     server: { deps: { inline: ['vuetify'] } },
   },
   server: {

@@ -1,20 +1,23 @@
-// Skeleton loading: pages use a small inline markup shell and the shared
-// static bars live once in the global stylesheet. Bars are decorative,
-// announced once to screen readers, and never animate.
+// Skeleton loading: pages share one small global component and one set of
+// static bars in the global stylesheet. Bars are decorative, announced once to
+// screen readers, and never animate. The component lives in the entry chunk so
+// a route never needs a new chunk or request for its loading skeleton.
 import { describe, expect, it } from 'vitest'
 
 import { readSource } from './helpers/read-source.js'
 
 const PAGE_LOADING = readSource('src/components/PageLoading.vue')
+const SKELETON_LIST = readSource('src/components/SkeletonList.vue')
+const MAIN = readSource('src/main.js')
 const STYLES = readSource('src/styles.css')
 
 const pages = [
-  'src/pages/LeaveHomePage.vue',
-  'src/pages/LeaveApprovalsPage.vue',
-  'src/pages/HrLeaveRequestsPage.vue',
-  'src/pages/HrEmployeesPage.vue',
-  'src/pages/AdminAuditPage.vue',
-  'src/pages/RegistrantsPage.vue',
+  { path: 'src/pages/LeaveHomePage.vue', rows: [4] },
+  { path: 'src/pages/LeaveApprovalsPage.vue', rows: [4] },
+  { path: 'src/pages/HrLeaveRequestsPage.vue', rows: [5, 3] },
+  { path: 'src/pages/HrEmployeesPage.vue', rows: [4], label: 'กำลังค้นหา…' },
+  { path: 'src/pages/AdminAuditPage.vue', rows: [4], label: 'กำลังโหลดประวัติ…' },
+  { path: 'src/pages/RegistrantsPage.vue', rows: [5] },
 ]
 
 describe('PageLoading uses a page-shaped skeleton', () => {
@@ -35,6 +38,25 @@ describe('PageLoading uses a page-shaped skeleton', () => {
   })
 })
 
+describe('shared skeleton component', () => {
+  it('renders the shared static markup once', () => {
+    expect(SKELETON_LIST).toContain('class="skeleton-list"')
+    expect(SKELETON_LIST).toContain('class="skeleton-status" role="status" aria-live="polite"')
+    expect(SKELETON_LIST).toContain('v-for="n in rows"')
+    expect(SKELETON_LIST).toContain('class="skeleton-row" aria-hidden="true"')
+    expect(SKELETON_LIST).toContain('v-for="bar in 3"')
+    expect(SKELETON_LIST).toContain('class="skeleton-bar"')
+    expect(SKELETON_LIST).toContain("default: 'กำลังโหลด…'")
+    expect(SKELETON_LIST).not.toContain('<style')
+  })
+
+  it('is registered once in the entry so pages need no new chunk or request', () => {
+    expect(MAIN).toContain("import SkeletonList from './components/SkeletonList.vue'")
+    expect(MAIN).toContain("app.component('SkeletonList', SkeletonList)")
+    expect(MAIN).not.toContain("import('./components/SkeletonList.vue')")
+  })
+})
+
 describe('shared skeleton styles', () => {
   it('defines the static bars and hidden status line once', () => {
     expect(STYLES).toContain('.skeleton-status {')
@@ -48,20 +70,23 @@ describe('shared skeleton styles', () => {
   })
 })
 
-describe('main pages and lists use an inline static skeleton while loading', () => {
-  for (const path of pages) {
-    it(path, () => {
-      const source = readSource(path)
-      // Inline markup: no separate SkeletonList chunk on the route path.
+describe('main pages and lists use the shared inline skeleton while loading', () => {
+  for (const page of pages) {
+    it(page.path, () => {
+      const source = readSource(page.path)
+      // Global component: the page template stays one line and imports nothing.
       expect(source).not.toContain('import SkeletonList')
-      expect(source).not.toContain('<SkeletonList')
       expect(source).not.toContain('<AppLoader')
-      expect(source).toContain('class="skeleton-list"')
-      expect(source).toContain('class="skeleton-status" role="status" aria-live="polite"')
-      expect(source).toContain('class="skeleton-row" aria-hidden="true"')
-      expect(source).toContain('v-for="bar in 3"')
-      expect(source).toContain('class="skeleton-bar"')
-      // No per-page copies of the shared styles.
+      expect(source).toContain('<SkeletonList')
+      for (const rows of page.rows) {
+        expect(source).toContain(`:rows="${rows}"`)
+      }
+      if (page.label) expect(source).toContain(`label="${page.label}"`)
+      // No duplicated skeleton markup or per-page styles.
+      expect(source).not.toContain('class="skeleton-list"')
+      expect(source).not.toContain('class="skeleton-row"')
+      expect(source).not.toContain('v-for="bar in 3"')
+      expect(source).not.toContain('class="skeleton-bar"')
       expect(source).not.toContain('.skeleton-status {')
       expect(source).not.toContain('.skeleton-row {')
       expect(source).not.toContain('.skeleton-bar {')
@@ -70,6 +95,10 @@ describe('main pages and lists use an inline static skeleton while loading', () 
       expect(source).not.toContain('shimmerSweep')
     })
   }
+
+  it('preserves the row counts that reserve the list height', () => {
+    expect(pages.map((page) => page.rows.join('+'))).toEqual(['4', '4', '5+3', '4', '4', '5'])
+  })
 
   it('uses the shared skeleton styles in the leave balance panel', () => {
     const source = readSource('src/components/LeaveBalancePanel.vue')
