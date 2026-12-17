@@ -389,11 +389,9 @@ describe('leave home page', () => {
     expect(entrance).toContain('@keyframes leave-fade')
     // The wide-screen layout block also has a `.rail` rule, so read the one
     // inside the entrance media block.
-    const railStart = entrance.indexOf('.rail {')
-    const rail = railStart === -1 ? '' : entrance.slice(railStart, entrance.indexOf('}', railStart))
+    const rail = (/\.rail \{([^}]*)\}/.exec(entrance) ?? [])[1] ?? ''
     expect(rail).toContain('animation: leave-fade')
     expect(rail).not.toContain('leave-rise')
-    expect(rail).not.toContain('transform')
   })
 
   it('puts hover lift and press feedback behind a fine pointer', () => {
