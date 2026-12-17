@@ -18,17 +18,11 @@ describe('SkeletonList', () => {
     expect(SKELETON).toContain('clip-path: inset(50%)')
   })
 
-  it('animates only transform and turns the animation off for reduced motion', () => {
-    const keyframes = SKELETON.slice(SKELETON.indexOf('@keyframes shimmerSweep'))
-    expect(keyframes).toContain('transform: translateX(100%)')
-    expect(SKELETON).toMatch(
-      /@media \(prefers-reduced-motion: no-preference\)[\s\S]*animation: shimmerSweep/
-    )
-    expect(SKELETON).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/
-    )
-    // No layout property is animated: the sweep is a transform on a pseudo-element.
-    expect(SKELETON).not.toMatch(/animation:[^;]*(width|height|top|left|margin|padding|gap)/)
+  it('keeps bars static: no shimmer layer or loop competes with LCP', () => {
+    expect(SKELETON).not.toContain('@keyframes')
+    expect(SKELETON).not.toContain('animation:')
+    expect(SKELETON).not.toContain('::after')
+    expect(SKELETON).not.toContain('backdrop-filter')
   })
 
   it('uses the page ink token for its divider and no new text ink', () => {
@@ -46,13 +40,14 @@ describe('PageLoading uses a page-shaped skeleton', () => {
     expect(PAGE_LOADING).toContain('กำลังโหลด')
   })
 
-  it('renders a header and a list skeleton through glass tokens', () => {
+  it('renders a light header and list skeleton without blur or animation', () => {
     expect(PAGE_LOADING).toContain('page-loading__head')
     expect(PAGE_LOADING).toContain('page-loading__row')
     expect(PAGE_LOADING).not.toContain("import SkeletonList")
     expect(PAGE_LOADING).toContain('var(--glass-tint-strong)')
-    expect(PAGE_LOADING).toContain('var(--glass-filter)')
-    expect(PAGE_LOADING).toContain('prefers-reduced-motion: reduce')
+    expect(PAGE_LOADING).not.toContain('backdrop-filter')
+    expect(PAGE_LOADING).not.toContain('box-shadow')
+    expect(PAGE_LOADING).not.toContain('animation:')
   })
 })
 
@@ -79,6 +74,7 @@ describe('main pages and lists use the skeleton while loading', () => {
     const source = readSource('src/pages/LeaveHomePage.vue')
     expect(source).toContain('class="showcase showcase-loading"')
     expect(source).toContain('class="stack-skeleton"')
-    expect(source).toContain('prefers-reduced-motion: reduce')
+    expect(source).not.toContain('skeleton-bar::after')
+    expect(source).not.toContain('shimmerSweep')
   })
 })

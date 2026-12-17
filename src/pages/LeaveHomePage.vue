@@ -833,14 +833,6 @@ onBeforeUnmount(() => {
   background: rgba(30, 27, 75, 0.12);
 }
 
-.skeleton-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: translateX(-100%);
-}
-
 .sk-title {
   width: 110px;
   height: 15px;
@@ -1358,15 +1350,6 @@ onBeforeUnmount(() => {
     animation-delay: calc((var(--stagger, 0) + 3) * var(--motion-stagger));
   }
 
-  @keyframes shimmerSweep {
-    to {
-      transform: translateX(100%);
-    }
-  }
-
-  .skeleton-bar::after {
-    animation: shimmerSweep 1.2s ease-in-out infinite;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1380,11 +1363,9 @@ onBeforeUnmount(() => {
   .stack-toggle,
   .stack-step,
     .stack-enter-active,
-    .stack-leave-active,
-    .skeleton-bar::after {
+    .stack-leave-active {
     animation: none;
     transition: none;
-    transform: none;
   }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <!-- Loading placeholder for a list. The bars are decorative (aria-hidden); the
-       status line is for screen readers. Bars never animate layout properties:
-       only a transform sweep on the highlight, off under reduced motion. -->
+       status line is for screen readers. Bars are static: no shimmer layer or
+       continuous animation runs before the real content paints. -->
   <div class="skeleton-list">
     <p class="skeleton-status" role="status" aria-live="polite">{{ label }}</p>
     <div class="skeleton-rows" aria-hidden="true">
@@ -65,20 +65,10 @@ defineProps({
 }
 
 .skeleton-bar {
-  position: relative;
   display: block;
-  overflow: hidden;
   height: 12px;
   border-radius: 999px;
   background: rgba(30, 27, 75, 0.12);
-}
-
-.skeleton-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: translateX(-100%);
 }
 
 .skeleton-code {
@@ -123,25 +113,6 @@ defineProps({
 @media (min-width: 720px) {
   .skeleton-facts {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes shimmerSweep {
-    to {
-      transform: translateX(100%);
-    }
-  }
-
-  .skeleton-bar::after {
-    animation: shimmerSweep 1.2s ease-in-out infinite;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-bar::after {
-    animation: none;
-    transform: none;
   }
 }
 </style>
