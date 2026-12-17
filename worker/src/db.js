@@ -1,6 +1,7 @@
 // Small PostgREST client. No supabase-js, no logging of response bodies.
 
 import { getRequiredEnv } from "./env.js";
+import { DB_TIMEOUT_MS, timeoutSignal } from "./fetch-timeout.js";
 
 const CONTENT_TYPE = "application/json";
 
@@ -99,7 +100,11 @@ export function createDb(env) {
       query.push(`limit=${effectiveLimit}`);
     }
 
-    const response = await fetch(url(table, query), { method: "GET", headers: headers() });
+    const response = await fetch(url(table, query), {
+      method: "GET",
+      headers: headers(),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
+    });
     if (!response.ok) {
       const failure = await readError(response);
       const error = new Error("postgrest request failed");
@@ -132,6 +137,7 @@ export function createDb(env) {
       method: "POST",
       headers: requestHeaders,
       body: JSON.stringify(row),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { error: await readError(response) };
     if (!returning) return { error: null };
@@ -159,6 +165,7 @@ export function createDb(env) {
       method: "PATCH",
       headers: requestHeaders,
       body: JSON.stringify(patch),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { error: await readError(response) };
     if (!returning) return { error: null };
@@ -196,6 +203,7 @@ export function createDb(env) {
       method: "POST",
       headers: requestHeaders,
       body: JSON.stringify(row),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { error: await readError(response) };
     if (!wantsRows) return { data: null, error: null };
@@ -228,6 +236,7 @@ export function createDb(env) {
       method: "POST",
       headers: requestHeaders,
       body: JSON.stringify(rows),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { data: null, error: await readError(response) };
     if (!returning) return { data: [], error: null };
@@ -255,6 +264,7 @@ export function createDb(env) {
       method: "POST",
       headers: requestHeaders,
       body: JSON.stringify(rows),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { data: null, error: await readError(response) };
     if (!columns) return { data: [], error: null };
@@ -273,7 +283,7 @@ export function createDb(env) {
 
     const response = await fetch(
       url(table, returning ? [`select=${columns}`, ...buildFilters(filters)] : buildFilters(filters)),
-      { method: "DELETE", headers: requestHeaders }
+      { method: "DELETE", headers: requestHeaders, signal: timeoutSignal(DB_TIMEOUT_MS) }
     );
     if (!response.ok) return { data: null, error: await readError(response) };
     if (!returning) return { data: [], error: null };
@@ -291,6 +301,7 @@ export function createDb(env) {
       method: "POST",
       headers: headers(),
       body: JSON.stringify(args ?? {}),
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) return { data: null, error: await readError(response) };
     const data = await response.json().catch(() => null);
@@ -311,6 +322,7 @@ export function createDb(env) {
     const response = await fetch(url(table, buildFilters(filters)), {
       method: "HEAD",
       headers: requestHeaders,
+      signal: timeoutSignal(DB_TIMEOUT_MS),
     });
     if (!response.ok) {
       const failure = await readError(response);

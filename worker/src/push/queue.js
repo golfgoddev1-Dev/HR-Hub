@@ -12,6 +12,7 @@
 // - the payload never carries a reason or a leave type (see push/payload.js).
 
 import { createDb } from "../db.js";
+import { PUSH_SEND_TIMEOUT_MS, timeoutSignal } from "../fetch-timeout.js";
 import { isActiveApprover } from "../leave-approvers.js";
 import { base64UrlToBytes, utf8 } from "./base64url.js";
 import { encryptWebPush } from "./encrypt.js";
@@ -439,6 +440,7 @@ export async function sendToSubscription(env, subscription, payloadText, now) {
       Urgency: "normal",
     },
     body,
+    signal: timeoutSignal(PUSH_SEND_TIMEOUT_MS),
   });
 
   return {

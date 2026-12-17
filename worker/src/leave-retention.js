@@ -11,6 +11,7 @@
 import { createDb } from "./db.js";
 import { CERTIFICATE_BUCKET, isCertificatePath } from "./leave-attachment.js";
 import { getRequiredEnv } from "./env.js";
+import { STORAGE_DELETE_TIMEOUT_MS, timeoutSignal } from "./fetch-timeout.js";
 import { isMissingTableError } from "./pg-errors.js";
 import { readLeaveSettings } from "./leave-settings.js";
 import { spend } from "./subrequest-budget.js";
@@ -120,6 +121,7 @@ export async function deleteStorageObjects(env, paths, bucket = CERT_BUCKET) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ prefixes: paths }),
+      signal: timeoutSignal(STORAGE_DELETE_TIMEOUT_MS),
     }
   );
 

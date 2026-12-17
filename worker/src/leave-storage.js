@@ -6,6 +6,12 @@
 
 import { getRequiredEnv } from "./env.js";
 import { CERTIFICATE_BUCKET, SIGNED_URL_EXPIRES_IN } from "./leave-attachment.js";
+import {
+  STORAGE_DELETE_TIMEOUT_MS,
+  STORAGE_SIGN_TIMEOUT_MS,
+  STORAGE_TRANSFER_TIMEOUT_MS,
+  timeoutSignal,
+} from "./fetch-timeout.js";
 
 function storageBaseUrl(env) {
   return getRequiredEnv(env, "SUPABASE_URL").trim().replace(/\/+$/, "");
@@ -39,6 +45,7 @@ export async function uploadCertificate(env, path, bytes, contentType) {
       "x-upsert": "false",
     },
     body: bytes,
+    signal: timeoutSignal(STORAGE_TRANSFER_TIMEOUT_MS),
   });
   return { ok: response.ok, status: response.status };
 }
@@ -48,6 +55,7 @@ export async function deleteCertificate(env, path) {
   const response = await fetch(objectUrl(env, path), {
     method: "DELETE",
     headers: authHeaders(env),
+    signal: timeoutSignal(STORAGE_DELETE_TIMEOUT_MS),
   });
   return { ok: response.ok || response.status === 404, status: response.status };
 }
@@ -57,6 +65,7 @@ export async function downloadCertificate(env, path) {
   const response = await fetch(objectUrl(env, path), {
     method: "GET",
     headers: authHeaders(env),
+    signal: timeoutSignal(STORAGE_TRANSFER_TIMEOUT_MS),
   });
   if (!response.ok) return { ok: false, status: response.status };
   return {
@@ -75,6 +84,7 @@ export async function createCertificateSignedUrl(env, path, expiresIn = SIGNED_U
       method: "POST",
       headers: { ...authHeaders(env), "Content-Type": "application/json" },
       body: JSON.stringify({ expiresIn }),
+      signal: timeoutSignal(STORAGE_SIGN_TIMEOUT_MS),
     }
   );
 

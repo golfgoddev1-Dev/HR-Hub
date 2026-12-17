@@ -6,6 +6,7 @@
 // with tokenRateLimitKey() first.
 
 import { sha256Hex } from "./crypto.js";
+import { RATE_LIMIT_TIMEOUT_MS, timeoutSignal } from "./fetch-timeout.js";
 
 export const RATE_LIMIT_MESSAGE = "ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่";
 export const SERVICE_UNAVAILABLE_MESSAGE = "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง";
@@ -51,7 +52,10 @@ export async function checkRateLimit(env, bindingName, key) {
     const stub = namespace.get(namespace.idFromName(key));
     if (!stub || typeof stub.fetch !== "function") return unavailable();
 
-    const response = await stub.fetch(CHECK_URL, { method: "POST" });
+    const response = await stub.fetch(CHECK_URL, {
+      method: "POST",
+      signal: timeoutSignal(RATE_LIMIT_TIMEOUT_MS),
+    });
     if (!response.ok) return unavailable();
 
     const result = await response.json().catch(() => null);
