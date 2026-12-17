@@ -384,6 +384,18 @@ describe('leave home page', () => {
     expect(CSS).toMatch(/calc\(\(var\(--stagger, 0\) \+ 3\) \* var\(--motion-stagger\)\)/)
   })
 
+  it('fades the notification rail without the rise that moves the clipped title', () => {
+    const entrance = mediaBlock('(prefers-reduced-motion: no-preference)')
+    expect(entrance).toContain('@keyframes leave-fade')
+    // The wide-screen layout block also has a `.rail` rule, so read the one
+    // inside the entrance media block.
+    const railStart = entrance.indexOf('.rail {')
+    const rail = railStart === -1 ? '' : entrance.slice(railStart, entrance.indexOf('}', railStart))
+    expect(rail).toContain('animation: leave-fade')
+    expect(rail).not.toContain('leave-rise')
+    expect(rail).not.toContain('transform')
+  })
+
   it('puts hover lift and press feedback behind a fine pointer', () => {
     const hoverQuery = CSS.indexOf('@media (hover: hover) and (pointer: fine)')
     expect(hoverQuery).toBeGreaterThan(-1)
