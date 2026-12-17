@@ -1016,8 +1016,11 @@ onBeforeUnmount(() => {
   backdrop-filter: var(--leave-home-filter);
 }
 
+/* Prompt 600 Thai is preloaded, so the title is already painted before the
+   rail entrance starts. Weight 700 loaded late and swapped during the rise. */
 .rail :deep(.push-title) {
   font-size: 16px;
+  font-weight: 600;
   color: var(--ink);
 }
 
