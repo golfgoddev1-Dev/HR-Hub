@@ -181,6 +181,7 @@ async function logout() {
   border-radius: 999px;
   color: #48615e;
   font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
   background: none;
   border: none;
