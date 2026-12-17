@@ -711,6 +711,15 @@ onBeforeUnmount(() => {
 
 /* ---- The card stack: the one bold element on this page ------------------- */
 
+/* From tablet width up, the real showcase with its pause button is taller than
+   the loading placeholder. Reserve that height in the single-column layout too,
+   so the quota panel and request list below do not move when loading ends. */
+@media (min-width: 768px) {
+  .hero-has-stack .showcase {
+    min-height: 342px;
+  }
+}
+
 /* The hero takes a second column only when a stack exists, so a page with no
    requests keeps the composition it had. */
 @media (min-width: 900px) {
@@ -728,7 +737,6 @@ onBeforeUnmount(() => {
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
-    min-height: 342px;
   }
 }
 
