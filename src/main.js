@@ -14,10 +14,11 @@ import SkeletonList from './components/SkeletonList.vue'
 import sarabunThai600 from '@fontsource/sarabun/files/sarabun-thai-600-normal.woff2?url'
 import sarabunThai700 from '@fontsource/sarabun/files/sarabun-thai-700-normal.woff2?url'
 import promptThai600 from '@fontsource/prompt/files/prompt-thai-600-normal.woff2?url'
+import ibmThai600 from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-600-normal.woff2?url'
 
-// Thai text swap moves the dock and the hero title after first paint. Start
-// those faces with the entry script so the layout stays stable.
-for (const href of [sarabunThai600, sarabunThai700, promptThai600]) {
+// Text swap moves the dock, hero title, eyebrow and counts after first paint.
+// Start those faces with the entry script so the layout stays stable.
+for (const href of [sarabunThai600, sarabunThai700, promptThai600, ibmThai600]) {
   const link = document.createElement('link')
   link.rel = 'preload'
   link.as = 'font'
