@@ -1,11 +1,12 @@
-// Skeleton loading: each page owns its static placeholder markup so the route
-// does not fetch an extra shared chunk before first paint. The bars are
-// decorative, announced once to screen readers, and never animate.
+// Skeleton loading: pages use a small inline markup shell and the shared
+// static bars live once in the global stylesheet. Bars are decorative,
+// announced once to screen readers, and never animate.
 import { describe, expect, it } from 'vitest'
 
 import { readSource } from './helpers/read-source.js'
 
 const PAGE_LOADING = readSource('src/components/PageLoading.vue')
+const STYLES = readSource('src/styles.css')
 
 const pages = [
   'src/pages/LeaveHomePage.vue',
@@ -34,35 +35,54 @@ describe('PageLoading uses a page-shaped skeleton', () => {
   })
 })
 
+describe('shared skeleton styles', () => {
+  it('defines the static bars and hidden status line once', () => {
+    expect(STYLES).toContain('.skeleton-status {')
+    expect(STYLES).toContain('.skeleton-list {')
+    expect(STYLES).toContain('.skeleton-row {')
+    expect(STYLES).toContain('clip-path: inset(50%)')
+    expect(STYLES).toContain('background: rgba(30, 27, 75, 0.12)')
+    expect(STYLES).toContain('var(--line, rgba(30, 27, 75, 0.12))')
+    expect(STYLES).not.toContain('skeleton-bar::after')
+    expect(STYLES).not.toContain('shimmerSweep')
+  })
+})
+
 describe('main pages and lists use an inline static skeleton while loading', () => {
   for (const path of pages) {
     it(path, () => {
       const source = readSource(path)
       // Inline markup: no separate SkeletonList chunk on the route path.
-      expect(source).not.toContain("import SkeletonList")
+      expect(source).not.toContain('import SkeletonList')
       expect(source).not.toContain('<SkeletonList')
+      expect(source).not.toContain('<AppLoader')
       expect(source).toContain('class="skeleton-list"')
       expect(source).toContain('class="skeleton-status" role="status" aria-live="polite"')
-      expect(source).toContain('class="skeleton-rows" aria-hidden="true"')
-      expect(source).not.toContain('<AppLoader')
-      // Decorative bars use the page divider token and no new text ink.
-      expect(source).toContain('clip-path: inset(50%)')
-      expect(source).toContain('background: rgba(30, 27, 75, 0.12)')
-      expect(source).toContain('var(--line, rgba(30, 27, 75, 0.12))')
-      // No shimmer layer or loop competes with LCP.
+      expect(source).toContain('class="skeleton-row" aria-hidden="true"')
+      expect(source).toContain('v-for="bar in 3"')
+      expect(source).toContain('class="skeleton-bar"')
+      // No per-page copies of the shared styles.
+      expect(source).not.toContain('.skeleton-status {')
+      expect(source).not.toContain('.skeleton-row {')
+      expect(source).not.toContain('.skeleton-bar {')
+      expect(source).not.toContain('skeleton-rows')
       expect(source).not.toContain('skeleton-bar::after')
       expect(source).not.toContain('shimmerSweep')
     })
   }
 
-  it('uses an inline skeleton in the leave balance panel instead of AppLoader', () => {
+  it('uses the shared skeleton styles in the leave balance panel', () => {
     const source = readSource('src/components/LeaveBalancePanel.vue')
-    expect(source).not.toContain("import AppLoader")
+    expect(source).not.toContain('import AppLoader')
     expect(source).not.toContain('<AppLoader')
     expect(source).toContain('class="quota-skeleton"')
     expect(source).toContain('class="quota-skeleton-card"')
+    expect(source).toContain('class="skeleton-status"')
+    expect(source).toContain('class="skeleton-bar')
     expect(source).toContain('role="status" aria-live="polite"')
     expect(source).toContain('aria-hidden="true"')
+    expect(source).not.toContain('.quota-skeleton-status')
+    expect(source).not.toContain('.quota-skeleton-bar')
     expect(source).not.toContain('animation:')
   })
 

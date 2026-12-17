@@ -250,3 +250,58 @@ h1, h2, h3 { font-family: 'Prompt', sans-serif; }
 :root[data-bg-tier='high'] .app-layout-inner :is(.card, .summary-item) {
   transition: box-shadow var(--motion-hover) var(--motion-ease);
 }
+
+/* Static loading skeletons shared by the lists and the quota panel. Bars are
+   decorative; the status line is for screen readers. No animation or layout
+   reservation lives here beyond the rows' own padding. */
+.skeleton-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skeleton-list {
+  display: grid;
+  width: 100%;
+}
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 10px 12px;
+  padding: 16px 14px;
+  border-radius: 14px;
+}
+
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
+}
+
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.12);
+}
+
+.skeleton-row .skeleton-bar:nth-child(1) {
+  width: 108px;
+  height: 14px;
+}
+
+.skeleton-row .skeleton-bar:nth-child(2) {
+  justify-self: end;
+  width: 64px;
+  height: 24px;
+}
+
+.skeleton-row .skeleton-bar:nth-child(3) {
+  grid-column: 1 / -1;
+  width: min(56%, 260px);
+  height: 20px;
+}

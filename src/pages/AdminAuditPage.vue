@@ -138,13 +138,8 @@ onMounted(reload)
 
     <div v-if="loading" class="skeleton-list">
       <p class="skeleton-status" role="status" aria-live="polite">กำลังโหลดประวัติ…</p>
-      <div class="skeleton-rows" aria-hidden="true">
-        <div v-for="n in 4" :key="n" class="skeleton-row">
-          <span class="skeleton-bar skeleton-code"></span>
-          <span class="skeleton-bar skeleton-badge"></span>
-          <span class="skeleton-bar skeleton-title"></span>
-          <span class="skeleton-bar skeleton-meta"></span>
-        </div>
+      <div v-for="n in 4" :key="n" class="skeleton-row" aria-hidden="true">
+        <span v-for="bar in 3" :key="bar" class="skeleton-bar"></span>
       </div>
     </div>
     <p v-else-if="errorMessage && items.length === 0" class="hint hint-error" role="alert">
@@ -463,69 +458,4 @@ onMounted(reload)
   }
 }
 
-.skeleton-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.skeleton-list {
-  display: grid;
-  width: 100%;
-}
-
-.skeleton-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: start;
-  gap: 10px 12px;
-  min-height: 185px;
-  padding: 16px 14px;
-  border-radius: 14px;
-}
-
-.skeleton-row + .skeleton-row {
-  border-top: 1px solid var(--line, rgba(30, 27, 75, 0.12));
-}
-
-.skeleton-bar {
-  display: block;
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(30, 27, 75, 0.12);
-}
-
-.skeleton-code {
-  width: 108px;
-  height: 14px;
-}
-
-.skeleton-badge {
-  justify-self: end;
-  width: 64px;
-  height: 24px;
-}
-
-.skeleton-title {
-  grid-column: 1 / -1;
-  width: min(56%, 260px);
-  height: 20px;
-}
-
-.skeleton-meta {
-  grid-column: 1 / -1;
-  width: 72%;
-  height: 15px;
-  margin-top: 8px;
-}
-
-@media (min-width: 720px) {
-  .skeleton-row {
-    min-height: 144px;
-  }
-}
 </style>

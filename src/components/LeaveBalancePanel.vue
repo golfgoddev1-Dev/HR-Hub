@@ -72,12 +72,12 @@ onMounted(load)
     </header>
 
     <div v-if="loading" class="quota-skeleton" role="status" aria-live="polite">
-      <span class="quota-skeleton-status">กำลังโหลด…</span>
+      <span class="skeleton-status">กำลังโหลด…</span>
       <div v-for="n in 2" :key="n" class="quota-skeleton-card" aria-hidden="true">
         <span class="quota-skeleton-ring"></span>
         <span class="quota-skeleton-copy">
-          <span class="quota-skeleton-bar quota-skeleton-title"></span>
-          <span class="quota-skeleton-bar quota-skeleton-line"></span>
+          <span class="skeleton-bar quota-skeleton-title"></span>
+          <span class="skeleton-bar quota-skeleton-line"></span>
         </span>
       </div>
     </div>
@@ -274,16 +274,6 @@ onMounted(load)
   gap: 12px;
 }
 
-.quota-skeleton-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .quota-skeleton-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -305,13 +295,6 @@ onMounted(load)
 .quota-skeleton-copy {
   display: grid;
   gap: 8px;
-}
-
-.quota-skeleton-bar {
-  display: block;
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(30, 27, 75, 0.12);
 }
 
 .quota-skeleton-title {
