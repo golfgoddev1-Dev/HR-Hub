@@ -10,6 +10,20 @@ import './vuetify-utilities.css'
 import './fonts.css'
 import { defaults, theme } from './theme.js'
 import './styles.css'
+import sarabunThai600 from '@fontsource/sarabun/files/sarabun-thai-600-normal.woff2?url'
+import sarabunThai700 from '@fontsource/sarabun/files/sarabun-thai-700-normal.woff2?url'
+
+// Thai text swap moves the dock and page rows after first paint. Start the
+// Sarabun Thai subsets with the entry script so the layout stays stable.
+for (const href of [sarabunThai600, sarabunThai700]) {
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'font'
+  link.type = 'font/woff2'
+  link.crossOrigin = 'anonymous'
+  link.href = href
+  document.head.append(link)
+}
 
 const vuetify = createVuetify({ theme, defaults })
 const app = createApp(App)
