@@ -43,7 +43,12 @@ async function logout() {
               >
                 <span class="material-symbols-outlined nav-icon">{{ item.icon }}</span>
                 <span>{{ item.label }}</span>
-                <span v-if="item.badge > 0" class="nav-badge">{{ item.badge }}</span>
+                <span
+                  v-if="'badge' in item"
+                  class="nav-badge"
+                  :class="{ 'nav-badge--empty': !(item.badge > 0) }"
+                  :aria-hidden="item.badge > 0 ? null : 'true'"
+                >{{ item.badge > 0 ? item.badge : 0 }}</span>
               </RouterLink>
 
               <span
@@ -250,13 +255,23 @@ async function logout() {
 }
 
 .nav-badge {
-  padding: 1px 8px;
+  /* One fixed slot for both the empty and the loaded state, so the badge
+     arriving after the count read cannot push the next link sideways. */
+  box-sizing: border-box;
+  min-width: 28px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: rgba(16, 80, 78, 0.12);
   color: #0f3d3e;
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
   white-space: nowrap;
+}
+
+.nav-badge--empty {
+  visibility: hidden;
 }
 
 /* Logout: the red pill in the brand row, top right. */

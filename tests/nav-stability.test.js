@@ -55,6 +55,16 @@ describe.each([['AppDock.vue', DOCK]])('%s dock', (_name, source) => {
 })
 
 describe('AdminNav', () => {
+  it('reserves the badge slot so a late pending count cannot push the next link', () => {
+    const badge = blockOf(ADMIN_NAV, '.nav-badge')
+    expect(badge).toContain('min-width')
+    expect(badge).toContain('box-sizing: border-box')
+    expect(blockOf(ADMIN_NAV, '.nav-badge--empty')).toContain('visibility: hidden')
+    // The slot exists for every badge item, not only when the count is above zero.
+    expect(ADMIN_NAV).toContain("v-if=\"'badge' in item\"")
+    expect(ADMIN_NAV).toContain("'nav-badge--empty': !(item.badge > 0)")
+  })
+
   it('keeps the active link at the same font weight as an inactive one', () => {
     const base = fontWeightOf(blockOf(ADMIN_NAV, '.nav-link'))
     const active = fontWeightOf(blockOf(ADMIN_NAV, '.nav-link-active'))
