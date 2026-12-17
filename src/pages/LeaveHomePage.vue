@@ -685,8 +685,11 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 
+/* The count is digits, and IBM Plex Sans Thai has no digit glyphs, so Sarabun
+   draws them. Naming Sarabun here keeps the line metrics stable while the Thai
+   eyebrow font loads, without preloading another face. */
 .stat-value {
-  font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
+  font-family: 'Sarabun', sans-serif;
   font-size: 34px;
   font-weight: 600;
   line-height: 1.1;

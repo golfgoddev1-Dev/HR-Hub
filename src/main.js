@@ -14,20 +14,10 @@ import SkeletonList from './components/SkeletonList.vue'
 import sarabunThai600 from '@fontsource/sarabun/files/sarabun-thai-600-normal.woff2?url'
 import sarabunThai700 from '@fontsource/sarabun/files/sarabun-thai-700-normal.woff2?url'
 import promptThai600 from '@fontsource/prompt/files/prompt-thai-600-normal.woff2?url'
-import ibmThai600 from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-600-normal.woff2?url'
 
-// Text swap moves the dock, hero title, eyebrow and counts after first paint.
-// Start those faces with the entry script so the layout stays stable.
-const fontPreloads = [
-  sarabunThai600,
-  sarabunThai700,
-  promptThai600,
-  // The stat figures use IBM Plex Sans Thai 600. On desktop it is preloaded
-  // before first paint; on phones it is left to the optional face so the
-  // preload does not compete with the resources that paint the hero.
-  ...(window.matchMedia('(min-width: 900px)').matches ? [ibmThai600] : []),
-]
-for (const href of fontPreloads) {
+// Text swap moves the dock and hero title after first paint. Start those
+// faces with the entry script so the layout stays stable.
+for (const href of [sarabunThai600, sarabunThai700, promptThai600]) {
   const link = document.createElement('link')
   link.rel = 'preload'
   link.as = 'font'
