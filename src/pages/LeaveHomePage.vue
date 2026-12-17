@@ -1323,11 +1323,18 @@ onBeforeUnmount(() => {
 /* The entrance: a short rise and fade, 50ms apart. It lives entirely inside
    no-preference, so a reduced-motion visitor gets the finished page with no
    animation at all. Transform and opacity only, and the content is already in
-   the DOM at its final state (backwards fill). */
+   the DOM at its final state (backwards fill). The rail only fades so its
+   heading does not move while clipped at the viewport edge. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes leave-rise {
     from {
       transform: translate3d(0, 12px, 0);
+    }
+  }
+
+  @keyframes leave-fade {
+    from {
+      opacity: 0;
     }
   }
 
@@ -1336,7 +1343,7 @@ onBeforeUnmount(() => {
   }
 
   .rail {
-    animation: leave-rise 0.42s var(--motion-ease) 60ms backwards;
+    animation: leave-fade 0.42s var(--motion-ease) 60ms backwards;
   }
 
   .list-panel {
