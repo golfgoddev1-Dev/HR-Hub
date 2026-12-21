@@ -178,6 +178,7 @@ function labelCount(row) {
           <EmployeePicker
             :model-value="row.employee"
             :department-id="departmentId"
+            active-only
             :label="`หัวหน้ากะคนที่ ${index + 1}`"
             placeholder="พิมพ์ชื่อหรือรหัสพนักงาน"
             @update:model-value="selectEmployee(row, $event)"

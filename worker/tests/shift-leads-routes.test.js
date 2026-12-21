@@ -348,6 +348,17 @@ test("PUT refuses an employee from another department or without an email", asyn
   assert.equal(body.message.includes("อีเมล"), true);
 });
 
+test("PUT refuses a resigned (inactive) employee", async (t) => {
+  const { state, env } = await setup(t);
+  state.employees.find((row) => row.id === LEAD2_ID).is_active = false;
+
+  const response = await put(env, [{ employeeId: LEAD2_ID, shiftLabel: "กะ A" }]);
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.code, "employee_inactive");
+  assert.equal(body.message.includes("ปิดการใช้งาน"), true);
+});
+
 test("PUT refuses an employee that does not exist and a department that does not", async (t) => {
   const { env } = await setup(t);
 

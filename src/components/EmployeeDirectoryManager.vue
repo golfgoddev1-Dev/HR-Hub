@@ -21,6 +21,7 @@ const props = defineProps({
 
 // HR only: the meeting controller shares this component and never downloads it.
 const HrEmployeeExportDialog = defineAsyncComponent(() => import('./HrEmployeeExportDialog.vue'))
+const HrEmployeeAddDialog = defineAsyncComponent(() => import('./HrEmployeeAddDialog.vue'))
 
 const MIN_SEARCH_LENGTH = 2
 const SEARCH_DEBOUNCE_MS = 300
@@ -81,6 +82,115 @@ function onExported({ count, truncated }) {
   exportNote.value = truncated
     ? `ส่งออก ${count} รายการแรกแล้ว แต่ยังไม่ครบ กรุณาใช้คำค้นให้แคบลงแล้วส่งออกอีกครั้ง`
     : `ส่งออก ${count} รายการแล้ว`
+}
+
+// ---- Add one new hire (HR only): the dialog owns its form and errors -------
+const addOpen = ref(false)
+// The dialog chunk is fetched on first use, then kept so focus returns cleanly.
+const addMounted = ref(false)
+
+function openAdd() {
+  saveMessage.value = ''
+  addMounted.value = true
+  addOpen.value = true
+}
+
+function onCreated(employee) {
+  saveMessage.value = `เพิ่มพนักงาน ${employee?.employeeCode ?? ''} แล้ว · ออก PIN ชั่วคราวได้ที่หน้าจัดการรหัสผ่านพนักงาน`
+  invalidateAdminOverview()
+}
+
+// ---- Resignation (HR only): deactivate, then erased after the HR window -----
+// The same PATCH as the editor's save, with isActive false. Choosing "ไม่ใช้งาน"
+// in the status select or the resign button both open the confirm panel
+// first; nothing is sent until HR confirms.
+const DEACTIVATE_POINTS = [
+  'เข้าสู่ระบบไม่ได้ทันที และทุกอุปกรณ์ที่เข้าสู่ระบบอยู่จะถูกออกจากระบบ',
+  'ไม่แสดงในรายชื่อสำหรับเลือกผู้อนุมัติและหัวหน้ากะ และสิทธิ์ผู้อนุมัติการลาของคนนี้จะถูกปิด',
+  'ประวัติการลาและการประชุมยังเก็บไว้จนครบระยะเวลาที่ตั้งไว้ แล้วระบบจะลบข้อมูลทั้งหมดของคนนี้ถาวร กู้คืนไม่ได้',
+  'ถ้าเปิดใช้งานอีกครั้งก่อนครบกำหนด การลบถาวรจะถูกยกเลิก',
+]
+const confirmDeactivate = ref(false)
+const purgeDays = ref(null)
+let purgeDaysRequested = false
+
+function askDeactivate() {
+  if (busy.value) return
+  saveError.value = ''
+  saveErrors.value = {}
+  confirmDeactivate.value = true
+}
+
+function cancelDeactivate() {
+  if (saving.value) return
+  confirmDeactivate.value = false
+  form.value.isActive = selected.value ? selected.value.isActive !== false : true
+}
+
+function confirmDeactivation() {
+  form.value.isActive = false
+  saveEmployee()
+}
+
+function reactivate() {
+  if (busy.value) return
+  form.value.isActive = true
+  saveEmployee()
+}
+
+// The status select is a second way to resign someone; it goes through the
+// same confirm instead of saving quietly.
+function onStatusChange(event) {
+  const wantsActive = event?.target?.value === 'true'
+  if (!wantsActive && selected.value && selected.value.isActive !== false) {
+    form.value.isActive = true
+    if (event?.target) event.target.value = 'true'
+    askDeactivate()
+    return
+  }
+  form.value.isActive = wantsActive
+}
+
+const thaiDate = new Intl.DateTimeFormat('th-TH', {
+  timeZone: 'Asia/Bangkok',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+function formatDate(value) {
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isFinite(date.getTime()) ? thaiDate.format(date) : ''
+}
+
+const deactivatedText = computed(() => {
+  const at = selected.value?.deactivatedAt
+  return at ? formatDate(at) : ''
+})
+
+const purgeText = computed(() => {
+  const at = selected.value?.deactivatedAt
+  if (!at || !Number.isInteger(purgeDays.value)) return ''
+  const due = new Date(new Date(at).getTime() + purgeDays.value * 86400000)
+  return formatDate(due)
+})
+
+// Read once, only when an inactive person is opened, for the erase date.
+async function loadPurgeDays() {
+  if (purgeDaysRequested) return
+  purgeDaysRequested = true
+  try {
+    const { ok, data } = await requestJson('GET', '/api/leave/hr/settings/employee-purge')
+    // The real wait is the longer of the HR window and leave retention.
+    const wait = Number.isInteger(data.effectiveDays) ? data.effectiveDays : data.days
+    if (ok && data.ok === true && data.installed === true && Number.isInteger(wait)) {
+      purgeDays.value = wait
+    } else {
+      purgeDaysRequested = false
+    }
+  } catch {
+    purgeDaysRequested = false
+  }
 }
 
 // ---- Full national ID (HR only), for the employee whose editor is open -----
@@ -418,6 +528,7 @@ async function openEmployee(item) {
   const seq = ++detailSeq
   selected.value = { ...item }
   form.value = formFromEmployee(item)
+  confirmDeactivate.value = false
   resetEmployeeExtras()
   saveError.value = ''
   saveErrors.value = {}
@@ -441,6 +552,7 @@ async function openEmployee(item) {
     }
     selected.value = { ...item, ...data.employee }
     form.value = formFromEmployee(data.employee)
+    if (data.employee.isActive === false) loadPurgeDays()
   } catch {
     if (seq === detailSeq) detailError.value = DETAIL_ERROR
   } finally {
@@ -463,6 +575,7 @@ function onDialogClosed() {
   detailSeq += 1
   selected.value = null
   form.value = emptyForm()
+  confirmDeactivate.value = false
   resetEmployeeExtras()
   saveError.value = ''
   saveErrors.value = {}
@@ -553,15 +666,24 @@ async function saveEmployee() {
     if (!ok || data.ok !== true) {
       saveErrors.value = data.errors && typeof data.errors === 'object' ? data.errors : {}
       saveError.value = typeof data.message === 'string' ? data.message : SAVE_ERROR
+      if (props.full && selected.value) form.value.isActive = selected.value.isActive !== false
       return
     }
+    const wasActive = selected.value.isActive !== false
     const employee = data.employee
     if (employee) {
       selected.value = { ...selected.value, ...employee }
       results.value = results.value.map((row) => (row.id === employee.id ? { ...row, ...employee } : row))
     }
     editorOpen.value = false
-    saveMessage.value = SAVED_TEXT
+    confirmDeactivate.value = false
+    if (props.full && wasActive && form.value.isActive === false) {
+      saveMessage.value = `ปิดการใช้งาน ${selected.value.employeeCode ?? ''} แล้ว · ออกจากระบบทุกอุปกรณ์แล้ว`
+    } else if (props.full && !wasActive && form.value.isActive === true) {
+      saveMessage.value = `เปิดใช้งาน ${selected.value.employeeCode ?? ''} อีกครั้งแล้ว · ยกเลิกการลบถาวรแล้ว`
+    } else {
+      saveMessage.value = SAVED_TEXT
+    }
     invalidateAdminOverview()
     if (props.full) invalidateProfile()
   } catch {
@@ -685,6 +807,10 @@ onBeforeUnmount(() => {
           <span class="material-symbols-outlined" aria-hidden="true">download</span>
           <span>ส่งออก Excel</span>
         </button>
+        <button type="button" class="btn btn-primary add-open" @click="openAdd">
+          <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>
+          <span>เพิ่มพนักงาน</span>
+        </button>
         <p v-if="exportNote" class="tip export-status" role="status">{{ exportNote }}</p>
       </div>
     </section>
@@ -700,7 +826,12 @@ onBeforeUnmount(() => {
 
       <div v-for="item in results" :key="item.id" class="list-row">
         <span class="cell code" data-label="รหัส">{{ item.employeeCode || '—' }}</span>
-        <span class="cell name" data-label="ชื่อ-สกุล">{{ displayName(item) }}</span>
+        <span class="cell name" data-label="ชื่อ-สกุล">
+          <span class="name-text">
+            {{ displayName(item) }}
+            <span v-if="props.full && item.isActive === false" class="status-off">ปิดการใช้งาน</span>
+          </span>
+        </span>
         <span class="cell" data-label="แผนก">{{ departmentName(item.departmentId) }}</span>
         <span class="cell" data-label="ตำแหน่ง">{{ positionName(item.positionId) }}</span>
         <span class="cell cell-action">
@@ -974,9 +1105,9 @@ onBeforeUnmount(() => {
 
             <label class="field">
               <span class="field-label">สถานะ</span>
-              <select v-model="form.isActive" :disabled="saving">
-                <option :value="true">ใช้งาน</option>
-                <option :value="false">ไม่ใช้งาน</option>
+              <select :value="String(form.isActive)" :disabled="saving" @change="onStatusChange">
+                <option value="true">ใช้งาน</option>
+                <option value="false">ไม่ใช้งาน</option>
               </select>
               <span v-if="saveErrors.isActive" class="field-error">{{ saveErrors.isActive }}</span>
             </label>
@@ -1005,6 +1136,80 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="note">{{ props.full ? FULL_SAVE_NOTE : LIMITED_SAVE_NOTE }}</p>
+
+          <!-- Resignation: switch off with a confirm, or switch back on. -->
+          <section
+            v-if="props.full && !detailLoading && !detailError"
+            class="lifecycle"
+            :class="{ 'is-off': selected.isActive === false }"
+            aria-labelledby="lifecycle-title"
+          >
+            <template v-if="selected.isActive !== false">
+              <h3 id="lifecycle-title" class="lifecycle-title">พนักงานลาออก</h3>
+              <p v-if="!confirmDeactivate" class="lifecycle-text">
+                ปิดการใช้งานเมื่อพนักงานลาออก ข้อมูลจะถูกเก็บไว้ระยะหนึ่งแล้วลบถาวรโดยอัตโนมัติ
+              </p>
+              <button
+                v-if="!confirmDeactivate"
+                type="button"
+                class="btn btn-danger-ghost deactivate-open"
+                :disabled="busy"
+                @click="askDeactivate"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                <span>พนักงานลาออก / ปิดการใช้งาน</span>
+              </button>
+
+              <div
+                v-else
+                class="confirm-panel"
+                role="group"
+                aria-labelledby="confirm-title"
+              >
+                <p id="confirm-title" class="confirm-title">
+                  ยืนยันปิดการใช้งาน {{ selected.employeeCode || '' }}?
+                </p>
+                <ul class="confirm-points">
+                  <li v-for="point in DEACTIVATE_POINTS" :key="point">{{ point }}</li>
+                </ul>
+                <p class="confirm-fine">
+                  ระยะเวลาเก็บข้อมูลตั้งได้ที่หน้า “ตั้งค่าการลา” · การแก้ไขอื่นในฟอร์มนี้จะถูกบันทึกไปพร้อมกัน
+                </p>
+                <div class="confirm-actions">
+                  <button type="button" class="btn btn-ghost" :disabled="saving" @click="cancelDeactivate">
+                    ไม่ปิดการใช้งาน
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger deactivate-confirm"
+                    :disabled="saving"
+                    @click="confirmDeactivation"
+                  >
+                    {{ saving ? 'กำลังปิดการใช้งาน…' : 'ยืนยันปิดการใช้งาน' }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <template v-else>
+              <h3 id="lifecycle-title" class="lifecycle-title">ปิดการใช้งานแล้ว</h3>
+              <p class="lifecycle-text">
+                <template v-if="deactivatedText">ปิดการใช้งานเมื่อ {{ deactivatedText }} · </template>
+                <template v-if="purgeText">ข้อมูลทั้งหมดของคนนี้จะถูกลบถาวรประมาณ {{ purgeText }}</template>
+                <template v-else>ข้อมูลทั้งหมดของคนนี้จะถูกลบถาวรเมื่อครบระยะเวลาที่ตั้งไว้ในหน้า “ตั้งค่าการลา”</template>
+              </p>
+              <p class="lifecycle-text">เปิดใช้งานอีกครั้งเพื่อยกเลิกการลบ พนักงานจะเข้าสู่ระบบได้ด้วย PIN เดิม</p>
+              <button
+                type="button"
+                class="btn btn-ghost reactivate"
+                :disabled="busy"
+                @click="reactivate"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>
+                <span>{{ saving ? 'กำลังเปิดใช้งาน…' : 'เปิดใช้งานอีกครั้ง' }}</span>
+              </button>
+            </template>
+          </section>
 
           <p v-if="saveError" class="inline-error" role="alert">{{ saveError }}</p>
 
@@ -1102,6 +1307,16 @@ onBeforeUnmount(() => {
         </div>
       </v-card>
     </v-dialog>
+
+    <HrEmployeeAddDialog
+      v-if="props.full && addMounted"
+      :open="addOpen"
+      :base="props.base"
+      :departments="catalog.departments"
+      :positions="catalog.positions"
+      @close="addOpen = false"
+      @created="onCreated"
+    />
 
     <HrEmployeeExportDialog
       v-if="props.full"
@@ -1501,13 +1716,128 @@ onBeforeUnmount(() => {
 }
 
 .export-open,
-.reveal-btn {
+.add-open,
+.reveal-btn,
+.deactivate-open,
+.reactivate {
   gap: 8px;
 }
 
 .export-open .material-symbols-outlined,
-.reveal-btn .material-symbols-outlined {
+.add-open .material-symbols-outlined,
+.reveal-btn .material-symbols-outlined,
+.deactivate-open .material-symbols-outlined,
+.reactivate .material-symbols-outlined {
   font-size: 20px;
+}
+
+/* --- resignation (HR only) ------------------------------------------------ */
+
+.name-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-off {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.lifecycle {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid rgba(160, 27, 27, 0.28);
+  border-radius: 14px;
+  background: #fffafa;
+}
+
+.lifecycle.is-off {
+  border-color: var(--line);
+  background: #f8fafc;
+}
+
+.lifecycle-title {
+  margin: 0 0 4px;
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lifecycle-text {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.btn-danger-ghost {
+  background: #ffffff;
+  border-color: rgba(160, 27, 27, 0.55);
+  color: #a01b1b;
+}
+
+.btn-danger {
+  background: #a01b1b;
+  border-color: #a01b1b;
+  color: #ffffff;
+}
+
+.confirm-title {
+  margin: 0 0 8px;
+  font-family: 'Prompt', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #7f1515;
+}
+
+.confirm-points {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1e293b;
+}
+
+.confirm-fine {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-danger-ghost:hover:not(:disabled) {
+    background: #fdecec;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #861616;
+    border-color: #861616;
+  }
+}
+
+@media (max-width: 600px) {
+  .confirm-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
 }
 
 .who-id {

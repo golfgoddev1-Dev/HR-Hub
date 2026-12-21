@@ -34,7 +34,13 @@ import {
 import { findOverlappingRequest, guardOverlapAfterInsert } from "../leave-overlap.js";
 import {
   DEFAULT_CERTIFICATE_RETENTION_DAYS,
+  DEFAULT_EMPLOYEE_PURGE_DAYS,
   DEFAULT_LEAVE_RETENTION_DAYS,
+  MAX_EMPLOYEE_PURGE_DAYS,
+  MIN_EMPLOYEE_PURGE_DAYS,
+  effectivePurgeDays,
+  normalizeEmployeePurgeDays,
+  readEmployeePurgeSettings,
   MAX_CERTIFICATE_RETENTION_DAYS,
   MAX_LEAVE_RETENTION_DAYS,
   MIN_CERTIFICATE_RETENTION_DAYS,
@@ -45,7 +51,7 @@ import {
   normalizeRetentionDays,
   readLeaveSettings,
 } from "../leave-settings.js";
-import { purgeOldLeaveData } from "../maintenance/cleanup.js";
+import { purgeOldLeaveData, retentionCutoff } from "../maintenance/cleanup.js";
 import { buildBackdatedRow } from "../leave-backdated.js";
 import { dispatchQueuedNotifications, enqueueNotificationSafely } from "../push/queue.js";
 import { NOTIFICATION_KINDS } from "../push/payload.js";
@@ -84,6 +90,7 @@ const ACTION_APPROVER_REACTIVATED = "leave_approver_reactivated";
 const ACTION_HOLIDAY_ADDED = "leave_holiday_added";
 const ACTION_HOLIDAY_DELETED = "leave_holiday_deleted";
 const ACTION_SETTINGS_UPDATED = "leave_settings_updated";
+const ACTION_EMPLOYEE_PURGE_UPDATED = "employee_purge_settings_updated";
 
 const ENTITY_REQUEST = "leave_request";
 const ENTITY_APPROVER = "leave_approver";
@@ -126,6 +133,9 @@ const MESSAGE = {
   settingsInvalid: `จำนวนวันเก็บไฟล์ต้องอยู่ระหว่าง ${MIN_CERTIFICATE_RETENTION_DAYS} ถึง ${MAX_CERTIFICATE_RETENTION_DAYS} วัน`,
   leaveRetentionInvalid: `จำนวนวันเก็บข้อมูลใบลาต้องอยู่ระหว่าง ${MIN_LEAVE_RETENTION_DAYS} ถึง ${MAX_LEAVE_RETENTION_DAYS} วัน`,
   scopeInvalid: "ต้องระบุขอบเขตเป็น department หรือ employee",
+  employeePurgeInvalid: `จำนวนวันเก็บข้อมูลพนักงานที่ลาออกต้องเป็นจำนวนเต็มระหว่าง ${MIN_EMPLOYEE_PURGE_DAYS} ถึง ${MAX_EMPLOYEE_PURGE_DAYS} วัน`,
+  employeePurgeNotInstalled:
+    "ยังไม่ได้ติดตั้งการตั้งค่านี้ กรุณารันไฟล์ worker/sql/employee-deactivation-purge.sql ก่อน",
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -1512,6 +1522,157 @@ leaveHr.put("/settings", async (c) => {
     );
   } catch (error) {
     logError("hr settings save failed", error);
+    return c.json({ ok: false, message: MESSAGE.saveError }, 500);
+  }
+});
+
+// --- /api/leave/hr/settings/employee-purge ------------------------------------
+// How long a resigned (inactive) employee is kept before the daily 02:00 UTC
+// job erases them and all their data. Always on; HR only sets the window.
+// Separate from PUT /settings so that request keeps its exact shape.
+
+function employeePurgeBody(settings) {
+  return {
+    ok: true,
+    installed: settings.installed,
+    configured: settings.configured,
+    days: settings.days,
+    // Resigned people are erased after the longer of days and leave retention.
+    leaveRetentionDays: settings.leaveRetentionDays,
+    effectiveDays: settings.effectiveDays,
+    limits: {
+      min: MIN_EMPLOYEE_PURGE_DAYS,
+      max: MAX_EMPLOYEE_PURGE_DAYS,
+      default: DEFAULT_EMPLOYEE_PURGE_DAYS,
+    },
+  };
+}
+
+leaveHr.get("/settings/employee-purge", async (c) => {
+  const denied = await guard(c);
+  if (denied) return denied.response;
+
+  try {
+    const settings = await readEmployeePurgeSettings(c.get("hrLeaveDb"));
+    return c.json(employeePurgeBody(settings), 200);
+  } catch (error) {
+    logError("hr employee purge settings read failed", error);
+    return c.json({ ok: false, message: MESSAGE.saveError }, 500);
+  }
+});
+
+// A count of who is already past the window, so HR sees what a shorter window
+// would erase on the next run. Eligibility is re-checked by the job itself.
+leaveHr.get("/settings/employee-purge/preview", async (c) => {
+  const denied = await guard(c);
+  if (denied) return denied.response;
+
+  const days = normalizeEmployeePurgeDays(c.req.query("days"));
+  if (days === null) return c.json({ ok: false, message: MESSAGE.employeePurgeInvalid }, 400);
+
+  try {
+    const db = c.get("hrLeaveDb");
+    const settings = await readEmployeePurgeSettings(db);
+    if (!settings.installed) {
+      return c.json({ ok: false, message: MESSAGE.employeePurgeNotInstalled }, 409);
+    }
+    const effectiveDays = effectivePurgeDays(days, settings.leaveRetentionDays);
+    const cutoff = retentionCutoff(new Date(), effectiveDays);
+    const [due, inactive] = await Promise.all([
+      db.count(EMPLOYEES_TABLE, {
+        filters: [
+          ["is_active", "eq", false],
+          ["deactivated_at", "lt", cutoff],
+        ],
+      }),
+      db.count(EMPLOYEES_TABLE, { filters: [["is_active", "eq", false]] }),
+    ]);
+    return c.json(
+      { ok: true, days, effectiveDays, leaveRetentionDays: settings.leaveRetentionDays, cutoff, due, inactive },
+      200
+    );
+  } catch (error) {
+    logError("hr employee purge preview failed", error);
+    return c.json({ ok: false, message: MESSAGE.saveError }, 500);
+  }
+});
+
+leaveHr.put("/settings/employee-purge", async (c) => {
+  const denied = await guard(c);
+  if (denied) return denied.response;
+
+  const body = await readStrictJson(c, { maxBytes: MAX_BODY_BYTES });
+  if (!hasOnlyKeys(body, ["days"]) || !Object.prototype.hasOwnProperty.call(body, "days")) {
+    return invalidBody(c);
+  }
+  // A number only: "400" as text is refused like any other malformed value.
+  const days = typeof body.days === "number" ? normalizeEmployeePurgeDays(body.days) : null;
+  if (days === null) return c.json({ ok: false, message: MESSAGE.employeePurgeInvalid }, 400);
+
+  try {
+    const db = c.get("hrLeaveDb");
+    const session = c.get("hrLeaveSession");
+    const before = await readEmployeePurgeSettings(db);
+    if (!before.installed) {
+      return c.json({ ok: false, message: MESSAGE.employeePurgeNotInstalled }, 409);
+    }
+
+    // An UPDATE of the one row (never an upsert), so the other leave settings
+    // columns can never be reset by this route.
+    const saved = await db.update(
+      SETTINGS_TABLE,
+      {
+        employee_purge_days: days,
+        updated_at: new Date().toISOString(),
+        updated_by: session.employeeId,
+      },
+      [["id", "eq", SETTINGS_ROW_ID]],
+      { returning: true, columns: "id,employee_purge_days" }
+    );
+    if (saved.error) {
+      throw Object.assign(new Error("employee purge settings save failed"), {
+        code: saved.error.code,
+      });
+    }
+    if (!Array.isArray(saved.data) || saved.data.length === 0) {
+      // No leave_settings row yet: the other settings were never saved either.
+      const inserted = await db.insert(
+        SETTINGS_TABLE,
+        {
+          id: SETTINGS_ROW_ID,
+          employee_purge_days: days,
+          updated_at: new Date().toISOString(),
+          updated_by: session.employeeId,
+        },
+        { returning: true }
+      );
+      if (inserted.error) {
+        throw Object.assign(new Error("employee purge settings insert failed"), {
+          code: inserted.error.code,
+        });
+      }
+    }
+
+    await writeAudit(db, {
+      actorId: session.employeeId,
+      action: ACTION_EMPLOYEE_PURGE_UPDATED,
+      entity: ENTITY_SETTINGS,
+      entityId: null,
+      detail: { employeePurgeDays: { before: before.days, after: days } },
+    });
+
+    return c.json(
+      employeePurgeBody({
+        installed: true,
+        configured: true,
+        days,
+        leaveRetentionDays: before.leaveRetentionDays,
+        effectiveDays: effectivePurgeDays(days, before.leaveRetentionDays),
+      }),
+      200
+    );
+  } catch (error) {
+    logError("hr employee purge settings save failed", error);
     return c.json({ ok: false, message: MESSAGE.saveError }, 500);
   }
 });

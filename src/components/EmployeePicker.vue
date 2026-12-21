@@ -11,6 +11,9 @@ const props = defineProps({
   // When set, the search is narrowed to that department before the limit, so
   // a small department still finds its own people.
   departmentId: { type: String, default: '' },
+  // Approver and shift-lead pickers: a resigned (inactive) employee cannot
+  // sign in, so they are never offered there.
+  activeOnly: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -47,9 +50,11 @@ async function search() {
     }
     const list = Array.isArray(data.results) ? data.results : []
     // The server already filters; this keeps an older deployment honest.
-    results.value = props.departmentId
-      ? list.filter((item) => item.departmentId === props.departmentId)
-      : list
+    results.value = list.filter(
+      (item) =>
+        (!props.departmentId || item.departmentId === props.departmentId) &&
+        (!props.activeOnly || item.isActive !== false),
+    )
   } catch {
     results.value = []
     message.value = 'ค้นหาไม่สำเร็จ'

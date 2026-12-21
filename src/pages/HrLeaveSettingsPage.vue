@@ -15,6 +15,8 @@ const SAVE_ERROR = 'บันทึกการตั้งค่าไม่ส
 const LEAVE_SAVE_ERROR = 'บันทึกการตั้งค่าการเก็บข้อมูลไม่สำเร็จ กรุณาลองใหม่'
 const LEAVE_DAYS_ERROR = 'จำนวนวันต้องอยู่ระหว่าง 730 ถึง 3650 วัน'
 const PREVIEW_ERROR = 'โหลดตัวอย่างข้อมูลไม่สำเร็จ กรุณาลองใหม่'
+const PURGE_LOAD_ERROR = 'โหลดการตั้งค่าการลบข้อมูลพนักงานที่ลาออกไม่สำเร็จ'
+const PURGE_SAVE_ERROR = 'บันทึกจำนวนวันเก็บข้อมูลพนักงานที่ลาออกไม่สำเร็จ กรุณาลองใหม่'
 
 const loading = ref(true)
 const errorMessage = ref('')
@@ -37,6 +39,138 @@ const previewLoading = ref(false)
 const previewError = ref('')
 const preview = ref({ leaveRequests: 0, certificateFiles: 0 })
 const pending = ref({ mode: 'enable', enabled: true, days: 730 })
+
+// Resigned (inactive) employees: kept for N days after deactivation, then the
+// daily job erases them and all their data. Always on; HR sets N. Its own
+// endpoint (/api/leave/hr/settings/employee-purge), so PUT /settings keeps its
+// exact shape.
+const purge = ref({
+  loading: true,
+  installed: true,
+  days: 365,
+  saved: 365,
+  limits: { min: 30, max: 3650, default: 365 },
+  saving: false,
+  error: '',
+  notice: '',
+})
+const purgeDialog = ref(false)
+const purgePreview = ref({ loading: false, error: '', due: 0, inactive: 0, effectiveDays: 0 })
+
+// Erasure waits for the longer of this window and the leave-record retention
+// (the same max the database applies), so leave records are never cut short.
+const purgeWait = computed(() => Math.max(purge.value.saved, Number(savedLeaveDays.value) || 0))
+
+const purgeValid = computed(() => {
+  const value = Number(purge.value.days)
+  return (
+    Number.isInteger(value) &&
+    value >= purge.value.limits.min &&
+    value <= purge.value.limits.max
+  )
+})
+
+const purgeDaysError = computed(() =>
+  purgeValid.value
+    ? ''
+    : `จำนวนวันต้องเป็นจำนวนเต็มระหว่าง ${purge.value.limits.min} ถึง ${purge.value.limits.max} วัน`
+)
+
+async function loadPurge() {
+  purge.value.loading = true
+  purge.value.error = ''
+  try {
+    const response = await fetch('/api/leave/hr/settings/employee-purge', {
+      credentials: 'same-origin',
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || data.ok !== true) {
+      purge.value.error = typeof data.message === 'string' ? data.message : PURGE_LOAD_ERROR
+      return
+    }
+    purge.value.installed = data.installed === true
+    if (data.limits) purge.value.limits = data.limits
+    purge.value.days = Number(data.days)
+    purge.value.saved = Number(data.days)
+  } catch {
+    purge.value.error = PURGE_LOAD_ERROR
+  } finally {
+    purge.value.loading = false
+  }
+}
+
+async function askPurgeSave() {
+  purge.value.notice = ''
+  purge.value.error = ''
+  if (!purgeValid.value) {
+    purge.value.error = purgeDaysError.value
+    return
+  }
+  if (Number(purge.value.days) === purge.value.saved) {
+    purge.value.notice = 'จำนวนวันไม่เปลี่ยนแปลง'
+    return
+  }
+  const chosen = Number(purge.value.days)
+  purgePreview.value = {
+    loading: true,
+    error: '',
+    due: 0,
+    inactive: 0,
+    effectiveDays: Math.max(chosen, Number(savedLeaveDays.value) || 0),
+  }
+  purgeDialog.value = true
+  try {
+    const response = await fetch(
+      `/api/leave/hr/settings/employee-purge/preview?days=${encodeURIComponent(chosen)}`,
+      { credentials: 'same-origin' }
+    )
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || data.ok !== true) throw new Error('preview')
+    purgePreview.value = {
+      loading: false,
+      error: '',
+      due: Number(data.due) || 0,
+      inactive: Number(data.inactive) || 0,
+      effectiveDays: Number(data.effectiveDays) || purgePreview.value.effectiveDays,
+    }
+  } catch {
+    purgePreview.value = { ...purgePreview.value, loading: false, error: PREVIEW_ERROR }
+  }
+}
+
+async function confirmPurgeSave() {
+  if (purge.value.saving || purgePreview.value.loading) return
+  purge.value.saving = true
+  purge.value.error = ''
+  try {
+    const response = await fetch('/api/leave/hr/settings/employee-purge', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: Number(purge.value.days) }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || data.ok !== true) {
+      purge.value.error = typeof data.message === 'string' ? data.message : PURGE_SAVE_ERROR
+      purgeDialog.value = false
+      return
+    }
+    purge.value.days = Number(data.days)
+    purge.value.saved = Number(data.days)
+    purge.value.notice = 'บันทึกจำนวนวันเก็บข้อมูลพนักงานที่ลาออกแล้ว'
+    purgeDialog.value = false
+  } catch {
+    purge.value.error = PURGE_SAVE_ERROR
+    purgeDialog.value = false
+  } finally {
+    purge.value.saving = false
+  }
+}
+
+function cancelPurgeSave() {
+  if (purge.value.saving) return
+  purgeDialog.value = false
+}
 
 const valid = computed(() => {
   const value = Number(days.value)
@@ -229,7 +363,10 @@ function cancelLeaveChange() {
   dialogOpen.value = false
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadPurge()
+})
 </script>
 
 <template>
@@ -326,6 +463,95 @@ onMounted(load)
           ทุกการเปลี่ยนค่าถูกบันทึกในประวัติการใช้งาน
         </p>
       </section>
+
+      <section class="card retention-card purge-card" aria-labelledby="purge-title">
+        <h2 id="purge-title" class="section-title">เก็บข้อมูลพนักงานที่ลาออก</h2>
+        <p class="hint">
+          พนักงานที่ถูกปิดการใช้งาน (ลาออก) จะถูกลบข้อมูลทั้งหมดถาวร รวมประวัติการลา การประชุม
+          และไฟล์ใบรับรองแพทย์ · กู้คืนไม่ได้ · ระบบรอจนครบทั้งจำนวนวันนี้และระยะเก็บข้อมูลใบลา
+          (ใช้ค่าที่นานกว่า)
+        </p>
+
+        <AppLoader v-if="purge.loading" label="กำลังโหลด…" />
+
+        <template v-else>
+          <v-alert v-if="!purge.installed" type="warning" variant="tonal" class="mb-3">
+            ยังไม่ได้ติดตั้งการตั้งค่านี้ — กรุณารันไฟล์
+            <code>worker/sql/employee-deactivation-purge.sql</code> ก่อน (ระหว่างนี้ระบบยังไม่ลบใคร)
+          </v-alert>
+
+          <label class="label" for="employee-purge-days">เก็บข้อมูลพนักงานที่ลาออกกี่วันก่อนลบถาวร</label>
+          <input
+            id="employee-purge-days"
+            v-model.number="purge.days"
+            class="input"
+            type="number"
+            inputmode="numeric"
+            :min="purge.limits.min"
+            :max="purge.limits.max"
+            :disabled="!purge.installed || purge.saving"
+            :aria-invalid="purgeValid ? 'false' : 'true'"
+            aria-describedby="employee-purge-range"
+          />
+          <p id="employee-purge-range" class="hint">
+            อนุญาต {{ purge.limits.min }}–{{ purge.limits.max }} วัน · ค่าเริ่มต้น
+            {{ purge.limits.default }} วัน (1 ปี)
+          </p>
+          <p class="hint purge-wait">
+            ตอนนี้ระบบลบจริงหลังปิดการใช้งาน {{ purgeWait }} วัน
+            (ค่านี้ {{ purge.saved }} วัน · เก็บข้อมูลใบลา {{ savedLeaveDays }} วัน)
+          </p>
+          <p v-if="!purgeValid" class="hint error purge-days-error">{{ purgeDaysError }}</p>
+          <p v-if="purge.notice" class="hint success" role="status">{{ purge.notice }}</p>
+          <p v-if="purge.error" class="hint error" role="alert">{{ purge.error }}</p>
+
+          <button
+            type="button"
+            class="primary-btn purge-save"
+            :disabled="!purge.installed || purge.saving"
+            @click="askPurgeSave"
+          >
+            {{ purge.saving ? 'กำลังบันทึก…' : 'บันทึกจำนวนวันเก็บข้อมูลพนักงานที่ลาออก' }}
+          </button>
+        </template>
+
+        <p class="note">
+          งานประจำวันเวลา 02:00 UTC ลบไม่เกิน 5 คนต่อรอบ และข้ามคนที่ยังเป็นผู้ดูแลระบบ
+          เจ้าหน้าที่ HR ผู้ดูแลการประชุม หรือผู้อนุมัติ เปิดใช้งานพนักงานอีกครั้งก่อนครบกำหนดเพื่อยกเลิกการลบ
+          ทุกการลบและการเปลี่ยนค่าถูกบันทึกในประวัติการใช้งานโดยไม่มีข้อมูลส่วนตัว
+        </p>
+      </section>
+
+      <v-dialog v-model="purgeDialog" max-width="520" :persistent="purge.saving || purgePreview.loading">
+        <div class="dialog-card">
+          <h2 class="dialog-title">ยืนยันจำนวนวันเก็บข้อมูลพนักงานที่ลาออก</h2>
+          <p class="dialog-text">
+            พนักงานที่ปิดการใช้งานเกิน <strong>{{ purgePreview.effectiveDays }}</strong> วัน
+            จะถูกลบข้อมูลทั้งหมดถาวรในรอบประจำวันเวลา 02:00 UTC ครั้งถัดไป
+            (ค่านี้ {{ purge.days }} วัน หรือระยะเก็บข้อมูลใบลา แล้วแต่อย่างไหนนานกว่า)
+          </p>
+          <p v-if="purgePreview.loading" class="hint">กำลังตรวจสอบข้อมูล…</p>
+          <ul v-else class="dialog-list purge-preview-counts">
+            <li>พนักงานที่ครบกำหนดลบตอนนี้: {{ purgePreview.due }} คน</li>
+            <li>พนักงานที่ปิดการใช้งานทั้งหมด: {{ purgePreview.inactive }} คน</li>
+          </ul>
+          <p v-if="purgePreview.error" class="hint error">{{ purgePreview.error }}</p>
+
+          <div class="dialog-actions">
+            <button type="button" class="dialog-btn cancel" :disabled="purge.saving" @click="cancelPurgeSave">
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              class="dialog-btn confirm confirm-purge-btn"
+              :disabled="purgePreview.loading || purge.saving"
+              @click="confirmPurgeSave"
+            >
+              {{ purge.saving ? 'กำลังบันทึก…' : 'ยืนยัน' }}
+            </button>
+          </div>
+        </div>
+      </v-dialog>
 
       <v-dialog v-model="dialogOpen" max-width="520" :persistent="leaveSaving || previewLoading">
         <div class="dialog-card">
@@ -450,6 +676,8 @@ onMounted(load)
   color: #12343b;
   cursor: pointer;
 }
+
+.input:disabled { background: #eef3f2; color: #5c7176; }
 
 .toggle-row input {
   width: 20px;

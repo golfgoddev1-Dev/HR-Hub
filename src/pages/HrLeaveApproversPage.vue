@@ -241,7 +241,7 @@ onMounted(async () => {
         </div>
 
         <EmployeePicker v-if="isEmployeeScope" v-model="applicant" label="พนักงานที่ต้องการตั้งผู้อนุมัติ" />
-        <EmployeePicker v-model="approver" label="ผู้อนุมัติ" />
+        <EmployeePicker v-model="approver" label="ผู้อนุมัติ" active-only />
 
         <div class="field">
           <label class="label">ลำดับความสำคัญ (1–999, น้อยก่อน)</label>

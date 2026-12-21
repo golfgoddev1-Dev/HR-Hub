@@ -321,9 +321,13 @@ test("the 0 2 * * * branch runs certificate retention and data cleanup", async (
   assert.equal(errors[0][0], "[maintenance-cleanup:auth_sessions:error]");
   assert.deepEqual(errors[0][1], { name: "Error", code: "XX000" });
 
-  // audit_logs, the notification queue, approval tokens and the opt-in leave
-  // job's "disabled" line: each job logs its own summary.
-  assert.equal(logs.length, 4);
+  // audit_logs, the notification queue, approval tokens, the opt-in leave
+  // job's "disabled" line and the resigned-employee purge: each job logs its
+  // own summary.
+  assert.equal(logs.length, 5);
+  const employeeSummary = logs.find((entry) => entry[1]?.table === "employees");
+  assert.ok(employeeSummary);
+  assert.equal(employeeSummary[1].deleted, 0);
   const auditSummary = logs.find((entry) => entry[1]?.table === "audit_logs");
   assert.ok(auditSummary);
   assert.equal(auditSummary[1].deleted, 0);

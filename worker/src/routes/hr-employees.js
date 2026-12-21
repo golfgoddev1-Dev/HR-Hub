@@ -7,8 +7,13 @@ import { Hono } from "hono";
 
 import { createDb } from "../db.js";
 import { getRequiredEnv } from "../env.js";
-import { nationalIdHash } from "../national-id.js";
-import { decryptNationalId, encryptNationalId } from "../import/national-id-crypto.js";
+import { decryptNationalId } from "../import/national-id-crypto.js";
+import {
+  credentialRow as buildCredentialRow,
+  findHashOwners,
+  loadCreationContext,
+  newEmployeeRow,
+} from "../employee-create.js";
 import { buildPlan, DECISION_USE_FILE } from "../import/plan.js";
 import { FILE_ERRORS, MAX_DATA_ROWS, XLSX_MIME, tableFromRows } from "../import/file.js";
 import { MAX_LENGTHS, maskNationalId } from "../import/validate.js";
@@ -33,8 +38,6 @@ const RATE_LIMIT_RESET_CODE = "hr-reset-code";
 
 const EMPLOYEES_TABLE = "employees";
 const CREDENTIALS_TABLE = "employee_credentials";
-const DEPARTMENTS_TABLE = "departments";
-const PREFIXES_TABLE = "name_prefixes";
 const AUDIT_TABLE = "audit_logs";
 const HR_ADMINS_TABLE = "hr_admins";
 const RESET_CODES_TABLE = "pin_reset_codes";
@@ -82,8 +85,6 @@ const NO_FILE_MESSAGE = "ไม่พบไฟล์ที่อัปโหล�
 const NOT_FOUND_MESSAGE = "ไม่พบพนักงาน";
 const SAVE_ERROR_MESSAGE = "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง";
 const NATIONAL_ID_UNAVAILABLE = "ไม่สามารถแสดงเลขบัตรประชาชนของรายการนี้ได้";
-const NO_PREFIXES_MESSAGE = "ยังไม่มีรายการคำนำหน้าในระบบ กรุณาแจ้งผู้ดูแล";
-const NO_DEPARTMENTS_MESSAGE = "ยังไม่มีรายการแผนกในระบบ กรุณาแจ้งผู้ดูแล";
 const DUPLICATE_ID_MESSAGE = "เลขบัตรประชาชนซ้ำกับพนักงานคนอื่นในระบบ";
 const FORBIDDEN_MESSAGE = "ไม่มีสิทธิ์เข้าถึงส่วนนี้";
 const SEARCH_TOO_SHORT_MESSAGE = "กรุณาพิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา";
@@ -104,30 +105,6 @@ hrEmployees.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   await next();
 });
-
-/**
- * The employee ids that already own each hash. Chunked because a 500-row file
- * would otherwise put hundreds of 64-character values into one query string.
- */
-const HASH_LOOKUP_CHUNK = 100;
-
-async function findHashOwners(db, hashes) {
-  const owners = new Map();
-  for (let index = 0; index < hashes.length; index += HASH_LOOKUP_CHUNK) {
-    const chunk = hashes.slice(index, index + HASH_LOOKUP_CHUNK);
-    const rows = await db.select(CREDENTIALS_TABLE, {
-      columns: "employee_id,national_id_hash",
-      filters: [["national_id_hash", "in", chunk]],
-    });
-    for (const row of rows) {
-      const hash = String(row.national_id_hash ?? "").toLowerCase();
-      if (hash.length === 0) continue;
-      if (!owners.has(hash)) owners.set(hash, new Set());
-      owners.get(hash).add(row.employee_id);
-    }
-  }
-  return owners;
-}
 
 async function guard(c) {
   const auth = await requireRole(c.env, c.req.raw, [ROLE]);
@@ -228,52 +205,13 @@ function readDecisions(parsed) {
   return decisions;
 }
 
-async function loadContext(env, db, rows) {
-  const [prefixRows, departmentRows] = await Promise.all([
-    db.select(PREFIXES_TABLE, { columns: "name", order: "name.asc" }),
-    db.select(DEPARTMENTS_TABLE, { columns: "id,name", order: "name.asc" }),
-  ]);
-
-  const allowedPrefixes = prefixRows
-    .map((row) => row.name)
-    .filter((name) => typeof name === "string" && name.length > 0);
-  const departments = departmentRows.filter(
-    (row) => typeof row.name === "string" && row.name.length > 0 && row.id
+/** Shared with the single "add employee" form: see src/employee-create.js. */
+function loadContext(env, db, rows) {
+  return loadCreationContext(
+    env,
+    db,
+    rows.map((row) => row.cells[0])
   );
-
-  if (allowedPrefixes.length === 0) return { error: NO_PREFIXES_MESSAGE };
-  if (departments.length === 0) return { error: NO_DEPARTMENTS_MESSAGE };
-
-  const codes = [
-    ...new Set(rows.map((row) => String(row.cells[0] ?? "").trim()).filter(Boolean)),
-  ];
-
-  const employees = codes.length
-    ? await db.select(EMPLOYEES_TABLE, {
-        columns: "id,employee_code,full_name,name_prefix,department_id,is_active",
-        filters: [["employee_code", "in", codes]],
-      })
-    : [];
-
-  const employeeIds = employees.map((row) => row.id).filter(Boolean);
-  const credentials = employeeIds.length
-    ? await db.select(CREDENTIALS_TABLE, {
-        columns: "employee_id,national_id_hash,national_id_enc",
-        filters: [["employee_id", "in", employeeIds]],
-      })
-    : [];
-
-  const pepper = getRequiredEnv(env, "NATIONAL_ID_PEPPER");
-
-  return {
-    allowedPrefixes,
-    departments,
-    counts: { prefixes: allowedPrefixes.length, departments: departments.length },
-    existingByCode: new Map(employees.map((row) => [row.employee_code, row])),
-    credentialByEmployeeId: new Map(credentials.map((row) => [row.employee_id, row])),
-    hashOf: (digits) => nationalIdHash(digits, pepper),
-    decryptOf: (stored) => decryptStored(env, stored),
-  };
 }
 
 function publicChoice(choice) {
@@ -700,13 +638,14 @@ hrEmployees.post("/import/confirm", async (c) => {
     const idByCode = new Map();
 
     if (plan.added.length > 0) {
-      const rows = plan.added.map((entry) => ({
-        employee_code: entry.employee.employeeCode,
-        name_prefix: entry.employee.prefix,
-        full_name: entry.name,
-        department_id: entry.departmentId,
-        is_active: true,
-      }));
+      const rows = plan.added.map((entry) =>
+        newEmployeeRow({
+          employeeCode: entry.employee.employeeCode,
+          prefix: entry.employee.prefix,
+          name: entry.name,
+          departmentId: entry.departmentId,
+        })
+      );
       const result = ensureOk(
         await db.upsertMany(EMPLOYEES_TABLE, rows, {
           conflict: "employee_code",
@@ -741,15 +680,13 @@ hrEmployees.post("/import/confirm", async (c) => {
     //    value and updated_at only. pin_hash, pin_set_at, failed_attempts and
     //    locked_until are never sent, so an upsert merging into an existing row
     //    cannot erase a PIN or a lock.
-    const credentialRow = async (entry) => {
-      if (!entry.employeeId) throw new Error("missing employee id");
-      return {
-        employee_id: entry.employeeId,
-        national_id_hash: hashByRow.get(entry.row),
-        national_id_enc: await encryptNationalId(encKey(c.env), entry.employee.nationalId),
-        updated_at: nowIso,
-      };
-    };
+    const credentialRow = (entry) =>
+      buildCredentialRow(c.env, {
+        employeeId: entry.employeeId,
+        hash: hashByRow.get(entry.row),
+        nationalId: entry.employee.nationalId,
+        nowIso,
+      });
 
     const newCredentials = [];
     for (const entry of plan.added) newCredentials.push(await credentialRow(entry));

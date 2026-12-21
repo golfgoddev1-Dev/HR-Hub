@@ -12,6 +12,7 @@ import { createDb } from "../db.js";
 import { certificateStoragePath, deleteStorageObjects } from "../leave-retention.js";
 import { readLeaveSettings } from "../leave-settings.js";
 import { createBudget, spend } from "../subrequest-budget.js";
+import { purgeInactiveEmployees } from "./employee-purge.js";
 
 export const AUTH_SESSION_RETENTION_DAYS = 30;
 export const AUDIT_RETENTION_DAYS = 365;
@@ -560,6 +561,7 @@ export async function runDataCleanup(env, now = new Date(), { budget = null } = 
       notificationQueue: 0,
       approvalTokens: 0,
       leaveRetention: null,
+      employeePurge: null,
     };
   }
 
@@ -586,5 +588,16 @@ export async function runDataCleanup(env, now = new Date(), { budget = null } = 
     env,
     budget: sharedBudget,
   });
-  return { authSessions, auditLogs, notificationQueue, approvalTokens, leaveRetention };
+
+  // Resigned employees past the HR window. Last, so the table purges above keep
+  // their budget; whoever is left waits for the next run.
+  const employeePurge = await purgeInactiveEmployees(db, env, now, { budget: sharedBudget });
+  return {
+    authSessions,
+    auditLogs,
+    notificationQueue,
+    approvalTokens,
+    leaveRetention,
+    employeePurge,
+  };
 }

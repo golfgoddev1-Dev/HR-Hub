@@ -83,6 +83,8 @@ export function shiftLeadPeopleProblem(leads, people, departmentId) {
   for (const lead of leads) {
     const person = people.get(lead.employeeId);
     if (!person) return "employee_not_found";
+    // A resigned (inactive) employee cannot sign in or receive decisions.
+    if (person.is_active === false) return "employee_inactive";
     if (person.department_id !== departmentId) return "employee_not_in_department";
     if (typeof person.email !== "string" || person.email.trim().length === 0) {
       return "employee_no_email";

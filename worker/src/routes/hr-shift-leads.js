@@ -47,6 +47,7 @@ const MESSAGE = Object.freeze({
   employee_not_found: "ไม่พบพนักงานที่เลือก",
   employee_not_in_department: "พนักงานที่เลือกไม่ได้อยู่ในแผนกนี้",
   employee_no_email: "พนักงานคนนี้ไม่มีอีเมล จึงรับแจ้งเตือนไม่ได้",
+  employee_inactive: "พนักงานคนนี้ปิดการใช้งานแล้ว (ลาออก) จึงเป็นหัวหน้ากะไม่ได้ กรุณานำออกจากรายการ",
   department_not_found: "ไม่พบแผนกที่เลือก",
   saveError: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
 });
@@ -63,6 +64,7 @@ const PROBLEMS = Object.freeze({
   employee_not_found: { message: MESSAGE.employee_not_found, status: 400 },
   employee_not_in_department: { message: MESSAGE.employee_not_in_department, status: 400 },
   employee_no_email: { message: MESSAGE.employee_no_email, status: 400 },
+  employee_inactive: { message: MESSAGE.employee_inactive, status: 400 },
   department_not_found: { message: MESSAGE.department_not_found, status: 404 },
 });
 

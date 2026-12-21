@@ -21,6 +21,72 @@ export const DEFAULT_LEAVE_RETENTION_DAYS = 730;
 export const MIN_LEAVE_RETENTION_DAYS = 730;
 export const MAX_LEAVE_RETENTION_DAYS = 3650;
 
+// How long a resigned (inactive) employee is kept before the daily job erases
+// them. Always on; HR only changes the window. Read on its own so a database
+// that has not run worker/sql/employee-deactivation-purge.sql yet keeps every
+// other leave setting working.
+export const DEFAULT_EMPLOYEE_PURGE_DAYS = 365;
+export const MIN_EMPLOYEE_PURGE_DAYS = 30;
+export const MAX_EMPLOYEE_PURGE_DAYS = 3650;
+
+/** Integer days inside 30..3650, or null when the value is unusable. */
+export function normalizeEmployeePurgeDays(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) return null;
+  if (parsed < MIN_EMPLOYEE_PURGE_DAYS || parsed > MAX_EMPLOYEE_PURGE_DAYS) return null;
+  return parsed;
+}
+
+/** True when PostgREST refused because the column does not exist yet. */
+function isMissingColumnError(error) {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
+/**
+ * The stored window. `installed: false` means the SQL file has not been run:
+ * the caller must not erase anyone. A missing row keeps the default.
+ */
+/**
+ * The HR erase window plus the wait that really applies: the longer of that
+ * window and the current leave-record retention (same rule as
+ * employee_purge_window in worker/sql/employee-deactivation-purge.sql).
+ */
+export function effectivePurgeDays(days, leaveRetentionDays) {
+  return Math.max(days, leaveRetentionDays);
+}
+
+export async function readEmployeePurgeSettings(db) {
+  try {
+    const row = await db.select(SETTINGS_TABLE, {
+      columns: "id,employee_purge_days,leave_retention_days",
+      filters: [["id", "eq", SETTINGS_ROW_ID]],
+      single: true,
+    });
+    const days = normalizeEmployeePurgeDays(row?.employee_purge_days) ?? DEFAULT_EMPLOYEE_PURGE_DAYS;
+    const leaveRetentionDays =
+      normalizeLeaveRetentionDays(row?.leave_retention_days) ?? DEFAULT_LEAVE_RETENTION_DAYS;
+    return {
+      installed: true,
+      configured: row !== null,
+      days,
+      leaveRetentionDays,
+      effectiveDays: effectivePurgeDays(days, leaveRetentionDays),
+    };
+  } catch (error) {
+    if (isMissingTableError(error) || isMissingColumnError(error)) {
+      return {
+        installed: false,
+        configured: false,
+        days: DEFAULT_EMPLOYEE_PURGE_DAYS,
+        leaveRetentionDays: DEFAULT_LEAVE_RETENTION_DAYS,
+        effectiveDays: effectivePurgeDays(DEFAULT_EMPLOYEE_PURGE_DAYS, DEFAULT_LEAVE_RETENTION_DAYS),
+      };
+    }
+    throw error;
+  }
+}
+
 /** Integer days inside 30..365, or null when the value is unusable. */
 export function normalizeRetentionDays(value) {
   if (value === null || value === undefined || value === "") return null;

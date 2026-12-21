@@ -197,7 +197,7 @@ onMounted(load)
 
       <section v-else class="card">
         <EmployeePicker v-model="employee" label="พนักงานที่ลา" />
-        <EmployeePicker v-model="approver" label="ผู้อนุมัติ (ต้องไม่ใช่ผู้ลา)" />
+        <EmployeePicker v-model="approver" label="ผู้อนุมัติ (ต้องไม่ใช่ผู้ลา)" active-only />
 
         <p v-if="employee && approver && employee.id === approver.id" class="hint error">
           ผู้อนุมัติต้องไม่ใช่ผู้ลาด้วยตนเอง
