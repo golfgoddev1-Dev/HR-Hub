@@ -370,7 +370,6 @@ const HR_MENU_MAX = 5;
 // knows it, and a removed menu cannot linger in a saved choice.
 const HR_MENU_ROUTES = Object.freeze([
   "/hr",
-  "/hr/employees",
   "/hr/employees/import",
   "/hr/employees/manage",
   "/hr/employees/password",

@@ -290,11 +290,11 @@ const ROUTES = [
   { path: '/leave/approvals/history', session: EMPLOYEE },
   { path: '/profile', session: EMPLOYEE },
   { path: '/hr', session: HR },
+  // Redirects to /hr/employees/manage; kept so the redirect itself is visited.
   { path: '/hr/employees', session: HR },
   { path: '/hr/employees/manage', session: HR },
   { path: '/hr/employees/password', session: HR },
   { path: '/hr/employees/import', session: HR },
-  { path: '/hr/employees/e1', session: HR, name: '/hr/employees/:id' },
   { path: '/hr/leave', session: HR },
   { path: '/hr/leave/backdated', session: HR },
   { path: '/hr/leave/certificates', session: HR },

@@ -21,7 +21,6 @@ const LEAVE_TABLE = [
 
 const HR_TABLE = [
   ['หน้าหลัก', '/hr', 'home'],
-  ['รายชื่อพนักงาน', '/hr/employees', 'groups'],
   ['นำเข้าพนักงาน', '/hr/employees/import', 'upload_file'],
   ['จัดการข้อมูลพนักงาน', '/hr/employees/manage', 'edit'],
   ['จัดการรหัสผ่านพนักงาน', '/hr/employees/password', 'password'],
@@ -52,8 +51,15 @@ describe('leaveNavItems', () => {
 })
 
 describe('hrNavItems', () => {
-  it('keeps the eleven HR items in order, with unchanged routes and icons', () => {
+  it('keeps the ten HR items in order, with unchanged routes and icons', () => {
     expect(table(hrNavItems())).toEqual(HR_TABLE)
+  })
+
+  it('has one employee entry: the list merged into จัดการข้อมูลพนักงาน', () => {
+    const routes = hrNavItems().map((item) => item.to)
+    expect(routes).not.toContain('/hr/employees')
+    expect(routes.filter((to) => to === '/hr/employees/manage')).toHaveLength(1)
+    expect(hrNavItems().some((item) => item.label === 'รายชื่อพนักงาน')).toBe(false)
   })
 
   it('does not repeat the leave calendar: it lives in งานของฉัน', () => {
@@ -66,7 +72,7 @@ describe('hrNavItems', () => {
   it('returns a fresh array', () => {
     const first = hrNavItems()
     first.length = 0
-    expect(hrNavItems()).toHaveLength(11)
+    expect(hrNavItems()).toHaveLength(10)
   })
 })
 

@@ -64,10 +64,10 @@ export const ADMIN_SHORTCUTS = [
     description: 'จัดการผู้อนุมัติระดับแผนกและรายบุคคล รวมถึงเปิดหรือปิดการใช้งาน',
   },
   {
-    to: '/hr/employees',
-    label: 'รายชื่อพนักงาน',
+    to: '/hr/employees/manage',
+    label: 'จัดการข้อมูลพนักงาน',
     icon: 'groups',
-    description: 'ค้นหาพนักงานด้วยชื่อหรือรหัส และเปิดดูข้อมูลรายคน',
+    description: 'ค้นหาพนักงาน แก้ข้อมูลรายคน กำหนดโควตาวันลา และส่งออกรายชื่อเป็น Excel',
   },
   {
     to: '/hr/leave/holidays',

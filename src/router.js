@@ -98,9 +98,10 @@ export const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          // The list, the employee page and the editor are one page now; old
+          // links and bookmarks land on it with the address bar updated.
           path: '/hr/employees',
-          component: page(() => import('./pages/HrEmployeesPage.vue')),
-          meta: { requiresAuth: true },
+          redirect: '/hr/employees/manage',
         },
         {
           path: '/hr/employees/manage',
@@ -115,12 +116,6 @@ export const router = createRouter({
         {
           path: '/hr/employees/import',
           component: page(() => import('./pages/HrEmployeeImportPage.vue')),
-          meta: { requiresAuth: true },
-        },
-        {
-          // One employee, one page: the list opens this instead of a panel.
-          path: '/hr/employees/:id',
-          component: page(() => import('./pages/HrEmployeeDetailPage.vue')),
           meta: { requiresAuth: true },
         },
         {

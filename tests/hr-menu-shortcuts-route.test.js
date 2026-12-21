@@ -146,7 +146,7 @@ describe('PUT /api/profile/hr-menus', () => {
 
   it('saves five menus', async () => {
     const fake = use()
-    const menus = ['/hr/leave', '/hr/employees', '/hr/leave/holidays', '/hr/leave/backdated', '/hr/employees/import']
+    const menus = ['/hr/leave', '/hr/employees/manage', '/hr/leave/holidays', '/hr/leave/backdated', '/hr/employees/import']
     const response = await putMenus({ menus })
 
     expect(response.status).toBe(200)
@@ -156,7 +156,7 @@ describe('PUT /api/profile/hr-menus', () => {
 
   it('keeps the order the person chose', async () => {
     const fake = use()
-    const menus = ['/hr/leave/settings', '/hr/employees', '/hr/leave']
+    const menus = ['/hr/leave/settings', '/hr/employees/manage', '/hr/leave']
     const response = await putMenus({ menus })
 
     expect(response.status).toBe(200)
@@ -175,7 +175,7 @@ describe('PUT /api/profile/hr-menus', () => {
       menus: [
         '/hr',
         '/hr/leave',
-        '/hr/employees',
+        '/hr/employees/manage',
         '/hr/leave/holidays',
         '/hr/leave/backdated',
         '/hr/leave/settings',
@@ -198,6 +198,11 @@ describe('PUT /api/profile/hr-menus', () => {
     const unknown = await putMenus({ menus: ['/hr/leave', '/leave/approvals'] })
     expect(unknown.status).toBe(400)
     expect((await unknown.json()).message).toBe('มีเมนูที่ไม่รู้จัก กรุณาเลือกจากเมนูของฝ่ายบุคคล')
+
+    // The list page merged into /hr/employees/manage and is no longer a menu.
+    const merged = await putMenus({ menus: ['/hr/employees'] })
+    expect(merged.status).toBe(400)
+    expect((await merged.json()).message).toBe('มีเมนูที่ไม่รู้จัก กรุณาเลือกจากเมนูของฝ่ายบุคคล')
 
     // A route that exists but belongs to another shell is not an HR menu either.
     const wrongShell = await putMenus({ menus: ['/meeting/controller'] })

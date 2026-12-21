@@ -15,7 +15,6 @@ const pages = [
   { path: 'src/pages/LeaveHomePage.vue', rows: [] },
   { path: 'src/pages/LeaveApprovalsPage.vue', rows: [] },
   { path: 'src/pages/HrLeaveRequestsPage.vue', rows: [5, 3] },
-  { path: 'src/pages/HrEmployeesPage.vue', rows: [], label: 'กำลังค้นหา…' },
   { path: 'src/pages/AdminAuditPage.vue', rows: [], label: 'กำลังโหลดประวัติ…' },
   { path: 'src/pages/RegistrantsPage.vue', rows: [5] },
 ]

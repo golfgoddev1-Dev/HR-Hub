@@ -67,7 +67,7 @@ const PROFILE = {
     id: 'hr-1',
     employeeCode: 'HR001',
     fullName: 'ฝ่ายบุคคล ทดสอบ',
-    hrMenuShortcuts: ['/hr/leave', '/hr/employees', '/hr/leave/holidays'],
+    hrMenuShortcuts: ['/hr/leave', '/hr/employees/manage', '/hr/leave/holidays'],
   },
 }
 

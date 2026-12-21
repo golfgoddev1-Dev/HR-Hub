@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-// The two pages that show leave quota: the HR employee detail edits a year of
-// quotas, and /leave shows the employee their own balance. A type without a
+// The employee side of leave quota: /leave shows the employee their own
+// balance (HR edits a year of quotas in the employee manager). A type without a
 // quota says so instead of drawing a zero ring, an error from the Worker keeps
 // its text plus a fix, and the only motion is the ProgressDonut primitive's own
 // marker (and none of it under reduced motion).
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readSource } from './helpers/read-source.js'
 
@@ -105,7 +105,6 @@ const BALANCE = {
 }
 
 import LeaveHomePage from '../src/pages/LeaveHomePage.vue'
-import HrEmployeeDetailPage from '../src/pages/HrEmployeeDetailPage.vue'
 
 function mountHome() {
   return mount(LeaveHomePage, {
@@ -187,110 +186,5 @@ describe('leave balance panel on /leave', () => {
   })
 })
 
-describe('leave quota section on /hr/employees/:id', () => {
-  let fake
-
-  beforeEach(() => {
-    fake = installFetch(({ url, method }) => {
-      if (url.includes('/leave-quotas') && method === 'GET') {
-        return jsonResponse({
-          ok: true,
-          year: 2026,
-          results: [
-            { leaveTypeId: TYPE_SICK, name: 'ลาป่วย', quota: 10 },
-            { leaveTypeId: TYPE_PERSONAL, name: 'ลากิจ', quota: null },
-          ],
-        })
-      }
-      if (url.includes('/leave-quotas') && method === 'PUT') {
-        return jsonResponse({
-          ok: true,
-          year: 2026,
-          results: [
-            { leaveTypeId: TYPE_SICK, name: 'ลาป่วย', quota: 12 },
-            { leaveTypeId: TYPE_PERSONAL, name: 'ลากิจ', quota: null },
-          ],
-        })
-      }
-      return jsonResponse({
-        ok: true,
-        employee: {
-          id: EMPLOYEE_ID,
-          employeeCode: 'E001',
-          fullName: 'พนักงาน ตัวอย่าง',
-          departmentName: 'บุคคล',
-          positionName: null,
-          isActive: true,
-          nationalIdMasked: null,
-          nationalIdAvailable: false,
-        },
-      })
-    })
-  })
-
-  afterEach(() => {
-    fake?.restore()
-    fake = null
-  })
-
-  it('reads the year and saves an entered quota', async () => {
-    const wrapper = mount(HrEmployeeDetailPage, {
-      global: { stubs: { 'v-alert': true, RouterLink: true } },
-    })
-    await settle()
-
-    expect(wrapper.text()).toContain('โควตาวันลา')
-    expect(wrapper.find('#quota-year').exists()).toBe(true)
-
-    const sickInput = wrapper.find(`#quota-${TYPE_SICK}`)
-    expect(sickInput.element.value).toBe('10')
-    expect(wrapper.find(`#quota-${TYPE_PERSONAL}`).element.value).toBe('')
-
-    await sickInput.setValue('12')
-    await wrapper.findAll('button').find((button) => button.text().includes('บันทึกโควตาวันลา')).trigger('click')
-    await settle()
-
-    const put = fake.calls.find((call) => call.method === 'PUT')
-    expect(put).toBeTruthy()
-    const body = JSON.parse(put.init.body)
-    expect(body.quotas).toEqual([
-      { leaveTypeId: TYPE_SICK, days: 12 },
-      { leaveTypeId: TYPE_PERSONAL, days: null },
-    ])
-    expect(wrapper.text()).toContain('บันทึกโควตาวันลาแล้ว')
-    wrapper.unmount()
-  })
-
-  it('shows the Worker error text and the fix when the save is refused', async () => {
-    const wrapper = mount(HrEmployeeDetailPage, {
-      global: { stubs: { 'v-alert': true, RouterLink: true } },
-    })
-    await settle()
-
-    fake.restore()
-    fake = installFetch(({ url, method }) => {
-      if (url.includes('/leave-quotas') && method === 'GET') {
-        return jsonResponse({
-          ok: true,
-          year: 2026,
-          results: [{ leaveTypeId: TYPE_SICK, name: 'ลาป่วย', quota: 10 }],
-        })
-      }
-      if (url.includes('/leave-quotas') && method === 'PUT') {
-        return jsonResponse(
-          { ok: false, message: 'จำนวนวันไม่ถูกต้อง ต้องอยู่ระหว่าง 0 ถึง 366 วัน' },
-          400
-        )
-      }
-      return jsonResponse({ ok: true, employee: { id: EMPLOYEE_ID, isActive: true } })
-    })
-
-    await wrapper.find(`#quota-${TYPE_SICK}`).setValue('')
-    await wrapper.findAll('button').find((button) => button.text().includes('บันทึกโควตาวันลา')).trigger('click')
-    await settle()
-
-    expect(wrapper.text()).toContain('จำนวนวันไม่ถูกต้อง')
-    expect(wrapper.text()).toContain('ตรวจสอบค่าที่กรอกแล้วลองบันทึกอีกครั้ง')
-    wrapper.unmount()
-  })
-})
+// The HR side (read and save one employee's year) moved with the employee page
+// into EmployeeDirectoryManager; tests/hr-employee-manager.test.js covers it.

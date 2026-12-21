@@ -141,7 +141,7 @@ describe('HR home menu stack', () => {
     expect(counter(wrapper)).toContain('1 จาก 3')
 
     await stepButton(wrapper, 'เมนูถัดไป').trigger('click')
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
     await stepButton(wrapper, 'เมนูถัดไป').trigger('click')
     expect(cardName(wrapper)).toBe('วันหยุด')
     // Last wraps to first.
@@ -180,13 +180,27 @@ describe('HR home menu stack', () => {
     wrapper.unmount()
   })
 
+  it('keeps a pre-merge /hr/employees choice as the merged employee page, in place', async () => {
+    H.profile = { profile: { hrMenuShortcuts: ['/hr/leave/holidays', '/hr/employees', '/hr/employees/manage'] } }
+    stubMatchMedia()
+    const wrapper = await mountHome()
+
+    // The old list card becomes the merged page; the duplicate collapses.
+    expect(counter(wrapper)).toContain('1 จาก 2')
+    expect(cardName(wrapper)).toBe('วันหยุด')
+    await stepButton(wrapper, 'เมนูถัดไป').trigger('click')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
+    expect(cardLink(wrapper).attributes('href')).toBe('/hr/employees/manage')
+    wrapper.unmount()
+  })
+
   it('opens the menu when the card is tapped', async () => {
     stubMatchMedia()
     const wrapper = await mountHome()
 
     expect(cardLink(wrapper).attributes('href')).toBe('/hr/leave')
     await stepButton(wrapper, 'เมนูถัดไป').trigger('click')
-    expect(cardLink(wrapper).attributes('href')).toBe('/hr/employees')
+    expect(cardLink(wrapper).attributes('href')).toBe('/hr/employees/manage')
 
     // The card is one link and its foot row states the action.
     expect(wrapper.find('.deck-foot').text()).toContain('ไปที่เมนูนี้')
@@ -217,7 +231,7 @@ describe('HR home menu stack', () => {
     const wrapper = await mountHome()
 
     await swipe(wrapper, { from: 120, to: 60 })
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
 
     await swipe(wrapper, { from: 60, to: 120 })
     expect(cardName(wrapper)).toBe('ใบลาทั้งหมด')
@@ -281,7 +295,7 @@ describe('HR home menu stack', () => {
     expect(cardName(wrapper)).toBe('ใบลาทั้งหมด')
     await vi.advanceTimersByTimeAsync(50)
     await settle()
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
     // Still exactly one pending step, never a second timer.
     expect(vi.getTimerCount()).toBe(1)
 
@@ -305,13 +319,13 @@ describe('HR home menu stack', () => {
     // What a tap leaves behind: a mouseenter with no matching mouseleave.
     wrapper.find('.hero').element.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
     await waitCycle()
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
 
     // A real mouse hover pauses the chain...
     await wrapper.find('.deck').trigger('pointerenter', { pointerType: 'mouse' })
     await waitCycle()
     await waitCycle()
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
 
     // ...and leaving resumes it.
     await wrapper.find('.deck').trigger('pointerleave', { pointerType: 'mouse' })
@@ -332,11 +346,11 @@ describe('HR home menu stack', () => {
 
     expect(vi.getTimerCount()).toBe(0)
     await stepButton(wrapper, 'เมนูถัดไป').trigger('click')
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
 
     await vi.advanceTimersByTimeAsync(CYCLE_MS * 2)
     await settle()
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
     expect(vi.getTimerCount()).toBe(0)
     wrapper.unmount()
   })
@@ -350,7 +364,7 @@ describe('HR home menu stack', () => {
     expect(vi.getTimerCount()).toBe(0)
 
     await swipe(wrapper, { from: 120, to: 60 })
-    expect(cardName(wrapper)).toBe('รายชื่อพนักงาน')
+    expect(cardName(wrapper)).toBe('จัดการข้อมูลพนักงาน')
     expect(wrapper.find('.swipe-hint').exists()).toBe(false)
     expect(window.sessionStorage.getItem(HINT_KEY)).toBe('1')
     wrapper.unmount()

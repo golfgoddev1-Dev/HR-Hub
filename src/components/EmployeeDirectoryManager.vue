@@ -1,6 +1,6 @@
 <script setup>
 import AppLoader from './AppLoader.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getCached } from '../lib/data-cache.js'
 import {
   SHARED_TTL_MS,
@@ -18,6 +18,9 @@ const props = defineProps({
   // department/position editor.
   full: { type: Boolean, default: false },
 })
+
+// HR only: the meeting controller shares this component and never downloads it.
+const HrEmployeeExportDialog = defineAsyncComponent(() => import('./HrEmployeeExportDialog.vue'))
 
 const MIN_SEARCH_LENGTH = 2
 const SEARCH_DEBOUNCE_MS = 300
@@ -59,6 +62,195 @@ const saveErrors = ref({})
 const saveMessage = ref('')
 
 let detailSeq = 0
+
+// ---- Export (HR only): the picker owns its own request and errors -----------
+const exportOpen = ref(false)
+const exportNote = ref('')
+
+function openExport() {
+  exportNote.value = ''
+  exportOpen.value = true
+}
+
+/** What the dialog reports after a file is saved; the dialog owns its errors. */
+function onExported({ count, truncated }) {
+  if (count === null) {
+    exportNote.value = 'ส่งออกไฟล์แล้ว'
+    return
+  }
+  exportNote.value = truncated
+    ? `ส่งออก ${count} รายการแรกแล้ว แต่ยังไม่ครบ กรุณาใช้คำค้นให้แคบลงแล้วส่งออกอีกครั้ง`
+    : `ส่งออก ${count} รายการแล้ว`
+}
+
+// ---- Full national ID (HR only), for the employee whose editor is open -----
+const REVEAL_ERROR = 'ไม่สามารถแสดงเลขบัตรประชาชนได้'
+const revealedId = ref('')
+const revealing = ref(false)
+const revealError = ref('')
+
+// Audit-only action: one POST that the API counts as one access for the day.
+// detailSeq changes whenever the editor opens or closes, so a late answer can
+// never paint one person's number on another person's editor.
+async function revealNationalId() {
+  if (!selected.value || revealing.value || revealedId.value) return
+  const seq = detailSeq
+  const employeeId = selected.value.id
+  revealing.value = true
+  revealError.value = ''
+  try {
+    const response = await fetch(
+      `/api/hr/employees/${encodeURIComponent(employeeId)}/reveal-national-id`,
+      { method: 'POST', credentials: 'same-origin' }
+    )
+    const data = await response.json().catch(() => ({}))
+    if (seq !== detailSeq) return
+    if (!response.ok || data.ok !== true) {
+      revealError.value = typeof data.message === 'string' ? data.message : REVEAL_ERROR
+      return
+    }
+    revealedId.value = String(data.nationalId ?? '')
+  } catch {
+    if (seq === detailSeq) revealError.value = REVEAL_ERROR
+  } finally {
+    if (seq === detailSeq) revealing.value = false
+  }
+}
+
+// ---- Leave quota (HR only): one value per leave type, for one year ---------
+const QUOTA_LOAD_ERROR = 'โหลดโควตาวันลาไม่สำเร็จ กรุณาลองใหม่'
+const QUOTA_SAVE_ERROR = 'บันทึกโควตาวันลาไม่สำเร็จ กรุณาลองใหม่'
+const QUOTA_DAYS_ERROR = 'จำนวนวันต้องอยู่ระหว่าง 0 ถึง 366 วัน และเพิ่มทีละครึ่งวัน'
+const QUOTA_READ_FIX = 'ตรวจสอบการเชื่อมต่อแล้วลองโหลดอีกครั้ง'
+const QUOTA_SAVE_FIX = 'ตรวจสอบค่าที่กรอกแล้วลองบันทึกอีกครั้ง'
+
+const currentYear = new Date().getFullYear()
+const quotaYears = [currentYear - 2, currentYear - 1, currentYear, currentYear + 1, currentYear + 2]
+const quotaOpen = ref(false)
+const quotaYear = ref(currentYear)
+const quotaRows = ref([])
+const quotaLoaded = ref(false)
+const quotaLoading = ref(false)
+const quotaSaving = ref(false)
+const quotaError = ref('')
+const quotaFix = ref('')
+const quotaNotice = ref('')
+
+// An empty value is allowed: it means "no quota" and clears the row. A value
+// must be a whole or half day inside the same range the Worker accepts.
+const quotaValid = computed(() =>
+  quotaRows.value.every((row) => {
+    if (row.days === '' || row.days === null || row.days === undefined) return true
+    const days = Number(row.days)
+    if (Number.isFinite(days) === false) return false
+    if (days < 0 || days > 366) return false
+    return Number.isInteger(days * 2)
+  })
+)
+
+function quotaFormRows(results) {
+  return (Array.isArray(results) ? results : []).map((row) => ({
+    leaveTypeId: row.leaveTypeId,
+    name: row.name,
+    days: row.quota === null || row.quota === undefined ? '' : Number(row.quota),
+  }))
+}
+
+async function readQuotas() {
+  if (!selected.value) return
+  const seq = detailSeq
+  const employeeId = selected.value.id
+  quotaLoading.value = true
+  quotaError.value = ''
+  quotaFix.value = ''
+  quotaNotice.value = ''
+  try {
+    const response = await fetch(
+      `/api/hr/employees/${encodeURIComponent(employeeId)}/leave-quotas?year=${quotaYear.value}`,
+      { credentials: 'same-origin' }
+    )
+    const data = await response.json().catch(() => ({}))
+    if (seq !== detailSeq) return
+    if (!response.ok || data.ok !== true) {
+      quotaError.value = typeof data.message === 'string' ? data.message : QUOTA_LOAD_ERROR
+      quotaFix.value = QUOTA_READ_FIX
+      quotaRows.value = []
+      return
+    }
+    quotaRows.value = quotaFormRows(data.results)
+    quotaLoaded.value = true
+  } catch {
+    if (seq !== detailSeq) return
+    quotaError.value = QUOTA_LOAD_ERROR
+    quotaFix.value = QUOTA_READ_FIX
+    quotaRows.value = []
+  } finally {
+    if (seq === detailSeq) quotaLoading.value = false
+  }
+}
+
+async function saveQuotas() {
+  if (!selected.value || quotaSaving.value || !quotaValid.value) return
+  const seq = detailSeq
+  const employeeId = selected.value.id
+  quotaSaving.value = true
+  quotaError.value = ''
+  quotaFix.value = ''
+  quotaNotice.value = ''
+  try {
+    const quotas = quotaRows.value.map((row) => ({
+      leaveTypeId: row.leaveTypeId,
+      days: row.days === '' || row.days === null || row.days === undefined ? null : Number(row.days),
+    }))
+    const response = await fetch(
+      `/api/hr/employees/${encodeURIComponent(employeeId)}/leave-quotas`,
+      {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: quotaYear.value, quotas }),
+      }
+    )
+    const data = await response.json().catch(() => ({}))
+    if (seq !== detailSeq) return
+    if (!response.ok || data.ok !== true) {
+      quotaError.value = typeof data.message === 'string' ? data.message : QUOTA_SAVE_ERROR
+      quotaFix.value = QUOTA_SAVE_FIX
+      return
+    }
+    quotaRows.value = quotaFormRows(data.results)
+    quotaNotice.value = 'บันทึกโควตาวันลาแล้ว'
+  } catch {
+    if (seq !== detailSeq) return
+    quotaError.value = QUOTA_SAVE_ERROR
+    quotaFix.value = QUOTA_SAVE_FIX
+  } finally {
+    if (seq === detailSeq) quotaSaving.value = false
+  }
+}
+
+// The section is closed until asked for, so opening an editor costs no quota
+// request; the first expand for this person reads the current year.
+function toggleQuota() {
+  quotaOpen.value = !quotaOpen.value
+  if (quotaOpen.value && !quotaLoaded.value && !quotaLoading.value) readQuotas()
+}
+
+/** Everything that belongs to one opened employee, back to its empty state. */
+function resetEmployeeExtras() {
+  revealedId.value = ''
+  revealing.value = false
+  revealError.value = ''
+  quotaOpen.value = false
+  quotaYear.value = currentYear
+  quotaRows.value = []
+  quotaLoaded.value = false
+  quotaLoading.value = false
+  quotaSaving.value = false
+  quotaError.value = ''
+  quotaFix.value = ''
+  quotaNotice.value = ''
+}
 
 function emptyForm() {
   return {
@@ -226,6 +418,7 @@ async function openEmployee(item) {
   const seq = ++detailSeq
   selected.value = { ...item }
   form.value = formFromEmployee(item)
+  resetEmployeeExtras()
   saveError.value = ''
   saveErrors.value = {}
   saveMessage.value = ''
@@ -255,18 +448,22 @@ async function openEmployee(item) {
   }
 }
 
+// Either save in flight (the employee or the leave quota) keeps the editor open.
+const busy = computed(() => saving.value || quotaSaving.value)
+
 function closeEditor() {
-  if (saving.value) return
+  if (busy.value) return
   editorOpen.value = false
 }
 
 // The row is cleared only after the dialog has finished closing, so the card
 // does not vanish before the closing animation ends.
 function onDialogClosed() {
-  if (saving.value || editorOpen.value) return
+  if (busy.value || editorOpen.value) return
   detailSeq += 1
   selected.value = null
   form.value = emptyForm()
+  resetEmployeeExtras()
   saveError.value = ''
   saveErrors.value = {}
   detailError.value = ''
@@ -277,7 +474,7 @@ function onDialogClosed() {
 // flight must never be abandoned half way, so those requests are ignored.
 function onDialogModel(value) {
   if (!value) {
-    if (saving.value) return
+    if (busy.value) return
     closeEditor()
     return
   }
@@ -287,7 +484,7 @@ function onDialogModel(value) {
 const canSave = computed(() => {
   if (
     !selected.value ||
-    saving.value ||
+    busy.value ||
     detailLoading.value ||
     detailError.value ||
     !hasCatalog.value
@@ -481,6 +678,15 @@ onBeforeUnmount(() => {
       <p v-if="searching" class="tip">กำลังค้นหา…</p>
       <p v-if="searchError" class="inline-error" role="alert">{{ searchError }}</p>
       <p v-if="saveMessage" class="inline-ok" role="status">{{ saveMessage }}</p>
+
+      <!-- The export follows the search above: 2 letters or more narrows the file. -->
+      <div v-if="props.full" class="toolbar">
+        <button type="button" class="btn btn-ghost export-open" @click="openExport">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span>
+          <span>ส่งออก Excel</span>
+        </button>
+        <p v-if="exportNote" class="tip export-status" role="status">{{ exportNote }}</p>
+      </div>
     </section>
 
     <section v-if="results.length" class="card">
@@ -602,7 +808,7 @@ onBeforeUnmount(() => {
     <v-dialog
       :model-value="editorOpen"
       max-width="560"
-      :persistent="saving"
+      :persistent="busy"
       @update:model-value="onDialogModel"
       @after-leave="onDialogClosed"
     >
@@ -617,7 +823,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="dialog-close"
-            :disabled="saving"
+            :disabled="busy"
             aria-label="ปิด"
             @click="closeEditor"
           >
@@ -635,11 +841,30 @@ onBeforeUnmount(() => {
               <dt>รหัสพนักงาน</dt>
               <dd class="code">{{ selected.employeeCode || '—' }}</dd>
             </div>
-            <div v-if="props.full && selected.nationalIdMasked" class="who-row">
+            <div v-if="props.full && !detailLoading && !detailError" class="who-row">
               <dt>เลขบัตรประชาชน</dt>
-              <dd class="code">{{ selected.nationalIdMasked }}</dd>
+              <dd class="who-id">
+                <span class="code">{{ revealedId || selected.nationalIdMasked || 'ไม่พร้อมแสดง' }}</span>
+                <button
+                  v-if="selected.nationalIdMasked && !revealedId"
+                  type="button"
+                  class="btn btn-ghost btn-small reveal-btn"
+                  :disabled="revealing || busy"
+                  @click="revealNationalId"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                  <span>{{ revealing ? 'กำลังแสดง…' : 'ดูเลขเต็ม' }}</span>
+                </button>
+                <span v-if="revealedId" class="who-note">
+                  การดูเลขเต็มถูกนับเป็นการเข้าถึงหนึ่งครั้งในวันนี้
+                </span>
+                <span v-else-if="!selected.nationalIdMasked" class="who-note">
+                  รายการนี้ยังไม่มีเลขบัตรที่เข้ารหัสด้วยกุญแจของระบบปัจจุบัน
+                </span>
+              </dd>
             </div>
           </dl>
+          <p v-if="revealError" class="inline-error" role="alert">{{ revealError }}</p>
 
           <AppLoader v-if="detailLoading" label="กำลังโหลดข้อมูลพนักงาน…" />
           <p v-else-if="detailError" class="inline-error" role="alert">{{ detailError }}</p>
@@ -782,10 +1007,93 @@ onBeforeUnmount(() => {
           <p class="note">{{ props.full ? FULL_SAVE_NOTE : LIMITED_SAVE_NOTE }}</p>
 
           <p v-if="saveError" class="inline-error" role="alert">{{ saveError }}</p>
+
+          <!-- Leave quota: closed until asked for, saved on its own button, so the
+               profile save below never sends quota values and vice versa. An empty
+               value is a real answer (no quota), not zero days. -->
+          <section
+            v-if="props.full && !detailLoading && !detailError"
+            class="quota"
+            aria-labelledby="quota-toggle"
+          >
+            <h3 class="quota-heading">
+              <button
+                id="quota-toggle"
+                type="button"
+                class="quota-toggle"
+                :aria-expanded="quotaOpen ? 'true' : 'false'"
+                aria-controls="quota-panel"
+                @click="toggleQuota"
+              >
+                <span>โควตาวันลา</span>
+                <span class="material-symbols-outlined quota-chevron" aria-hidden="true">chevron_right</span>
+              </button>
+            </h3>
+
+            <div v-if="quotaOpen" id="quota-panel" class="quota-panel">
+              <div class="quota-year-row">
+                <label class="quota-year-label" for="quota-year">ปี (ค.ศ.)</label>
+                <select
+                  id="quota-year"
+                  v-model.number="quotaYear"
+                  class="quota-year"
+                  :disabled="quotaLoading || quotaSaving"
+                  @change="readQuotas"
+                >
+                  <option v-for="year in quotaYears" :key="year" :value="year">{{ year }}</option>
+                </select>
+              </div>
+
+              <AppLoader v-if="quotaLoading" label="กำลังโหลดโควตาวันลา…" />
+
+              <template v-else>
+                <p v-if="quotaRows.length === 0 && !quotaError" class="tip">ยังไม่มีประเภทการลาในระบบ</p>
+
+                <div v-else-if="quotaRows.length" class="quota-list">
+                  <div v-for="row in quotaRows" :key="row.leaveTypeId" class="quota-row">
+                    <label class="quota-name" :for="`quota-${row.leaveTypeId}`">
+                      {{ row.name || 'ไม่ระบุประเภท' }}
+                    </label>
+                    <input
+                      :id="`quota-${row.leaveTypeId}`"
+                      v-model="row.days"
+                      class="quota-input"
+                      type="number"
+                      min="0"
+                      max="366"
+                      step="0.5"
+                      inputmode="decimal"
+                      :disabled="quotaSaving"
+                    />
+                    <span class="quota-unit">วัน</span>
+                  </div>
+                </div>
+
+                <p v-if="quotaRows.length" class="tip">เว้นว่างเพื่อไม่กำหนดโควตา ใส่ได้ 0–366 วัน เพิ่มทีละครึ่งวัน</p>
+                <p v-if="!quotaValid" class="inline-error" role="alert">{{ QUOTA_DAYS_ERROR }}</p>
+                <p v-if="quotaNotice" class="inline-ok" role="status">{{ quotaNotice }}</p>
+                <div v-if="quotaError" class="quota-error" role="alert">
+                  <p class="inline-error">{{ quotaError }}</p>
+                  <p v-if="quotaFix" class="tip">{{ quotaFix }}</p>
+                </div>
+
+                <div v-if="quotaRows.length" class="quota-actions">
+                  <button
+                    type="button"
+                    class="btn btn-ghost"
+                    :disabled="quotaSaving || saving || !quotaValid"
+                    @click="saveQuotas"
+                  >
+                    {{ quotaSaving ? 'กำลังบันทึก…' : 'บันทึกโควตาวันลา' }}
+                  </button>
+                </div>
+              </template>
+            </div>
+          </section>
         </div>
 
         <div class="dialog-actions">
-          <button type="button" class="btn btn-ghost" :disabled="saving" @click="closeEditor">
+          <button type="button" class="btn btn-ghost" :disabled="busy" @click="closeEditor">
             ยกเลิก
           </button>
           <button type="button" class="btn btn-primary" :disabled="!canSave" @click="saveEmployee">
@@ -794,6 +1102,14 @@ onBeforeUnmount(() => {
         </div>
       </v-card>
     </v-dialog>
+
+    <HrEmployeeExportDialog
+      v-if="props.full"
+      :open="exportOpen"
+      :query="query"
+      @close="exportOpen = false"
+      @exported="onExported"
+    />
   </div>
 </template>
 
@@ -1167,10 +1483,185 @@ onBeforeUnmount(() => {
   font-size: 14px;
 }
 
+/* --- export, full national ID and leave quota (HR only) ------------------ */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 16px;
+}
+
+.toolbar .export-status {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.export-open,
+.reveal-btn {
+  gap: 8px;
+}
+
+.export-open .material-symbols-outlined,
+.reveal-btn .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.who-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.who-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.quota {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.quota-heading {
+  margin: 0;
+}
+
+.quota-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--ink);
+  font-family: 'Prompt', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--motion-release) ease;
+}
+
+.quota-chevron {
+  flex: none;
+  font-size: 22px;
+  color: var(--accent-deep);
+  transition: transform var(--motion-release) ease;
+}
+
+.quota-toggle[aria-expanded='true'] .quota-chevron {
+  transform: rotate(90deg);
+}
+
+.quota-panel {
+  padding: 8px 4px 0;
+}
+
+.quota-year-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.quota-year-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.quota-year {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: 'Prompt', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.quota-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.quota-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+}
+
+.quota-name {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.quota-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-input:disabled,
+.quota-year:disabled {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.quota-unit {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.quota-error .inline-error,
+.quota-error .tip {
+  margin-top: 8px;
+}
+
+.quota-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 .btn:focus-visible,
 .dialog-close:focus-visible,
 .field input:focus-visible,
 .field select:focus-visible,
+.quota-toggle:focus-visible,
+.quota-year:focus-visible,
+.quota-input:focus-visible,
 .rename-input:focus-visible {
   outline: var(--motion-focus-width) solid var(--motion-focus);
   outline-offset: var(--motion-focus-offset);
@@ -1258,6 +1749,18 @@ onBeforeUnmount(() => {
 
   .btn-primary:hover:not(:disabled) {
     background: var(--accent-deep);
+  }
+
+  .quota-toggle:hover {
+    box-shadow: inset 0 0 0 1px var(--control-line);
+  }
+}
+
+/* Reduced motion: the chevron lands on its final angle with no turn. */
+@media (prefers-reduced-motion: reduce) {
+  .quota-toggle,
+  .quota-chevron {
+    transition: none;
   }
 }
 

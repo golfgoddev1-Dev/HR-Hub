@@ -26,7 +26,6 @@ export function leaveNavItems() {
 export function hrNavItems() {
   return [
     { label: 'หน้าหลัก', to: '/hr', icon: 'home' },
-    { label: 'รายชื่อพนักงาน', to: '/hr/employees', icon: 'groups' },
     { label: 'นำเข้าพนักงาน', to: '/hr/employees/import', icon: 'upload_file' },
     { label: 'จัดการข้อมูลพนักงาน', to: '/hr/employees/manage', icon: 'edit' },
     { label: 'จัดการรหัสผ่านพนักงาน', to: '/hr/employees/password', icon: 'password' },
@@ -71,7 +70,8 @@ export function adminNavItems() {
 // the desktop menu renders, so the two presentations can never drift apart.
 export const DOCK_PRIMARY_PATHS = Object.freeze({
   employee: ['/leave', '/leave/new', '/leave/calendar', '/profile'],
-  hr: ['/hr', '/hr/employees', '/hr/leave', '/hr/leave/holidays'],
+  // /hr/employees only redirects now, so the tab points at the page it lands on.
+  hr: ['/hr', '/hr/employees/manage', '/hr/leave', '/hr/leave/holidays'],
   meeting_controller: [
     '/meeting/controller',
     '/meeting/controller/qr',

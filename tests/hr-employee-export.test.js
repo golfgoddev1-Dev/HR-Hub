@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readSource } from './helpers/read-source.js'
 
 const COMPONENT_PATH = 'src/components/HrEmployeeExportDialog.vue'
-const PAGE_SOURCE = readSource('src/pages/HrEmployeesPage.vue')
+// The finder that opens the picker is the merged employee page's manager.
+const PAGE_SOURCE = readSource('src/components/EmployeeDirectoryManager.vue')
 const SOURCE = readSource(COMPONENT_PATH)
 const STYLES = [...SOURCE.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
   .map((match) => match[1])
@@ -295,12 +296,13 @@ describe('HR employee export dialog', () => {
   })
 })
 
-describe('the page keeps its finder contract', () => {
+describe('the finder keeps its contract', () => {
   it('adds the opener as a button and the picker as its own component', () => {
-    expect(PAGE_SOURCE).toContain('class="export-link"')
-    expect(PAGE_SOURCE).toContain('import HrEmployeeExportDialog from')
+    expect(PAGE_SOURCE).toContain('class="btn btn-ghost export-open" @click="openExport"')
+    expect(PAGE_SOURCE).toContain("defineAsyncComponent(() => import('./HrEmployeeExportDialog.vue'))")
     expect(PAGE_SOURCE).toContain('<HrEmployeeExportDialog')
-    // The page itself still has no checkbox, select or extra request.
-    expect(PAGE_SOURCE).not.toMatch(/<select|type="checkbox"|type="radio"/)
+    expect(PAGE_SOURCE).toContain(':query="query"')
+    // The column checkboxes live only in the picker.
+    expect(PAGE_SOURCE).not.toMatch(/type="checkbox"|type="radio"/)
   })
 })

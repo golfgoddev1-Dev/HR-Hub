@@ -15,7 +15,12 @@ describe('canOpenPath', () => {
   it('gives HR its own tools but not /admin', () => {
     expect(canOpenPath('hr', '/hr/leave')).toBe(true)
     expect(canOpenPath('hr', '/hr/leave/approvers')).toBe(true)
-    expect(canOpenPath('hr', '/hr/employees/abc')).toBe(true)
+    expect(canOpenPath('hr', '/hr/employees/manage')).toBe(true)
+    expect(canOpenPath('hr', '/hr/employees/import')).toBe(true)
+    expect(canOpenPath('hr', '/hr/employees/password')).toBe(true)
+    // The employee detail page is gone, and so is the prefix that opened it.
+    expect(canOpenPath('hr', '/hr/employees/abc')).toBe(false)
+    expect(canOpenPath('hr', '/leave/hr/requests/abc')).toBe(true)
     expect(canOpenPath('hr', '/admin')).toBe(false)
   })
 

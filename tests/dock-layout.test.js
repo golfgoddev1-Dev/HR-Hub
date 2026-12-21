@@ -103,13 +103,13 @@ describe('phone tab bar', () => {
     const hr = dockPrimaryItems('hr', navSections({ role: 'hr' }))
     expect(hr.map((item) => item.to)).toEqual([
       '/hr',
-      '/hr/employees',
+      '/hr/employees/manage',
       '/hr/leave',
       '/hr/leave/holidays',
     ])
     expect(hr.map((item) => item.label)).toEqual([
       'หน้าหลัก',
-      'รายชื่อพนักงาน',
+      'จัดการข้อมูลพนักงาน',
       'ใบลาทั้งหมด',
       'วันหยุด',
     ])

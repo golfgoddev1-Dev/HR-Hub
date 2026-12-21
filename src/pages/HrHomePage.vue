@@ -1,5 +1,5 @@
 <script setup>
-// The HR desk: who the page is for, the menus this person pinned, and the three
+// The HR desk: who the page is for, the menus this person pinned, and the two
 // everyday tasks. The pinned menus are a card stack because they are a short,
 // personal list; the task rows below stay exactly what they were.
 //
@@ -21,22 +21,17 @@ const LOAD_SUGGESTION = 'ยังใช้เมนูตัวอย่าง�
 
 const cards = [
   {
-    to: '/hr/employees',
-    icon: 'groups',
-    title: 'รายชื่อพนักงาน',
-    description: 'ค้นหาพนักงานด้วยชื่อหรือรหัสพนักงาน (อย่างน้อย 2 ตัวอักษร) และเปิดดูข้อมูลรายคน',
+    to: '/hr/employees/manage',
+    icon: 'edit',
+    title: 'จัดการข้อมูลพนักงาน',
+    description:
+      'ค้นหาพนักงานด้วยชื่อหรือรหัส (อย่างน้อย 2 ตัวอักษร) แก้ข้อมูลรายคน กำหนดโควตาวันลา และส่งออก Excel',
   },
   {
     to: '/hr/employees/import',
     icon: 'upload_file',
     title: 'นำเข้าพนักงาน',
     description: 'อัปโหลดไฟล์ .xlsx หรือ .csv ตรวจตัวอย่างก่อนบันทึก และดาวน์โหลดแม่แบบไฟล์',
-  },
-  {
-    to: '/hr/employees/manage',
-    icon: 'edit',
-    title: 'จัดการข้อมูลพนักงาน',
-    description: 'เปลี่ยนแผนกและตำแหน่งของพนักงานรายคน และเปลี่ยนชื่อรายการแผนกหรือตำแหน่งที่ใช้ร่วมกัน',
   },
 ]
 
@@ -238,7 +233,7 @@ onBeforeUnmount(() => {
       <p v-if="shortcutError" class="deck-error">{{ shortcutError }}</p>
     </section>
 
-    <!-- The work: three rows, not three equal boxes. Each row is one link. -->
+    <!-- The work: one row per task, not equal boxes. Each row is one link. -->
     <nav class="menu" aria-label="งานของฝ่ายบุคคล">
       <div class="menu-head">
         <h2 class="menu-title">งานประจำวัน</h2>

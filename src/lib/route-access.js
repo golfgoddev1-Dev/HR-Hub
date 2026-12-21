@@ -51,8 +51,10 @@ export const allowedPathsByRole = {
 export const employeeSelfPaths = ['/leave', '/leave/new', '/leave/rules', '/profile']
 
 // Detail pages carry an id in the path, so exact-path matching is not enough.
+// The employee detail page (/hr/employees/:id) is gone; its children above are
+// exact paths, so only the leave request prefix remains.
 export const allowedPrefixesByRole = {
-  hr: ['/hr/employees/', '/leave/hr/requests/'],
+  hr: ['/leave/hr/requests/'],
 }
 
 // Where a signed-in user goes when a page is not theirs.

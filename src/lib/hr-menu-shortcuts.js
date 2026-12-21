@@ -10,20 +10,24 @@ export const MAX_SHORTCUTS = 5
 export const MIN_SHORTCUTS = 1
 
 // Nothing saved means the system default, in this order. These are real HR
-// navigation routes: "ใบลาทั้งหมด" (/hr/leave), "รายชื่อพนักงาน" (/hr/employees)
-// and "วันหยุด" (/hr/leave/holidays).
+// navigation routes: "ใบลาทั้งหมด" (/hr/leave), "จัดการข้อมูลพนักงาน"
+// (/hr/employees/manage) and "วันหยุด" (/hr/leave/holidays).
 export const DEFAULT_HR_MENU_SHORTCUTS = Object.freeze([
   '/hr/leave',
-  '/hr/employees',
+  '/hr/employees/manage',
   '/hr/leave/holidays',
 ])
+
+// "รายชื่อพนักงาน" (/hr/employees) merged into /hr/employees/manage. A choice
+// saved before the merge keeps its card at the same position instead of
+// silently disappearing.
+const RENAMED_ROUTES = Object.freeze({ '/hr/employees': '/hr/employees/manage' })
 
 /** One plain-Thai line per HR menu: what opens, in the user's words. */
 const DESCRIPTIONS = Object.freeze({
   '/hr': 'ภาพรวมงานของฝ่ายบุคคล',
-  '/hr/employees': 'ค้นหาพนักงานด้วยชื่อหรือรหัส และเปิดดูข้อมูลรายคน',
   '/hr/employees/import': 'อัปโหลดรายชื่อพนักงานจากไฟล์ Excel หรือ CSV',
-  '/hr/employees/manage': 'แก้แผนก ตำแหน่ง และรายชื่อที่ใช้ร่วมกัน',
+  '/hr/employees/manage': 'ค้นหา แก้ข้อมูลพนักงาน กำหนดโควตาวันลา และส่งออก Excel',
   '/hr/employees/password': 'ออกรหัสผ่านชั่วคราวให้พนักงานรายคน',
   '/hr/leave': 'ดูใบลาทุกใบ กรองตามสถานะและแผนก',
   '/hr/leave/backdated': 'คีย์ใบลาย้อนหลังให้พนักงาน',
@@ -62,7 +66,8 @@ export function normaliseHrShortcuts(value) {
   if (!Array.isArray(value)) return []
   const seen = new Set()
   const routes = []
-  for (const entry of value) {
+  for (const raw of value) {
+    const entry = typeof raw === 'string' ? (RENAMED_ROUTES[raw] ?? raw) : raw
     if (typeof entry !== 'string' || !BY_ROUTE.has(entry) || seen.has(entry)) continue
     seen.add(entry)
     routes.push(entry)

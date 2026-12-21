@@ -1,7 +1,7 @@
 <script setup>
 // The export picker: three columns travel in every file, the rest are chosen
-// here. It lives outside HrEmployeesPage.vue on purpose — the finder keeps its
-// one search and one request, and this dialog owns the only checkboxes.
+// here. It lives outside EmployeeDirectoryManager.vue on purpose — the finder
+// keeps its one search and one request, and this dialog owns the only checkboxes.
 //
 // The file is built by the Worker (GET /api/hr/employees/export), so nothing of
 // xlsx enters the page chunk. The request carries column keys, never headings

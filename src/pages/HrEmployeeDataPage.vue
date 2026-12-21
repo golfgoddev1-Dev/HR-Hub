@@ -10,17 +10,17 @@ import EmployeeDirectoryManager from '../components/EmployeeDirectoryManager.vue
         <div class="head-copy">
           <h1 class="title">จัดการข้อมูลพนักงาน</h1>
           <p class="sub">
-            แก้ไขข้อมูลส่วนตัวของพนักงานรายคน ทั้งรหัสพนักงาน ชื่อ-นามสกุล เลขบัตรประชาชน
-            อีเมล เบอร์โทร แผนก ตำแหน่ง และสถานะ
+            ค้นหาพนักงานแล้วกดแก้ไข เพื่อแก้ข้อมูลส่วนตัว ดูเลขบัตรประชาชนเต็ม
+            และกำหนดโควตาวันลารายปี หรือส่งออกรายชื่อเป็นไฟล์ Excel
           </p>
           <p class="audit">
             <span class="material-symbols-outlined" aria-hidden="true">history</span>
-            <span>การแก้ไขทุกครั้งจะถูกบันทึกไว้ในประวัติระบบ</span>
+            <span>การแก้ไขและการดูเลขบัตรเต็มทุกครั้งจะถูกบันทึกไว้ในประวัติระบบ</span>
           </p>
         </div>
-        <RouterLink to="/hr/employees" class="link">
-          <span class="material-symbols-outlined" aria-hidden="true">groups</span>
-          ไปที่รายชื่อพนักงาน
+        <RouterLink to="/hr/employees/import" class="link">
+          <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+          นำเข้าข้อมูลพนักงาน
         </RouterLink>
       </div>
 

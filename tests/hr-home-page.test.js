@@ -148,7 +148,8 @@ function mountPage() {
   return mount(HrHomePage, { global: { stubs: { RouterLink: RouterLinkStub } } })
 }
 
-const TARGETS = ['/hr/employees', '/hr/employees/import', '/hr/employees/manage']
+// /hr/employees merged into /hr/employees/manage, so two task rows remain.
+const TARGETS = ['/hr/employees/manage', '/hr/employees/import']
 
 // Every ink the page puts on glass or on an opaque fill, against the worst-case
 // backdrop. Large text could pass at 3:1, but every pair here is held to 4.5:1.
@@ -174,17 +175,18 @@ describe('HR home page', () => {
     const wrapper = mountPage()
     expect(wrapper.findAll('h1')).toHaveLength(1)
     expect(wrapper.find('main.page').exists()).toBe(true)
-    expect(wrapper.findAll('a.task')).toHaveLength(3)
-    expect(wrapper.findAll('.task-title')).toHaveLength(3)
+    expect(wrapper.findAll('a.task')).toHaveLength(2)
+    expect(wrapper.findAll('.task-title')).toHaveLength(2)
   })
 
-  it('keeps the three link targets exactly as they were', () => {
+  it('keeps the two link targets, with no row for the removed list page', () => {
     const declared = [...PAGE_SOURCE.matchAll(/^\s*to: '([^']+)',$/gm)].map((match) => match[1])
     expect(declared).toEqual(TARGETS)
 
     const wrapper = mountPage()
     const rendered = wrapper.findAll('a.task').map((link) => link.attributes('href'))
     expect(rendered).toEqual(TARGETS)
+    expect(rendered).not.toContain('/hr/employees')
 
     // No raw href, and the only dynamic navigation targets are the task-row loop
     // and the pinned-menu card that sits above it.
@@ -293,7 +295,7 @@ describe('HR home page', () => {
     const wrapper = mountPage()
     expect(wrapper.text()).toContain('หน้าหลัก')
     expect(wrapper.text()).toContain('งานประจำวัน')
-    expect(wrapper.findAll('.task-desc')).toHaveLength(3)
+    expect(wrapper.findAll('.task-desc')).toHaveLength(2)
   })
 
   it('makes the whole row the tap target', () => {

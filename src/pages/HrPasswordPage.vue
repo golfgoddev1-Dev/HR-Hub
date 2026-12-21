@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
             ค่าที่สร้างจะแสดงเพียงครั้งเดียว เมื่อออกจากหน้านี้หรือโหลดใหม่จะไม่แสดงอีก
           </p>
         </div>
-        <RouterLink to="/hr/employees" class="back">← กลับไปรายชื่อพนักงาน</RouterLink>
+        <RouterLink to="/hr/employees/manage" class="back">← กลับไปจัดการข้อมูลพนักงาน</RouterLink>
       </div>
 
       <p v-if="copyNotice" class="notice">{{ copyNotice }}</p>
