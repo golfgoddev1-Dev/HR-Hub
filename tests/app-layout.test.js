@@ -200,6 +200,7 @@ describe('persistent shell route', () => {
       '/admin/permissions',
       '/admin/audit',
       '/admin/health',
+      '/admin/supabase',
       '/admin/sessions',
       '/admin/settings',
       '/:pathMatch(.*)*',

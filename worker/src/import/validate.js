@@ -47,11 +47,6 @@ export function asText(value) {
   return String(value ?? "").trim();
 }
 
-/** True when every cell of the row is empty after trimming. */
-export function isBlankRow(cells) {
-  return cells.every((cell) => asText(cell) === "");
-}
-
 /** True when the value starts with a spreadsheet formula trigger character. */
 export function isFormulaRisk(value) {
   const text = asText(value);

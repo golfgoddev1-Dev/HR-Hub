@@ -224,6 +224,11 @@ export const router = createRouter({
           meta: { requiresAuth: true, role: 'system_admin' },
         },
         {
+          path: '/admin/supabase',
+          component: page(() => import('./pages/AdminSupabaseStatusPage.vue')),
+          meta: { requiresAuth: true, role: 'system_admin' },
+        },
+        {
           path: '/admin/sessions',
           component: page(() => import('./pages/AdminSessionsPage.vue')),
           meta: { requiresAuth: true, role: 'system_admin' },

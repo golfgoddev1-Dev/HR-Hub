@@ -25,22 +25,6 @@ export const DECISION_EMAIL_PERMANENT_REASONS = Object.freeze(["config", "invali
 
 const DECISION_EMAIL_JOB_KINDS = new Set(Object.values(DECISION_EMAIL_KINDS));
 
-export const DECISION_EMAIL_JOB_COLUMNS =
-  "id,leave_request_id,recipient_employee_id,kind,decision,status,attempts,created_at,sent_at";
-
-/** The idempotency key of one job, in the same shape the unique index uses. */
-export function decisionEmailJobKey(job = {}) {
-  return [job.leaveRequestId, job.recipientEmployeeId, job.kind, job.decision]
-    .map((value) => String(value ?? ""))
-    .join("|");
-}
-
-/** "retry" or "drop" for one relay failure reason. Unknown is upstream. */
-export function decisionEmailRetryDecision(reason) {
-  if (DECISION_EMAIL_PERMANENT_REASONS.includes(reason)) return "drop";
-  return "retry";
-}
-
 function sleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);

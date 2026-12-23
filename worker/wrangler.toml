@@ -5,6 +5,9 @@ preview_urls = false
 
 # At least one month old at time of writing (2026-10-30).
 compatibility_date = "2026-09-01"
+# Smaller script (780 KB -> 427 KB), faster cold start. Exported names, such as
+# the Durable Object classes, are unchanged; no code reads a function's .name.
+minify = true
 
 # Workers Free allows 5 cron triggers per account. Deployed set:
 #   0 1,9,17 * * *   keep-alive (Phase 4b), 00:00 / 08:00 / 16:00 Asia/Bangkok

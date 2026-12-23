@@ -29,9 +29,6 @@ export const EMPLOYEES_TABLE = "employees";
 export const LEAVE_TYPES_TABLE = "leave_types";
 export const DEPARTMENTS_TABLE = "departments";
 
-export const APPROVAL_TOKEN_COLUMNS =
-  "id,leave_request_id,approver_employee_id,nonce_hash,created_at,expires_at,used_at,invalidated_at,created_by";
-
 export const APPROVAL_REQUEST_COLUMNS =
   "id,request_code,employee_id,approver_id,leave_type_id,other_type_detail,start_date,end_date,days,return_date,return_time,status,ot_option,shift_option_code,shift_end_override,reason,has_medical_certificate,created_at";
 

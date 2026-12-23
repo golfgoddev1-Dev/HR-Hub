@@ -161,3 +161,29 @@ test("cutoffs are ten minutes and twenty-four hours back", () => {
   assert.equal(cutoffs.failedSince, "2026-11-26T05:00:00.000Z");
   assert.deepEqual(queueFilters(cutoffs).overdue[1], ["created_at", "lt", cutoffs.overdueBefore]);
 });
+
+// GET /api/admin/supabase-status shares the guard and the fake above.
+function getStatus(token = ADMIN_TOKEN) {
+  const env = { SUPABASE_URL: "https://fake.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "key-secret" };
+  const headers = token ? { Cookie: `hr_session=${token}` } : {};
+  return app.request("https://fake.local/api/admin/supabase-status", { headers }, env);
+}
+
+test("supabase-status: 401/403 without probing, 200 carries only key, state and ms", async (t) => {
+  const fake = await createFake({});
+  t.after(() => fake.restore());
+
+  assert.equal((await getStatus("")).status, 401);
+  assert.equal((await getStatus(HR_TOKEN)).status, 403);
+  const probed = (table) => ["employees", "health", "websocket", ""].includes(table);
+  const before = fake.calls.length;
+
+  const response = await getStatus();
+  const text = await response.text();
+  assert.equal(response.status, 200);
+  assert.ok(!text.includes("key-secret") && !text.includes("fake.supabase.co"));
+  const body = JSON.parse(text);
+  assert.deepEqual(body.services.map((s) => s.key), ["postgres", "auth", "realtime", "gateway"]);
+  for (const s of body.services) assert.deepEqual(Object.keys(s).sort(), ["key", "ms", "state"]);
+  assert.ok(fake.calls.slice(before).some((call) => probed(call.table)));
+});

@@ -197,8 +197,6 @@ export function computeLeave({ startDate, endDate, shift, otOption, holidays } =
   };
 }
 
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
 function bangkokDateStamp(now) {
   return dateFormat("en-CA", {
     timeZone: "Asia/Bangkok",
@@ -230,18 +228,6 @@ export function requestCodeSequence(code, prefix) {
   if (/^\d{1,9}$/.test(digits) === false) return 0;
   const parsed = Number(digits);
   return Number.isSafeInteger(parsed) ? parsed : 0;
-}
-
-/**
- * LV-YYYYMMDD-XXXXXX: random suffix from the platform CSPRNG. Kept for the
- * older callers and tests; the routes now use the per-day sequence above.
- */
-export function buildRequestCode(now = new Date()) {
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  let suffix = "";
-  for (const byte of bytes) suffix += CODE_ALPHABET[byte % CODE_ALPHABET.length];
-  return `LV-${bangkokDateStamp(now)}-${suffix}`;
 }
 
 /** "อื่นๆ" is the only type that needs a free-text description. */

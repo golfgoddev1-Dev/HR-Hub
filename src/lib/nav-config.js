@@ -57,6 +57,7 @@ export function adminNavItems() {
     { label: 'สิทธิ์ผู้ใช้', to: '/admin/permissions', icon: 'manage_accounts' },
     { label: 'ประวัติการใช้งาน', to: '/admin/audit', icon: 'history' },
     { label: 'สถานะการส่งแจ้งเตือน', to: '/admin/health', icon: 'sync' },
+    { label: 'สถานะ Supabase', to: '/admin/supabase', icon: 'insights' },
     { label: 'เซสชันผู้ใช้', to: '/admin/sessions', icon: 'security' },
     { label: 'ตั้งค่าระบบ', to: '/admin/settings', icon: 'settings' },
     { label: 'เปลี่ยน PIN', to: '/change-pin', icon: 'password' },

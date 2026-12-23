@@ -1,9 +1,10 @@
 // Admin routes, mounted at /api/admin by src/app.js.
 //
-// Five parts:
+// Six parts:
 // - /overview, a read-only summary of database counts (no rows, no audit);
 // - /audit, a read-only, paged view of audit_logs without its detail column;
 // - /health, read-only counts of the push and email send queues;
+// - /supabase-status, up/slow/down and latency of Postgres, Auth, Realtime and the API gateway;
 // - /sessions, who is signed in and which accounts are PIN-locked, with a
 //   per-session sign-out and a per-account unlock (each writes one audit row);
 // - /permissions, where a system_admin searches one employee and sets the four
@@ -32,6 +33,7 @@ import {
   approverReactivation,
 } from "../leave-approvers.js";
 import { HEALTH_QUEUES, healthCutoffs, queueFilters } from "../admin-health.js";
+import { probeSupabase } from "../supabase-status.js";
 import { SECURITY_POLICY, shapeLeaveSettings } from "../admin-settings.js";
 import { readLeaveSettings } from "../leave-settings.js";
 import {
@@ -437,6 +439,22 @@ admin.get("/health", async (c) => {
     return c.json({ ok: true, checkedAt: now.toISOString(), queues }, 200);
   } catch (error) {
     logError("admin health read failed", error);
+    return c.json({ ok: false, message: MESSAGE.saveError }, 500);
+  }
+});
+
+// --- GET /api/admin/supabase-status ------------------------------------------
+// Four parallel probes (database, auth, realtime, gateway), one subrequest each.
+
+admin.get("/supabase-status", async (c) => {
+  const denied = await guard(c);
+  if (denied) return denied.response;
+
+  try {
+    const services = await probeSupabase(c.env);
+    return c.json({ ok: true, checkedAt: new Date().toISOString(), services }, 200);
+  } catch (error) {
+    logError("admin supabase status failed", error);
     return c.json({ ok: false, message: MESSAGE.saveError }, 500);
   }
 });

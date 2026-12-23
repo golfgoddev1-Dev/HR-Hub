@@ -110,6 +110,10 @@ const DYNAMIC_ICON_BINDINGS = {
     count: 1,
     icons: ['check_circle', 'pending', 'error'],
   },
+  'src/pages/AdminSupabaseStatusPage.vue|STATES[status.services[meta.key].state].icon': {
+    count: 1,
+    icons: ['check_circle', 'pending', 'error'],
+  },
   'src/pages/AdminPage.vue|stat.icon': {
     count: 1,
     icons: ['groups', 'pending_actions', 'how_to_reg', 'event_busy'],

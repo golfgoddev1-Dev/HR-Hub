@@ -42,7 +42,7 @@ export const allowedPathsByRole = {
     '/leave/calendar',
   ],
   // The overview, the permission screen, the audit log, the queue health, the sessions and the settings; all system_admin only.
-  system_admin: ['/admin', '/admin/permissions', '/admin/audit', '/admin/health', '/admin/sessions', '/admin/settings', '/change-pin'],
+  system_admin: ['/admin', '/admin/permissions', '/admin/audit', '/admin/health', '/admin/supabase', '/admin/sessions', '/admin/settings', '/change-pin'],
 }
 
 // Pages any active employee may open with any login role, so the "งานของฉัน"

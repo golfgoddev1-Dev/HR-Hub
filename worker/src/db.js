@@ -86,6 +86,16 @@ export function createDb(env) {
     return constraint === null ? { code } : { code, constraint };
   }
 
+  /** The Error thrown by reads: status, code and constraint name, never the body. */
+  async function requestError(response, message) {
+    const failure = await readError(response);
+    const error = new Error(message);
+    error.status = response.status;
+    error.code = failure.code;
+    if (failure.constraint) error.constraint = failure.constraint;
+    return error;
+  }
+
   /**
    * GET rows. `single` uses limit=1 and returns the first row or null (never the
    * vnd.pgrst.object header, which answers 406 for zero rows).
@@ -105,14 +115,7 @@ export function createDb(env) {
       headers: headers(),
       signal: timeoutSignal(DB_TIMEOUT_MS),
     });
-    if (!response.ok) {
-      const failure = await readError(response);
-      const error = new Error("postgrest request failed");
-      error.status = response.status;
-      error.code = failure.code;
-      if (failure.constraint) error.constraint = failure.constraint;
-      throw error;
-    }
+    if (!response.ok) throw await requestError(response, "postgrest request failed");
 
     const data = await response.json().catch(() => null);
     if (single) return Array.isArray(data) && data.length > 0 ? data[0] : null;
@@ -324,14 +327,7 @@ export function createDb(env) {
       headers: requestHeaders,
       signal: timeoutSignal(DB_TIMEOUT_MS),
     });
-    if (!response.ok) {
-      const failure = await readError(response);
-      const error = new Error("postgrest count failed");
-      error.status = response.status;
-      error.code = failure.code;
-      if (failure.constraint) error.constraint = failure.constraint;
-      throw error;
-    }
+    if (!response.ok) throw await requestError(response, "postgrest count failed");
 
     const total = countFromContentRange(response.headers.get("Content-Range"));
     if (total === null) throw new Error("postgrest count missing");

@@ -5,7 +5,6 @@
 
 import { addIsoDays, isIsoDate } from './leave-calendar.js'
 
-export const DAY_PANEL_BREAKPOINT = 768
 export const DAY_PANEL_EMPTY = 'ไม่มีผู้ลาในวันนี้'
 export const EMPTY_DEPARTMENT = 'ไม่ระบุแผนก'
 const TIME_ZONE = 'Asia/Bangkok'

@@ -241,6 +241,20 @@ function stubFor(session) {
         })
       )
     }
+    if (path === '/api/admin/supabase-status') {
+      return route.fulfill(
+        json({
+          ok: true,
+          checkedAt: '2026-12-23T05:00:00.000Z',
+          services: [
+            { key: 'postgres', state: 'ok', ms: 42 },
+            { key: 'auth', state: 'slow', ms: 1800 },
+            { key: 'realtime', state: 'ok', ms: 95 },
+            { key: 'gateway', state: 'down', ms: 5000 },
+          ],
+        })
+      )
+    }
     if (path === '/api/admin/audit') {
       const actor = { fullName: 'ผู้ดูแล ระบบ', employeeCode: 'ADM001' }
       return route.fulfill(
@@ -314,6 +328,7 @@ const ROUTES = [
   { path: '/admin/permissions', session: ADMIN },
   { path: '/admin/audit', session: ADMIN },
   { path: '/admin/health', session: ADMIN },
+  { path: '/admin/supabase', session: ADMIN },
   { path: '/admin/sessions', session: ADMIN },
   { path: '/admin/settings', session: ADMIN },
   { path: '/leave/hr/requests/req-1/print', session: HR, name: '/leave/hr/requests/:id/print' },
