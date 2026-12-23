@@ -42,6 +42,12 @@ async function check() {
   }
 }
 
+// Tallest bucket fills the bar; a non-empty bucket is never thinner than 1 unit.
+function barHeight(all, n) {
+  const max = Math.max(...all, 1)
+  return n === 0 ? 0 : Math.max((n / max) * 16, 1)
+}
+
 onMounted(() => {
   stopRefresh = startAutoRefresh(check)
 })
@@ -74,6 +80,19 @@ onBeforeUnmount(() => stopRefresh())
             <h2 class="service">{{ meta.title }}</h2>
             <p class="note">{{ meta.note }}</p>
           </div>
+          <div v-if="meta.usage && status.usage.state === 'ok'" class="usage">
+            <svg class="bars" viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true">
+              <rect
+                v-for="(n, i) in status.usage.bars[meta.usage]"
+                :key="i"
+                :x="(i * 60) / status.usage.bars[meta.usage].length"
+                :width="Math.max(60 / status.usage.bars[meta.usage].length - 0.6, 0.4)"
+                :y="16 - barHeight(status.usage.bars[meta.usage], n)"
+                :height="barHeight(status.usage.bars[meta.usage], n)"
+              />
+            </svg>
+            <p class="usage-n">{{ status.usage.totals[meta.usage].toLocaleString('th-TH') }} ครั้งใน 1 ชั่วโมง</p>
+          </div>
           <p class="ms">{{ status.services[meta.key].ms }}<span class="unit"> ms</span></p>
           <p class="status" role="status">
             <span class="material-symbols-outlined status-icon" aria-hidden="true">
@@ -84,6 +103,10 @@ onBeforeUnmount(() => stopRefresh())
         </li>
       </ul>
     </section>
+
+    <p v-if="status?.usage.state === 'error'" class="hint" role="status">
+      ดึงจำนวนการเรียกไม่ได้ (รหัส {{ status.usage.status }}) ตรวจโทเค็น SUPABASE_MANAGEMENT_TOKEN ของ worker
+    </p>
 
     <div class="actions">
       <button type="button" class="recheck" :disabled="loading" @click="check">
@@ -186,7 +209,7 @@ onBeforeUnmount(() => stopRefresh())
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 16px;
   padding: 16px 0;
@@ -211,6 +234,25 @@ onBeforeUnmount(() => stopRefresh())
   line-height: 1.5;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
+}
+
+.usage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bars {
+  width: 120px;
+  height: 24px;
+  fill: var(--accent);
+}
+
+.usage-n {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-muted);
 }
 
 .ms {
@@ -301,6 +343,11 @@ onBeforeUnmount(() => stopRefresh())
 @media (max-width: 767px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .usage {
+    grid-column: 1 / -1;
+    align-items: flex-start;
   }
 
   .name {

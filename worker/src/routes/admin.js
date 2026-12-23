@@ -34,6 +34,7 @@ import {
 } from "../leave-approvers.js";
 import { HEALTH_QUEUES, healthCutoffs, queueFilters } from "../admin-health.js";
 import { probeSupabase } from "../supabase-status.js";
+import { readUsage } from "../supabase-usage.js";
 import { SECURITY_POLICY, shapeLeaveSettings } from "../admin-settings.js";
 import { readLeaveSettings } from "../leave-settings.js";
 import {
@@ -451,8 +452,8 @@ admin.get("/supabase-status", async (c) => {
   if (denied) return denied.response;
 
   try {
-    const services = await probeSupabase(c.env);
-    return c.json({ ok: true, checkedAt: new Date().toISOString(), services }, 200);
+    const [services, usage] = await Promise.all([probeSupabase(c.env), readUsage(c.env)]);
+    return c.json({ ok: true, checkedAt: new Date().toISOString(), services, usage }, 200);
   } catch (error) {
     logError("admin supabase status failed", error);
     return c.json({ ok: false, message: MESSAGE.saveError }, 500);

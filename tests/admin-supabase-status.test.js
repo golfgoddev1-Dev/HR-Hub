@@ -62,6 +62,15 @@ describe('readStatus', () => {
     expect(readStatus(reply()).services.auth).toEqual({ state: 'ok', ms: 42 })
   })
 
+  it('reads the hourly counts, and treats a missing or broken usage block as off', () => {
+    const withUsage = { ...reply(), usage: { state: 'ok', totals: { auth: 3, realtime: 1, rest: 15 }, series: [{ auth: 1, realtime: 0, rest: 5 }, { auth: 2, realtime: 1, rest: 10 }] } }
+    const read = readStatus(withUsage).usage
+    expect(read.totals.rest).toBe(15)
+    expect(read.bars.auth).toEqual([1, 2])
+    expect(readStatus(reply()).usage).toEqual({ state: 'off' })
+    expect(readStatus({ ...reply(), usage: { state: 'error', status: 403 } }).usage).toEqual({ state: 'error', status: 403 })
+  })
+
   it('rejects anything unusable instead of showing zeros', () => {
     expect(readStatus(null)).toBeNull()
     expect(readStatus({ ...reply(), ok: false })).toBeNull()

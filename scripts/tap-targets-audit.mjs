@@ -252,6 +252,7 @@ function stubFor(session) {
             { key: 'realtime', state: 'ok', ms: 95 },
             { key: 'gateway', state: 'down', ms: 5000 },
           ],
+          usage: { state: 'ok', totals: { auth: 12, realtime: 3, rest: 380 }, series: Array.from({ length: 12 }, (_, i) => ({ auth: i, realtime: i % 3, rest: i * 30 })) },
         })
       )
     }
