@@ -9,13 +9,13 @@ export const PROBE_TIMEOUT_MS = 5_000;
 /** An answer slower than this is "slow", not "down". Keep in step with src/lib/admin-supabase-status.js. */
 export const SLOW_MS = 1_500;
 
-// shortcut: Realtime and the gateway are judged by "answered below 500" (a
-// plain GET to the websocket path is refused with a 4xx by design), not by a
-// real subscription; upgrade if a subscribe-level check is ever needed.
+// Realtime must accept a real WebSocket handshake (101): a plain GET on that
+// path answers 500 even when the service is healthy.
+// shortcut: no channel is joined; add a join if delivery ever needs checking.
 export const PROBES = Object.freeze([
   { key: "postgres", path: "/rest/v1/employees?select=id&limit=1", method: "GET", okBelow: 300 },
   { key: "auth", path: "/auth/v1/health", method: "GET", okBelow: 300 },
-  { key: "realtime", path: "/realtime/v1/websocket", method: "GET", okBelow: 500 },
+  { key: "realtime", path: "/realtime/v1/websocket?vsn=1.0.0", method: "GET", okBelow: 102, upgrade: true },
   { key: "gateway", path: "/rest/v1/", method: "HEAD", okBelow: 300 },
 ]);
 
@@ -33,10 +33,18 @@ async function runProbe(baseUrl, apiKey, probe) {
   try {
     const response = await fetch(`${baseUrl}${probe.path}`, {
       method: probe.method,
-      headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}` },
+      // The key stays in headers, never in the URL, so it cannot end up in URL logs.
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${apiKey}`,
+        ...(probe.upgrade && { Upgrade: "websocket" }),
+      },
       signal: timeoutSignal(PROBE_TIMEOUT_MS),
     });
     await response.body?.cancel();
+    // An accepted socket is closed at once; only the handshake is measured.
+    response.webSocket?.accept();
+    response.webSocket?.close();
     const ms = Date.now() - started;
     return { key: probe.key, state: probeState(response.status, ms, probe.okBelow), ms };
   } catch {

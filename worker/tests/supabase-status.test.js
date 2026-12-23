@@ -17,7 +17,14 @@ test("probeState: ok, slow, down", () => {
 
 test("probeSupabase: one result per probe, no body or key leaks, errors become down", async () => {
   const original = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  let closed = false;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/realtime/")) {
+      assert.equal(init.headers.Upgrade, "websocket");
+      assert.ok(!String(input).includes("secret-key"));
+      // Node's Response cannot carry 101, so the handshake reply is a plain object.
+      return { status: 101, body: null, webSocket: { accept() {}, close() { closed = true; } } };
+    }
     if (String(input).includes("/auth/")) throw new Error("secret-key-in-message");
     return new Response("secret-body", { status: 200 });
   };
@@ -27,6 +34,8 @@ test("probeSupabase: one result per probe, no body or key leaks, errors become d
     assert.deepEqual(result.map((r) => r.key), PROBES.map((p) => p.key));
     assert.equal(result.find((r) => r.key === "auth").state, "down");
     assert.equal(result.find((r) => r.key === "postgres").state, "ok");
+    assert.equal(result.find((r) => r.key === "realtime").state, "ok");
+    assert.ok(closed);
     assert.ok(!JSON.stringify(result).includes("secret"));
     for (const r of result) assert.deepEqual(Object.keys(r).sort(), ["key", "ms", "state"]);
   } finally {
