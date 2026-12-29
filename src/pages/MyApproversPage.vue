@@ -40,10 +40,10 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <div class="head">
       <div>
-        <h1 class="title">ผู้อนุมัติของฉัน</h1>
+        <h1 class="form-title">ผู้อนุมัติของฉัน</h1>
         <p class="sub">ผู้ที่อนุมัติใบลาของคุณ และหัวหน้ากะของแผนกคุณ</p>
       </div>
     </div>
@@ -112,97 +112,96 @@ onMounted(load)
 .content {
   max-width: 960px;
   margin: 0 auto;
-  padding: 16px 0 48px;
+  padding: 28px 0 64px;
 }
 
 .head {
-  margin: 8px 4px 18px;
-}
-
-.title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 20px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 560px;
-  font-size: 13px;
+  margin: 4px 0 0;
+  max-width: 60ch;
+  font-size: 16px;
   line-height: 1.6;
-  color: #5c7176;
+  color: var(--ink-body);
 }
 
 .readonly-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
+  gap: 8px 12px;
   margin: 0 0 20px;
-  padding: 16px 18px;
-  border: 2px solid #b7791f;
-  border-radius: 14px;
-  background: #fff8e8;
+  padding: 16px 24px;
+  border: 1px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper-glass-strong);
 }
 
 .readonly-note p {
   margin: 0;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
-  color: #6b4300;
 }
 
 .readonly-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
-  /* 5.13:1 with white; the old #b7791f only reached 3.64:1. */
-  background: #98620f;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.hint,
 .empty {
-  font-size: 14px;
-  color: #5c7176;
-  padding: 8px 4px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-body);
 }
 
 .block {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  padding: 24px;
+  border-radius: 20px;
 }
 
 .section-title {
-  margin: 0 0 12px;
+  margin: 0 0 16px;
   font-size: 18px;
-  font-weight: 700;
-  color: #12343b;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.app-layout-inner .block > .section-title {
+  padding: 0;
 }
 
 .people {
   display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
 .person-card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
+  padding: 16px;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 16px 20px;
+  background: var(--paper-raised);
 }
 
 .person-name {
   margin: 0 0 12px;
   font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .rows {
@@ -213,7 +212,7 @@ onMounted(load)
 
 .row {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: baseline;
   justify-content: space-between;
   min-width: 0;
@@ -221,22 +220,28 @@ onMounted(load)
 
 .row dt {
   flex: 0 0 auto;
-  font-size: 12.5px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .row dd {
   margin: 0;
   min-width: 0;
   text-align: right;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: #12343b;
   overflow-wrap: anywhere;
 }
 
 .row dd.muted {
   font-weight: 500;
-  color: #5c7176;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 520px) {
+  .block,
+  .readonly-note {
+    padding: 16px;
+  }
 }
 </style>

@@ -16,6 +16,7 @@ import {
 } from '../lib/approval-history.js'
 import { errorTextOf, requestJson } from '../lib/shared-data.js'
 import LeaveRequestDetail from '../components/LeaveRequestDetail.vue'
+import SheetDialog from '../components/SheetDialog.vue'
 
 const LOAD_ERROR = 'โหลดประวัติการอนุมัติไม่สำเร็จ กรุณาลองใหม่'
 const DETAIL_ERROR = 'โหลดรายละเอียดใบลาไม่สำเร็จ กรุณาลองใหม่'
@@ -35,10 +36,10 @@ const hasMore = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
 
+const detailOpen = ref(false)
 const detail = ref(null)
 const detailError = ref('')
-const detailLoading = ref(false)
-const detailClose = ref(null)
+let detailCall = 0
 
 function daysText(row) {
   const days = Number(row.days)
@@ -82,60 +83,52 @@ function loadMore() {
 }
 
 async function openDetail(row) {
-  if (!row?.id || detailLoading.value) return
-  detailError.value = ''
+  if (!row?.id) return
+  const call = ++detailCall
   detail.value = null
-  detailLoading.value = true
+  detailError.value = ''
+  detailOpen.value = true
 
   try {
     const data = await requestJson(`/api/leave/requests/${encodeURIComponent(row.id)}`)
-    detail.value = data.request
-    requestAnimationFrame(() => detailClose.value?.focus())
+    if (call === detailCall) detail.value = data.request
   } catch (error) {
-    detailError.value = errorTextOf(error, DETAIL_ERROR)
-  } finally {
-    detailLoading.value = false
+    if (call === detailCall) detailError.value = errorTextOf(error, DETAIL_ERROR)
   }
 }
 
+/** A reply that lands after closing is dropped, so the sheet never reopens itself. */
 function closeDetail() {
-  detail.value = null
-  detailError.value = ''
-}
-
-function onDetailKeydown(event) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    closeDetail()
-  }
+  detailCall += 1
+  detailOpen.value = false
 }
 
 onMounted(load)
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <div class="head">
       <div>
-        <h1 class="title">ประวัติการอนุมัติ</h1>
+        <h1 class="form-title">ประวัติการอนุมัติ</h1>
         <p class="sub">ใบลาที่ตัดสินแล้ว · ไม่รวมใบลาที่รออนุมัติ</p>
       </div>
     </div>
 
     <form class="filters" aria-label="ตัวกรองประวัติการอนุมัติ" @submit.prevent="applyFilters">
       <label class="filter">
-        <span class="filter-label">ตั้งแต่วันที่</span>
-        <input v-model="filters.from" type="date" class="filter-input" />
+        <span class="form-label">ตั้งแต่วันที่</span>
+        <input v-model="filters.from" type="date" class="form-control" />
       </label>
 
       <label class="filter">
-        <span class="filter-label">ถึงวันที่</span>
-        <input v-model="filters.to" type="date" class="filter-input" />
+        <span class="form-label">ถึงวันที่</span>
+        <input v-model="filters.to" type="date" class="form-control" />
       </label>
 
       <label class="filter">
-        <span class="filter-label">การตัดสินใจ</span>
-        <select v-model="filters.decision" class="filter-input">
+        <span class="form-label">การตัดสินใจ</span>
+        <select v-model="filters.decision" class="form-control">
           <option value="all">ทั้งหมด</option>
           <option
             v-for="decision in HISTORY_DECISIONS.filter((value) => value !== 'all')"
@@ -148,17 +141,19 @@ onMounted(load)
       </label>
 
       <label class="filter filter-search">
-        <span class="filter-label">ค้นหาชื่อ</span>
+        <span class="form-label">ค้นหาชื่อ</span>
         <input
           v-model="filters.search"
           type="search"
-          class="filter-input"
+          class="form-control"
           maxlength="100"
           placeholder="ชื่อพนักงาน"
         />
       </label>
 
-      <button type="submit" class="apply-btn" :disabled="loading">ค้นหา</button>
+      <button type="submit" class="form-btn form-btn--primary" :disabled="loading">
+        {{ loading ? 'กำลังโหลด…' : 'ค้นหา' }}
+      </button>
     </form>
 
     <AppLoader v-if="loading && rows.length === 0" label="กำลังโหลด…" />
@@ -200,144 +195,63 @@ onMounted(load)
         </span>
       </button>
 
-      <button v-if="hasMore" type="button" class="more-btn" :disabled="loading" @click="loadMore">
+      <button v-if="hasMore" type="button" class="form-btn more-btn" :disabled="loading" @click="loadMore">
         {{ loading ? 'กำลังโหลด…' : 'โหลดเพิ่ม' }}
       </button>
     </section>
 
-    <p v-if="detailError" class="hint hint-error">{{ detailError }}</p>
-
-    <div v-if="detailLoading || detail" class="detail-layer">
-      <div class="detail-backdrop" aria-hidden="true" @click="closeDetail"></div>
-      <section
-        class="detail-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="รายละเอียดใบลา"
-        @keydown="onDetailKeydown"
-      >
-        <header class="detail-head">
-          <h2 class="detail-title">รายละเอียดใบลา</h2>
-          <button
-            ref="detailClose"
-            type="button"
-            class="detail-close"
-            aria-label="ปิด"
-            @click="closeDetail"
-          >
-            ปิด
-          </button>
-        </header>
-
-        <div class="detail-body">
-          <AppLoader v-if="detailLoading" label="กำลังโหลด…" />
-          <LeaveRequestDetail v-else-if="detail" :request="detail" />
-        </div>
-      </section>
-    </div>
+    <SheetDialog :open="detailOpen" title="รายละเอียดใบลา" @close="closeDetail">
+      <p v-if="detailError" class="form-error" role="alert">{{ detailError }}</p>
+      <LeaveRequestDetail v-else-if="detail" :request="detail" />
+      <AppLoader v-else label="กำลังโหลด…" />
+    </SheetDialog>
   </main>
 </template>
 
 <style scoped>
 .content {
-  padding: 8px 0 48px;
+  padding: 28px 0 64px;
 }
 
 .head {
-  margin-bottom: 12px;
-}
-
-.title {
-  margin: 0 0 4px;
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
+  margin-bottom: 20px;
 }
 
 .sub {
-  margin: 0;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+  gap: 16px;
   align-items: end;
-  margin-bottom: 14px;
-  padding: 12px;
-  border: 1px solid #e2e9e7;
-  border-radius: 14px;
-  background: #ffffff;
+  margin-bottom: 20px;
+  padding: 24px;
+  border-radius: 20px;
 }
 
 .filter {
-  display: grid;
-  gap: 4px;
   min-width: 0;
 }
 
-.filter-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #48615e;
-}
-
-.filter-input {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  box-sizing: border-box;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14px;
-}
-
-.apply-btn {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 10px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.apply-btn:disabled,
-.more-btn:disabled {
-  opacity: 0.65;
-  cursor: progress;
-}
-
-.filter-input:focus-visible,
-.apply-btn:focus-visible,
-.history-row:focus-visible,
-.more-btn:focus-visible,
-.detail-close:focus-visible {
-  outline: 3px solid #10504e;
-  outline-offset: 2px;
+/* A native date field is 2px taller than a select; one height keeps the row level. */
+.filter .form-control {
+  height: 50px;
 }
 
 .hint {
-  margin: 12px 4px;
-  font-size: 13px;
-  color: #5c7176;
-}
-
-.hint-error {
-  color: #a01b1b;
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-body);
 }
 
 .history {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .history-head {
@@ -347,16 +261,17 @@ onMounted(load)
 .history-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px 10px;
+  gap: 4px 12px;
   width: 100%;
   min-height: 44px;
-  padding: 12px;
-  border: 1px solid #e2e9e7;
-  border-radius: 12px;
-  background: #ffffff;
-  color: #12343b;
+  padding: 12px 16px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
 }
@@ -369,117 +284,43 @@ onMounted(load)
 .cell-when {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 2px 8px;
   grid-column: 1 / -1;
 }
 
-.when-date {
-  font-weight: 700;
-}
-
-.when-time {
-  color: #5c7176;
-}
-
+.when-date,
 .cell-name {
   font-weight: 700;
 }
 
+.when-time {
+  color: var(--ink-muted);
+}
+
 .decision {
   justify-self: start;
-  padding: 2px 8px;
+  align-self: start;
+  padding: 2px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .is-approved {
-  background: #e7f2f0;
-  color: #10504e;
+  background: #e6f4ec;
+  color: #1c6b3f;
 }
 
 .is-rejected {
   background: #fdecec;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .more-btn {
-  min-height: 44px;
-  margin-top: 6px;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #10504e;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.detail-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.detail-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(11, 28, 24, 0.45);
-}
-
-.detail-dialog {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: min(560px, 100%);
-  max-height: 80vh;
-  overflow: hidden;
-  border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 24px 60px -24px rgba(11, 28, 24, 0.55);
-}
-
-.detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid #e2e9e7;
-}
-
-.detail-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
-}
-
-.detail-close {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #f3f8f6;
-  color: #10504e;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.detail-body {
-  padding: 14px 16px 18px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  justify-self: center;
+  margin-top: 8px;
+  background: var(--paper);
 }
 
 @media (min-width: 768px) {
@@ -491,47 +332,47 @@ onMounted(load)
 
   .history-head {
     display: grid;
-    gap: 10px;
-    padding: 4px 12px;
-    font-size: 12px;
-    font-weight: 700;
-    color: #48615e;
-  }
-
-  .history-row {
-    gap: 10px;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--on-ink);
   }
 
   .cell-when {
     grid-column: auto;
     display: grid;
   }
-}
 
-@media (max-width: 767px) {
-  .detail-layer {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .detail-dialog {
-    width: 100%;
-    max-height: 80vh;
-    border-radius: 16px 16px 0 0;
+  .decision {
+    align-self: center;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .history-row,
-  .apply-btn,
-  .more-btn {
-    transition: none;
+@media (max-width: 520px) {
+  .filters {
+    padding: 16px;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .history-row:hover {
-    background: #f6faf9;
+    border-color: var(--ink);
+    background: var(--paper-raised);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .history-row {
+    transition: background-color var(--motion-release) ease, border-color var(--motion-release) ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-row {
+    transition: none;
   }
 }
 </style>

@@ -26,6 +26,7 @@ import { readSource } from './helpers/read-source.js'
 const PAGE = readSource(
   new URL('../src/pages/LeaveApprovalHistoryPage.vue', import.meta.url)
 )
+const SHEET = readSource('src/components/SheetDialog.vue')
 const ROUTER = readSource(new URL('../src/router.js', import.meta.url))
 
 describe('the default range', () => {
@@ -204,8 +205,9 @@ describe('the page', () => {
 
   it('renders the read-only detail in a dialog, but no reason in the list', () => {
     expect(PAGE).toContain('LeaveRequestDetail')
-    expect(PAGE).toContain('role="dialog"')
-    expect(PAGE).toContain('aria-modal="true"')
+    expect(PAGE).toContain('<SheetDialog')
+    expect(SHEET).toContain('role="dialog"')
+    expect(SHEET).toContain('aria-modal="true"')
     expect(PAGE).toContain('/api/leave/requests/')
 
     // The list row view and the page do not render a reason column.

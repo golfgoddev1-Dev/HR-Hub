@@ -18,6 +18,7 @@ import { readSource } from './helpers/read-source.js'
 const VIEW = readSource(
   new URL('../src/components/LeaveCalendarView.vue', import.meta.url)
 )
+const SHEET = readSource('src/components/SheetDialog.vue')
 const DETAIL = readSource(
   new URL('../src/components/LeaveRequestDetail.vue', import.meta.url)
 )
@@ -178,26 +179,29 @@ describe('the shared detail shape', () => {
 
 describe('the panel markup and behaviour', () => {
   it('is a modal dialog with a sticky header and a scrolling body', () => {
-    expect(VIEW).toContain('role="dialog"')
-    expect(VIEW).toContain('aria-modal="true"')
-    expect(VIEW).toContain('aria-labelledby="day-panel-title"')
-    expect(VIEW).toContain('class="day-panel-head"')
-    expect(VIEW).toContain('position: sticky')
-    expect(VIEW).toContain('max-height: 80vh')
-    expect(VIEW).toContain('overflow-y: auto')
+    expect(VIEW).toContain('<SheetDialog')
+    expect(SHEET).toContain('role="dialog"')
+    expect(SHEET).toContain('aria-modal="true"')
+    expect(SHEET).toContain(':aria-labelledby="titleId"')
+    // The head sits outside the scrolling body, so it never scrolls away.
+    expect(SHEET.indexOf('class="sheet-head"')).toBeLessThan(SHEET.indexOf('class="sheet-body"'))
+    expect(SHEET).toContain('max-height: 80vh')
+    expect(SHEET).toContain('overflow-y: auto')
   })
 
   it('is a bottom sheet below 768px and centred above it', () => {
-    const css = VIEW.slice(VIEW.indexOf('<style scoped>'))
+    const css = SHEET.slice(SHEET.indexOf('<style scoped>'))
     const phone = css.slice(css.indexOf('@media (max-width: 767px)'))
 
     expect(phone).toContain('align-items: flex-end')
-    expect(phone).toContain('border-radius: 16px 16px 0 0')
+    expect(phone).toContain('border-radius: 20px 20px 0 0')
     expect(css.slice(0, css.indexOf('@media (max-width: 767px)'))).toContain(
       'align-items: center'
     )
-    expect(css).toContain('prefers-reduced-motion: reduce')
-    expect(phone).toContain('animation: day-panel-rise')
+    // Motion is opt-in, so a reduced-motion visitor gets the finished sheet.
+    expect(css.indexOf('.sheet-enter-active')).toBeGreaterThan(
+      css.indexOf('@media (prefers-reduced-motion: no-preference)')
+    )
   })
 
   it('opens from a day cell without a network request', () => {
@@ -209,13 +213,12 @@ describe('the panel markup and behaviour', () => {
     expect(new Set(urls)).toEqual(new Set(['/api/leave/calendar']))
   })
 
-  it('closes on Escape and returns focus to the day cell', () => {
-    expect(VIEW).toContain("if (event.key === 'Escape')")
-    expect(VIEW).toContain('closeDayPanel()')
-    expect(VIEW).toContain('lastDayCell = cell ??')
-    expect(VIEW).toContain('target.focus()')
-    expect(VIEW).toContain('focus()')
-    expect(VIEW).toContain("if (event.key !== 'Tab') return")
+  it('closes through the shared sheet, whose focus rules are tested by behaviour', () => {
+    expect(VIEW).toContain('@close="closeDayPanel"')
+  })
+
+  it('opens one panel, not two, when an event inside a cell is chosen', () => {
+    expect(VIEW).toContain("closest?.('.fc-event:not(.holiday-event)')) return")
   })
 
   it('renders one phone pill instead of a floating badge or event dots', () => {
@@ -228,7 +231,9 @@ describe('the panel markup and behaviour', () => {
 
   it('keeps 44px targets and a visible focus ring', () => {
     expect(VIEW).toContain('min-height: 44px')
-    expect(VIEW).toContain('outline: 3px solid #10504e')
-    expect(VIEW).toContain('.day-panel-close:focus-visible')
+    expect(SHEET).toContain('min-height: 44px')
+    // The app-wide ring covers buttons; the grid cell is drawn by FullCalendar.
+    expect(VIEW).toContain(':deep(.fc .fc-daygrid-day:focus-visible)')
+    expect(VIEW).toContain('outline: 2px solid var(--ink)')
   })
 })

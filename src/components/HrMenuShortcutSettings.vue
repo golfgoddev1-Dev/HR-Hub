@@ -83,8 +83,8 @@ async function save() {
 
 <template>
   <section class="shortcuts" aria-labelledby="hr-menus-title">
-    <div class="head">
-      <h2 id="hr-menus-title" class="title">เมนูที่ใช้บ่อย</h2>
+    <div class="shortcuts-head">
+      <h2 id="hr-menus-title" class="shortcuts-title">เมนูที่ใช้บ่อย</h2>
       <p class="counter" data-shortcut-counter>
         เลือกแล้ว {{ selected.length }} จาก {{ MAX_SHORTCUTS }} เมนู
       </p>
@@ -130,7 +130,7 @@ async function save() {
     </ul>
 
     <div class="foot">
-      <button type="button" class="save" :disabled="!canSave" @click="save">
+      <button type="button" class="save form-btn form-btn--primary" :disabled="!canSave" @click="save">
         {{ saving ? 'กำลังบันทึก…' : 'บันทึกเมนูที่ใช้บ่อย' }}
       </button>
       <p v-if="notice" class="status" role="status">{{ notice }}</p>
@@ -144,19 +144,16 @@ async function save() {
 </template>
 
 <style scoped>
-/* Palette (this page is a plain white card, not glass):
-   #12343b ink 11.0:1 on white, #5c7176 secondary 5.0:1, #4338ca action 7.0:1,
-   #8b5cf6 focus ring only, #e0e8e6 border, #eef2ff chosen wash. */
 .shortcuts {
   --tap: 44px;
-  margin: 18px 0 0;
-  padding: 18px 20px;
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
+  margin: 20px 0 0;
+  padding: 24px;
+  background: var(--paper-glass-strong);
+  border: 1px solid var(--paper-edge);
+  border-radius: 20px;
 }
 
-.head {
+.shortcuts-head {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
@@ -164,18 +161,18 @@ async function save() {
   justify-content: space-between;
 }
 
-.title {
+.shortcuts-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
-  color: #12343b;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .counter {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: #5c7176;
+  color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -183,7 +180,7 @@ async function save() {
   margin: 6px 0 14px;
   font-size: 14px;
   line-height: 1.6;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .chosen {
@@ -200,8 +197,9 @@ async function save() {
   gap: 10px;
   min-height: var(--tap);
   padding: 6px 10px;
-  border-radius: 10px;
-  background: #eef2ff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-raised);
 }
 
 .chosen-index {
@@ -210,9 +208,9 @@ async function save() {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #ffffff;
-  color: #4338ca;
-  font-size: 12px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -222,12 +220,11 @@ async function save() {
   min-width: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .remove,
-.save,
 .choice {
   font-family: inherit;
   cursor: pointer;
@@ -237,17 +234,16 @@ async function save() {
   min-width: 72px;
   min-height: var(--tap);
   padding: 0 12px;
-  border: 1px solid #e0e8e6;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #a01b1b;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger);
   font-size: 13px;
   font-weight: 600;
 }
 
 .remove:disabled,
-.choice:disabled,
-.save:disabled {
+.choice:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -256,7 +252,7 @@ async function save() {
   margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .choices {
@@ -275,18 +271,18 @@ async function save() {
   width: 100%;
   min-height: var(--tap);
   padding: 10px 12px;
-  border: 1px solid #e0e8e6;
+  border: 1px solid var(--edge);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--paper-raised);
   text-align: left;
   transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease;
+    background-color var(--motion-release) ease,
+    border-color var(--motion-release) ease;
 }
 
 .choice.is-chosen {
-  background: #eef2ff;
-  border-color: #4338ca;
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .choice-copy {
@@ -298,20 +294,20 @@ async function save() {
 .choice-label {
   font-size: 15px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .choice-desc {
   font-size: 13px;
   line-height: 1.5;
-  color: #5c7176;
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
 .choice-mark {
   font-size: 13px;
   font-weight: 700;
-  color: #4338ca;
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -321,17 +317,6 @@ async function save() {
   align-items: center;
   gap: 12px;
   margin-top: 16px;
-}
-
-.save {
-  min-height: var(--tap);
-  padding: 0 18px;
-  border: 1px solid #4338ca;
-  border-radius: 12px;
-  background: #4f46e5;
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .status {
@@ -344,7 +329,7 @@ async function save() {
 .error {
   margin-top: 12px;
   padding: 12px 14px;
-  border: 1px solid #a01b1b;
+  border: 1px solid var(--danger);
   border-radius: 12px;
   background: #fdecec;
 }
@@ -353,7 +338,7 @@ async function save() {
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .error-fix {
@@ -363,26 +348,15 @@ async function save() {
   color: #7f1616;
 }
 
-.choice:focus-visible,
-.remove:focus-visible,
-.save:focus-visible {
-  outline: 2px solid #8b5cf6;
-  outline-offset: 2px;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .choice:hover {
-    border-color: #4338ca;
-  }
-
-  .save:hover {
-    background: #4338ca;
+    border-color: var(--ink);
   }
 }
 
 @media (max-width: 520px) {
   .shortcuts {
-    padding: 14px;
+    padding: 16px;
   }
 
   .choice {

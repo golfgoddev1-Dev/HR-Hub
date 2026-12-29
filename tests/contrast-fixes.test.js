@@ -133,12 +133,14 @@ describe('the control borders', () => {
 
   it('are on the calendar buttons', () => {
     const body = ruleBody(styles(CALENDAR), ':deep(.fc .fc-button-primary)')
-    expect(body).toContain(`border-color: ${BORDER}`)
+    expect(body).toContain('border-color: var(--edge)')
   })
 
   it('are on the notification switch outline', () => {
     const body = ruleBody(styles(SWITCH), '.notify-switch')
-    expect(body).toContain(`border: 1px solid ${BORDER}`)
+    expect(body).toContain('border: 1px solid var(--edge)')
+    // --edge on both paper fills.
+    for (const paper of ['#f1edeb', '#faf6f4']) expect(contrast('#8a8380', paper)).toBeGreaterThanOrEqual(3)
   })
 
   it('are on the import and export links', () => {

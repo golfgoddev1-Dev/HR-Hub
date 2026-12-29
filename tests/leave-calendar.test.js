@@ -100,7 +100,7 @@ describe('event presentation', () => {
     const pending = { employeeName: 'นาย ก', leaveTypeLabel: 'ลากิจ', status: 'pending' }
     expect(eventTitle(pending)).toContain(PENDING_LABEL)
     expect(eventTitle(pending)).toContain('ลากิจ')
-    expect(eventColors('pending').backgroundColor).toBe('#fef3c7')
+    expect(eventColors('pending').backgroundColor).toBe('#fff2df')
 
     const approved = { employeeName: 'นาย ก', leaveTypeLabel: 'ลากิจ', status: 'approved' }
     expect(eventTitle(approved)).not.toContain(PENDING_LABEL)

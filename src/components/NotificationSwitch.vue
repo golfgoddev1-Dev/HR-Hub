@@ -35,7 +35,7 @@ defineEmits(['toggle'])
 }
 
 .notify-state {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-muted);
   white-space: nowrap;
@@ -47,12 +47,10 @@ defineEmits(['toggle'])
   height: 26px;
   box-sizing: border-box;
   padding: 0;
-  /* 3.5:1 on the white panel; the old #cfdcda edge was 1.41:1. */
-  border: 1px solid #6f9085;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #dfe8e6;
+  background: #ddd5d2;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 /* The pill keeps its 46x26 paint; this transparent layer is the 44px tap area,
@@ -75,9 +73,8 @@ defineEmits(['toggle'])
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(18, 52, 59, 0.25);
-  transition: transform 0.2s ease;
+  background: var(--paper-raised);
+  box-shadow: 0 1px 3px rgba(33, 33, 33, 0.35);
 }
 
 .notify-switch-on .notify-thumb {
@@ -94,13 +91,19 @@ defineEmits(['toggle'])
   cursor: not-allowed;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .notify-switch {
+    transition: background-color var(--motion-release) ease, border-color var(--motion-release) ease;
+  }
+
+  .notify-thumb {
+    transition: transform var(--motion-release) var(--motion-ease);
+  }
+}
+
 @media (max-width: 360px) {
   .notify-control {
     gap: 6px;
-  }
-
-  .notify-state {
-    font-size: 11px;
   }
 }
 </style>

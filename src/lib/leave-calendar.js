@@ -12,8 +12,8 @@ export const MAX_RANGE_DAYS = 62
 export const NARROW_VIEW_WIDTH = 640
 export const MONTH_VIEW = 'dayGridMonth'
 
-export const APPROVED_COLOR = '#10504e'
-export const PENDING_COLOR = '#b45309'
+export const APPROVED_COLOR = '#1c6b3f'
+export const PENDING_COLOR = '#8a4b06'
 export const PENDING_LABEL = 'รออนุมัติ'
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
@@ -103,8 +103,8 @@ export function eventTitle(event = {}) {
 export function eventColors(status) {
   if (status === 'pending') {
     return {
-      backgroundColor: '#fef3c7',
-      borderColor: '#f59e0b',
+      backgroundColor: '#fff2df',
+      borderColor: '#b4690e',
       textColor: PENDING_COLOR,
     }
   }

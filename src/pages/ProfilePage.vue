@@ -46,10 +46,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <div class="head">
       <div>
-        <h1 class="title">ข้อมูลส่วนตัว</h1>
+        <h1 class="form-title">ข้อมูลส่วนตัว</h1>
         <p class="sub">ข้อมูลส่วนตัวของคุณเป็นแบบอ่านอย่างเดียว</p>
       </div>
     </div>
@@ -111,84 +111,66 @@ onMounted(() => {
 .content {
   max-width: 960px;
   margin: 0 auto;
-  padding: 16px 0 48px;
+  padding: 28px 0 64px;
 }
 
 .head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 24px;
   align-items: flex-start;
   justify-content: space-between;
-  margin: 8px 4px 18px;
-}
-
-.title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 6px;
+  margin-bottom: 20px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 560px;
-  font-size: 13px;
+  margin: 4px 0 0;
+  max-width: 60ch;
+  font-size: 16px;
   line-height: 1.6;
-  color: #5c7176;
+  color: var(--ink-body);
 }
 
 .readonly-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
-  margin: 0 0 16px;
-  padding: 16px 18px;
-  border: 2px solid #b7791f;
-  border-radius: 14px;
-  background: #fff8e8;
+  gap: 8px 12px;
+  margin: 0 0 20px;
+  padding: 16px 24px;
+  border: 1px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper-glass-strong);
 }
 
 .readonly-note p {
   margin: 0;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.6;
-  color: #6b4300;
 }
 
 .readonly-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
-  /* 5.13:1 with white; the old #b7791f only reached 3.64:1. */
-  background: #98620f;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.hint {
-  font-size: 14px;
-  color: #5c7176;
-  padding: 8px 4px;
-}
-
 .card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  padding: 18px 20px;
+  margin-top: 20px;
+  padding: 24px;
+  border-radius: 20px;
 }
 
 .rows {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px 24px;
   margin: 0;
-  grid-template-columns: 1fr;
 }
 
 .row {
@@ -196,32 +178,30 @@ onMounted(() => {
 }
 
 .row dt {
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .row dd {
   margin: 4px 0 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
   overflow-wrap: anywhere;
 }
 
 .row dd.muted {
   font-weight: 500;
-  /* Was #8b9c9a: 2.87:1 on the white card. */
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .flag {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 8px;
   padding: 2px 8px;
   border-radius: 999px;
   background: #fdecec;
-  color: #a01b1b;
-  font-size: 11px;
+  color: var(--danger);
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -232,16 +212,9 @@ onMounted(() => {
 }
 
 @media (max-width: 520px) {
-  .card {
-    padding: 14px;
-  }
-
-  .head {
-    flex-direction: column;
-  }
-
+  .card,
   .readonly-note {
-    padding: 14px;
+    padding: 16px;
   }
 }
 </style>

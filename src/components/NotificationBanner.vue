@@ -159,7 +159,7 @@ onMounted(detect)
   margin: 6px 0 0;
   font-size: 14px;
   line-height: 1.6;
-  color: #a01b1b;
+  color: var(--danger);
   overflow-wrap: anywhere;
 }
 
@@ -184,7 +184,7 @@ onMounted(detect)
 
 .notify-banner-btn {
   background: var(--ink);
-  color: #ffffff;
+  color: var(--on-ink);
 }
 
 @media (hover: hover) and (pointer: fine) {

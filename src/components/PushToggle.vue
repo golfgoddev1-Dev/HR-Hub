@@ -181,9 +181,9 @@ onMounted(async () => {
 .push-card {
   margin-bottom: 16px;
   padding: 16px 20px;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  background: #ffffff;
+  border: 1px solid var(--paper-edge);
+  border-radius: 20px;
+  background: var(--paper-glass-strong);
 }
 
 .push-copy {
@@ -193,15 +193,15 @@ onMounted(async () => {
 
 .push-title {
   margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .push-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
@@ -213,19 +213,19 @@ onMounted(async () => {
 
 .push-warning {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.55;
-  color: #a05b06;
+  color: #8a4b06;
 }
 
 .push-hint {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-muted);
 }
 
 .push-error {
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 @media (max-width: 360px) {

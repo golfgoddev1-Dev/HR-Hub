@@ -1046,7 +1046,7 @@ async function submitSetPin() {
 }
 
 .submit.ready:active {
-  transform: scale(0.99);
+  transform: scale(var(--motion-scale));
 }
 
 .spin {

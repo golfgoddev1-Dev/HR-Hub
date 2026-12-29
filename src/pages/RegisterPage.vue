@@ -986,7 +986,7 @@ onMounted(() => {
 }
 
 .submit-btn:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: scale(var(--motion-scale));
 }
 
 .submit-btn:focus-visible {

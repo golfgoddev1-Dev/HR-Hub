@@ -9,9 +9,9 @@ const VACATION_TIERS = [
 </script>
 
 <template>
-  <main class="content rules">
+  <main class="content rules paper-page">
     <div class="head">
-      <h1 class="title">กฎระเบียบและวินัยการลางาน</h1>
+      <h1 class="form-title">กฎระเบียบและวินัยการลางาน</h1>
       <p class="sub">อ่านให้เข้าใจก่อนยื่นใบลา สิทธิการลาทั้งหมดนับตามข้อกำหนดด้านล่างนี้</p>
     </div>
 
@@ -94,35 +94,20 @@ const VACATION_TIERS = [
 
 <style scoped>
 .rules {
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4338ca;
-  --wash: #eef2ff;
-
   max-width: 840px;
   margin: 0 auto;
-  padding: 24px 0 64px;
+  padding: 28px 0 64px;
   display: grid;
-  gap: 24px;
-  color: var(--ink);
-}
-
-.title {
-  margin: 0 0 8px;
-  font-family: 'Prompt', 'Sarabun', sans-serif;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.15;
+  gap: 20px;
   color: var(--ink);
 }
 
 .sub {
-  margin: 0;
-  max-width: 560px;
+  margin: 4px 0 0;
+  max-width: 60ch;
   font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .rule-list {
@@ -152,8 +137,8 @@ const VACATION_TIERS = [
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--wash);
-  color: var(--accent);
+  background: var(--ink);
+  color: var(--on-ink);
   font-family: 'Prompt', 'Sarabun', sans-serif;
   font-size: 20px;
   font-weight: 600;
@@ -171,7 +156,7 @@ const VACATION_TIERS = [
   font-family: 'Prompt', 'Sarabun', sans-serif;
   font-size: 20px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.35;
   color: var(--ink);
 }
 
@@ -188,7 +173,7 @@ const VACATION_TIERS = [
   font-size: 28px;
   font-weight: 600;
   line-height: 1.15;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .points {
@@ -231,8 +216,9 @@ const VACATION_TIERS = [
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--wash);
+  background: var(--paper-raised);
   font-size: 16px;
   color: var(--ink-body);
 }
@@ -256,16 +242,15 @@ const VACATION_TIERS = [
   font-weight: 600;
 }
 
-/* Text on its own fill: white on #4338ca 7.90:1, #334155 on #f1f5f9 9.45:1 */
 .pay-paid {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .pay-unpaid {
-  background: #f1f5f9;
+  background: var(--paper-raised);
   color: var(--ink-body);
-  border: 1px solid rgba(30, 27, 75, 0.35);
+  border: 1px solid var(--edge);
 }
 
 @media (max-width: 720px) {

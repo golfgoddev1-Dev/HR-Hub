@@ -1246,7 +1246,7 @@ async function submitLogin() {
 
 
 .submit.ready:active {
-  transform: translateY(0) scale(0.99);
+  transform: translateY(0) scale(var(--motion-scale));
 }
 
 

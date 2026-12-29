@@ -70,10 +70,10 @@ const requesterLine = computed(() => {
 .request-detail {
   display: grid;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid #e2e9e7;
-  border-radius: 12px;
-  background: #f6faf9;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
 }
 
 .request-head {
@@ -83,21 +83,21 @@ const requesterLine = computed(() => {
 
 .request-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .request-type {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: #12343b;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .request-person {
   margin: 0;
   font-size: 13px;
-  color: #48615e;
+  color: var(--ink-body);
   overflow-wrap: anywhere;
 }
 
@@ -106,28 +106,28 @@ const requesterLine = computed(() => {
   gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #ffffff;
+  padding: 12px 0;
+  border: solid var(--line);
+  border-width: 1px 0;
 }
 
 .request-fact dt {
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .request-fact dd {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .request-note {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.6;
-  color: #48615e;
+  color: var(--ink-body);
   overflow-wrap: anywhere;
 }
 </style>

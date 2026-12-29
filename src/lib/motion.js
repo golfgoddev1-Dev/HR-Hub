@@ -19,7 +19,7 @@ import { afterFirstPaint } from './after-first-paint.js'
 import { deviceHints, initialTier, prefersReducedMotion } from './background-quality.js'
 import { DURATION, EASE, ENTRANCE, LIFT, PRESS } from './motion-tokens.js'
 
-const PRESS_SELECTOR = 'button, .v-btn, .primary-link, [data-press]'
+const PRESS_SELECTOR = 'button, .v-btn, .primary-link, .form-btn, [data-press]'
 const LIFT_SELECTOR = '.card, .summary-item, .push-card'
 const FINE_POINTER = '(hover: hover) and (pointer: fine)'
 
@@ -199,9 +199,15 @@ export async function installUiMotion(
     return target.closest(selector)
   }
 
+  // The control under the finger. Release always lets this one go, because the
+  // pointer may be lifted somewhere else after a drag.
+  let pressed = null
+
   const onPointerDown = (event) => {
+    release()
     const control = closest(event, PRESS_SELECTOR)
-    if (!control) return
+    if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return
+    pressed = control
     tweened.add(control)
     try {
       gsap.to(control, {
@@ -215,8 +221,9 @@ export async function installUiMotion(
     }
   }
 
-  const release = (event) => {
-    const control = closest(event, PRESS_SELECTOR)
+  const release = () => {
+    const control = pressed
+    pressed = null
     if (!control) return
     try {
       gsap.to(control, {
@@ -224,6 +231,7 @@ export async function installUiMotion(
         duration: seconds(DURATION.release),
         ease: EASE.gsap,
         overwrite: 'auto',
+        clearProps: 'transform',
       })
     } catch {
       // Ignore: the control is back to its resting size in CSS.
@@ -265,6 +273,7 @@ export async function installUiMotion(
         duration: seconds(DURATION.hoverOut),
         ease: EASE.gsap,
         overwrite: 'auto',
+        clearProps: 'transform',
       })
     } catch {
       // Ignore.

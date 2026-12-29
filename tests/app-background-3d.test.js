@@ -1294,11 +1294,12 @@ describe('panel text tokens', () => {
     expect(contrast('#b3c2c0', '#ffffff')).toBeLessThan(4.5)
     expect(contrast('#9aa8a5', '#ffffff')).toBeLessThan(4.5)
 
-    expect(PROFILE_SOURCE).toContain('color: #5c7176')
-    expect(PROFILE_SOURCE).not.toContain('color: #8b9c9a')
-    expect(PROFILE_SOURCE).toContain('background: #98620f')
-    expect(MY_APPROVERS_SOURCE).toContain('background: #98620f')
-    expect(MY_APPROVERS_SOURCE).not.toContain('background: #b7791f')
+    // Phase 3 moved both pages onto the shared inks, which PANEL_PAIRS measures.
+    for (const source of [PROFILE_SOURCE, MY_APPROVERS_SOURCE]) {
+      expect(source).toContain('color: var(--ink-muted)')
+      expect(source).toContain('background: var(--ink);\n  color: var(--on-ink)')
+      expect(source).not.toMatch(/#8b9c9a|#b7791f/)
+    }
     expect(ADMIN_SOURCE).not.toContain('color: #94a5a7')
     expect(ADMIN_SOURCE).not.toContain('color: #7c8f93')
     expect(ADMIN_PERMISSIONS_SOURCE).not.toContain('color: #7c8f93')

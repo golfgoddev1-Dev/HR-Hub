@@ -20,7 +20,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <LeaveCalendarView v-if="ready" :is-hr="isHr" />
     <AppLoader v-else label="กำลังโหลด…" />
   </main>
@@ -30,10 +30,6 @@ onMounted(async () => {
 .content {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 0 64px;
-}
-
-.hint {
-  color: #5c7176;
+  padding: 28px 0 64px;
 }
 </style>

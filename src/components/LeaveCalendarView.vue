@@ -43,6 +43,7 @@ import {
   dayStatusCountsByDate,
 } from '../lib/leave-calendar-mobile.js'
 import LeaveRequestDetail from './LeaveRequestDetail.vue'
+import SheetDialog from './SheetDialog.vue'
 import { getCached } from '../lib/data-cache.js'
 import {
   DATA_KEYS,
@@ -83,10 +84,7 @@ const monthRange = ref({ from: '', to: '' })
 // Approved people per Bangkok day, computed by the Worker from the same rows.
 const dayCounts = ref({})
 const dayPanel = ref(null)
-const dayPanelEl = ref(null)
-const dayPanelClose = ref(null)
 const expandedRowId = ref('')
-let lastDayCell = null
 
 /** localStorage, or null when the browser refuses to hand it over. */
 function localStore() {
@@ -122,6 +120,17 @@ const rangeLabel = computed(() => {
   return formatThaiDateRange(from, to)
 })
 
+// The page title only carries the year; a phone has no other place that names the month.
+const monthLabel = computed(() => {
+  const { from } = monthRange.value
+  if (!from) return ''
+  return new Date(`${from}T00:00:00Z`).toLocaleDateString('th-TH-u-ca-buddhist', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+})
+
 const groupedDayRows = computed(() => groupDayRows(dayPanel.value?.rows ?? []))
 
 // Distinct approved and pending people per day, counted once per data load.
@@ -151,7 +160,7 @@ const options = computed(() => ({
   dayCellContent: isPhone.value ? renderPhoneDayCell : undefined,
   dayHeaderContent: isPhone.value ? renderPhoneWeekday : undefined,
   noEventsText: 'ไม่มีรายการลาในช่วงนี้',
-  headerToolbar: isPhone.value ? false : { left: 'prev,next today', center: 'title' },
+  headerToolbar: isPhone.value ? false : { left: 'prev,next today', center: 'title', right: '' },
   buttonText: {
     today: 'วันนี้',
     prev: 'ก่อนหน้า',
@@ -187,9 +196,9 @@ function toHolidayEvent(holiday) {
     end: toExclusiveEnd(holiday.date),
     allDay: true,
     classNames: ['holiday-event'],
-    backgroundColor: '#e7f2f0',
-    borderColor: '#9ec9c4',
-    textColor: '#10504e',
+    backgroundColor: '#faf6f4',
+    borderColor: '#8a8380',
+    textColor: '#3d3937',
     extendedProps: { kind: 'holiday', date: holiday.date, name },
   }
 }
@@ -267,13 +276,18 @@ function onDatesSet(info) {
   load(range)
 }
 
+let panelOpener = null
+
 function openPanel(event) {
+  panelOpener = document.activeElement
   selected.value = { ...event.extendedProps }
   nextTick(() => panelClose.value?.focus())
 }
 
 function closePanel() {
   selected.value = null
+  if (panelOpener?.isConnected) panelOpener.focus()
+  panelOpener = null
 }
 
 /** The day panel opens from the data already in memory: no list request. */
@@ -293,48 +307,13 @@ function openDayPanel(date, cell) {
   }
   expandedRowId.value = ''
   selectDayCell(cell)
-  lastDayCell = cell ?? (typeof document === 'undefined' ? null : document.activeElement)
-  nextTick(() => dayPanelClose.value?.focus())
 }
 
-/** Escape, the close button and the backdrop all land here; focus goes back. */
+/** SheetDialog sends Escape, the close button and the backdrop here. */
 function closeDayPanel() {
-  if (!dayPanel.value) return
   dayPanel.value = null
   expandedRowId.value = ''
   clearSelectedDay()
-  const target = lastDayCell
-  lastDayCell = null
-  nextTick(() => {
-    if (target && target.isConnected !== false) target.focus()
-  })
-}
-
-/** Escape closes, and Tab stays inside the modal while it is open. */
-function onDayPanelKeydown(event) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    closeDayPanel()
-    return
-  }
-  if (event.key !== 'Tab') return
-
-  const nodes = [
-    ...(dayPanelEl.value?.querySelectorAll(
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    ) ?? []),
-  ].filter((node) => node.offsetParent !== null)
-  if (nodes.length === 0) return
-
-  const first = nodes[0]
-  const last = nodes[nodes.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
 }
 
 /** One expanded row at a time; it is the same detail the approvals page shows. */
@@ -480,7 +459,11 @@ function decorateDayCell(info) {
   if (!date) return
 
   const el = info.el
-  const open = () => openDayPanel(date, el)
+  // An event inside the cell opens its own panel; the cell must not answer too.
+  const open = (event) => {
+    if (event.target?.closest?.('.fc-event:not(.holiday-event)')) return
+    openDayPanel(date, el)
+  }
   el.setAttribute('tabindex', '0')
   el.setAttribute('role', 'button')
   el.setAttribute(
@@ -495,7 +478,7 @@ function decorateDayCell(info) {
   el.addEventListener('keydown', (keyEvent) => {
     if (keyEvent.key !== 'Enter' && keyEvent.key !== ' ') return
     keyEvent.preventDefault()
-    open()
+    open(keyEvent)
   })
 }
 
@@ -545,10 +528,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="content">
+  <div class="calendar-view">
     <div class="head">
       <div>
-        <h1 class="title">{{ title }}</h1>
+        <h1 class="form-title">{{ title }}</h1>
         <p class="sub">
           {{
             props.isHr
@@ -560,8 +543,8 @@ onBeforeUnmount(() => {
       </div>
 
       <label v-if="props.isHr" class="filter">
-        <span class="filter-label">แผนก</span>
-        <select v-model="departmentId" class="filter-select" @change="reloadRange">
+        <span class="form-label">แผนก</span>
+        <select v-model="departmentId" class="form-control" @change="reloadRange">
           <option :value="null">ทุกแผนก</option>
           <option v-for="department in departments" :key="department.id" :value="department.id">
             {{ department.name }}
@@ -621,13 +604,13 @@ onBeforeUnmount(() => {
             <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
           </button>
         </div>
-        <h2 class="cal-toolbar-title">{{ title }}</h2>
+        <h2 class="cal-toolbar-title" aria-live="polite">{{ monthLabel }}</h2>
         <button type="button" class="cal-toolbar-today" @click="moveRange('today')">
           วันนี้
         </button>
       </div>
 
-      <AppLoader v-if="loading" label="กำลังโหลด…" />
+      <div v-if="loading" class="calendar-loading"><AppLoader label="กำลังโหลด…" /></div>
       <FullCalendar ref="calendarRef" :options="options" />
       <p class="legend">
         <span class="legend-item"><span class="swatch swatch-approved" aria-hidden="true"></span>อนุมัติแล้ว</span>
@@ -685,126 +668,101 @@ onBeforeUnmount(() => {
       </ul>
     </section>
 
-    <div v-if="dayPanel" class="day-panel-layer">
-      <div class="day-panel-backdrop" aria-hidden="true" @click="closeDayPanel"></div>
-      <section
-        ref="dayPanelEl"
-        class="day-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="day-panel-title"
-        tabindex="-1"
-        @keydown="onDayPanelKeydown"
-      >
-        <header class="day-panel-head">
-          <div>
-            <h2 id="day-panel-title" class="day-panel-title">
-              {{ formatThaiDayHeading(dayPanel.date) }}
-            </h2>
-            <p class="day-panel-count">{{ dayCountLabel(dayPanel.approved) }}</p>
-            <p v-if="dayPanel.pending > 0" class="day-panel-pending">
-              รออนุมัติ {{ dayPanel.pending }} คน
-            </p>
-            <p v-if="dayPanel.holiday !== null" class="day-panel-holiday">
-              วันหยุด{{ dayPanel.holiday ? ` · ${dayPanel.holiday}` : '' }}
-            </p>
-          </div>
-          <button
-            ref="dayPanelClose"
-            type="button"
-            class="day-panel-close"
-            aria-label="ปิด"
-            @click="closeDayPanel"
-          >
-            ปิด
-          </button>
-        </header>
-
-        <div class="day-panel-body">
-          <p v-if="dayPanel.rows.length === 0" class="day-panel-empty">
-            {{ DAY_PANEL_EMPTY }}
-          </p>
-
-          <section
-            v-for="group in groupedDayRows"
-            :key="group.department"
-            class="day-department"
-          >
-            <h3 class="day-department-name">{{ group.department }}</h3>
-
-            <template v-for="row in group.rows" :key="row.id">
-              <button
-                type="button"
-                class="day-person"
-                :aria-expanded="expandedRowId === row.id ? 'true' : 'false'"
-                @click="toggleRow(row)"
-              >
-                <span class="day-person-head">
-                  <span class="day-person-name">{{ row.employeeName || '—' }}</span>
-                  <span class="day-person-type">{{ row.leaveTypeLabel || '—' }}</span>
-                </span>
-                <span class="day-person-dates">
-                  {{ formatThaiDateRange(row.startDate, row.endDate) }}
-                </span>
-                <span class="day-person-hint">
-                  {{ row.detail ? 'ดูรายละเอียด' : 'รายละเอียดถูกจำกัดตามสิทธิ์' }}
-                </span>
-              </button>
-
-              <div v-if="expandedRowId === row.id" class="day-person-detail">
-                <LeaveRequestDetail v-if="row.detail" :request="toDetailRequest(row)" />
-                <p v-else class="day-panel-empty">ไม่มีสิทธิ์ดูรายละเอียดใบลานี้</p>
-              </div>
-            </template>
-          </section>
-        </div>
-      </section>
-    </div>
-
-    <aside
-      v-if="selected"
-      class="panel"
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby="calendar-panel-title"
-      @keydown.esc="closePanel"
+    <SheetDialog
+      :open="dayPanel !== null"
+      :title="dayPanel ? formatThaiDayHeading(dayPanel.date) : ''"
+      @close="closeDayPanel"
     >
-      <div class="panel-head">
-        <h2 id="calendar-panel-title" class="panel-title">{{ selected.employeeName || '—' }}</h2>
-        <button ref="panelClose" type="button" class="panel-close" @click="closePanel">ปิด</button>
-      </div>
+      <template #meta>
+        <p class="day-panel-count">{{ dayCountLabel(dayPanel.approved) }}</p>
+        <p v-if="dayPanel.pending > 0" class="day-panel-pending">รออนุมัติ {{ dayPanel.pending }} คน</p>
+        <p v-if="dayPanel.holiday !== null" class="day-panel-holiday">
+          วันหยุด{{ dayPanel.holiday ? ` · ${dayPanel.holiday}` : '' }}
+        </p>
+      </template>
 
-      <dl class="facts">
-        <div class="fact">
-          <dt>แผนก</dt>
-          <dd>{{ selected.departmentName || '—' }}</dd>
+      <div class="day-panel-body">
+        <p v-if="dayPanel.rows.length === 0" class="day-panel-empty">
+          {{ DAY_PANEL_EMPTY }}
+        </p>
+
+        <section
+          v-for="group in groupedDayRows"
+          :key="group.department"
+          class="day-department"
+        >
+          <h3 class="day-department-name">{{ group.department }}</h3>
+
+          <template v-for="row in group.rows" :key="row.id">
+            <button
+              type="button"
+              class="day-person"
+              :aria-expanded="expandedRowId === row.id ? 'true' : 'false'"
+              @click="toggleRow(row)"
+            >
+              <span class="day-person-head">
+                <span class="day-person-name">{{ row.employeeName || '—' }}</span>
+                <span class="day-person-type">{{ row.leaveTypeLabel || '—' }}</span>
+              </span>
+              <span class="day-person-dates">
+                {{ formatThaiDateRange(row.startDate, row.endDate) }}
+              </span>
+              <span class="day-person-hint">
+                {{ row.detail ? 'ดูรายละเอียด' : 'รายละเอียดถูกจำกัดตามสิทธิ์' }}
+              </span>
+            </button>
+
+            <div v-if="expandedRowId === row.id" class="day-person-detail">
+              <LeaveRequestDetail v-if="row.detail" :request="toDetailRequest(row)" />
+              <p v-else class="day-panel-empty">ไม่มีสิทธิ์ดูรายละเอียดใบลานี้</p>
+            </div>
+          </template>
+        </section>
+      </div>
+    </SheetDialog>
+
+    <Transition name="aside">
+      <aside
+        v-if="selected"
+        class="panel"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="calendar-panel-title"
+        @keydown.esc="closePanel"
+      >
+        <div class="panel-head">
+          <h2 id="calendar-panel-title" class="panel-title">{{ selected.employeeName || '—' }}</h2>
+          <button ref="panelClose" type="button" class="panel-close" @click="closePanel">ปิด</button>
         </div>
-        <div class="fact">
-          <dt>ประเภทการลา</dt>
-          <dd>{{ selected.leaveTypeLabel || '—' }}</dd>
-        </div>
-        <div class="fact">
-          <dt>วันที่</dt>
-          <dd>{{ formatThaiDateRange(selected.startDate, selected.endDate) }}</dd>
-        </div>
-        <div class="fact">
-          <dt>สถานะ</dt>
-          <dd>
-            <span class="status" :class="selected.status === 'pending' ? 'is-pending' : 'is-approved'">
-              {{ statusLabel(selected.status) }}
-            </span>
-          </dd>
-        </div>
-      </dl>
-    </aside>
-  </main>
+
+        <dl class="facts">
+          <div class="fact">
+            <dt>แผนก</dt>
+            <dd>{{ selected.departmentName || '—' }}</dd>
+          </div>
+          <div class="fact">
+            <dt>ประเภทการลา</dt>
+            <dd>{{ selected.leaveTypeLabel || '—' }}</dd>
+          </div>
+          <div class="fact">
+            <dt>วันที่</dt>
+            <dd>{{ formatThaiDateRange(selected.startDate, selected.endDate) }}</dd>
+          </div>
+          <div class="fact">
+            <dt>สถานะ</dt>
+            <dd>
+              <span class="status" :class="selected.status === 'pending' ? 'is-pending' : 'is-approved'">
+                {{ statusLabel(selected.status) }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </aside>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>
-.content {
-  position: relative;
-  padding: 8px 0 32px;
-}
 
 .head {
   display: flex;
@@ -812,50 +770,20 @@ onBeforeUnmount(() => {
   gap: 12px;
   align-items: flex-end;
   justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.title {
-  margin: 0 0 4px;
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border-radius: 20px;
 }
 
 .sub {
-  margin: 0;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .filter {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   min-width: 180px;
-}
-
-.filter-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #48615e;
-}
-
-.filter-select {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14px;
-}
-
-.filter-select:focus-visible,
-.panel-close:focus-visible {
-  outline: 3px solid #10504e;
-  outline-offset: 2px;
 }
 
 /* The ปฏิทิน / รายการ switch, directly under the title. */
@@ -864,9 +792,9 @@ onBeforeUnmount(() => {
   gap: 4px;
   margin: 0 0 12px;
   padding: 4px;
-  background: #f0f5f4;
-  border: 1px solid #e2e9e7;
-  border-radius: 12px;
+  background: var(--paper-glass-strong);
+  border: 1px solid var(--paper-edge);
+  border-radius: 999px;
 }
 
 .view-option {
@@ -877,35 +805,24 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 999px;
   background: transparent;
-  color: #48615e;
+  color: var(--ink-body);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.view-option:hover {
-  background: #ffffff;
-  color: #10504e;
 }
 
 .view-option.is-selected {
-  background: #10504e;
-  border-color: #10504e;
-  color: #ffffff;
-}
-
-.view-option:focus-visible {
-  outline: 3px solid #10504e;
-  outline-offset: 2px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
 }
 
 .warning {
   margin: 0 0 8px;
-  color: #b45309;
+  color: #8a4b06;
   font-size: 13px;
 }
 
@@ -915,17 +832,22 @@ onBeforeUnmount(() => {
 
 .calendar-card,
 .list-card {
-  background: #ffffff;
-  border: 1px solid #e2e9e7;
-  border-radius: 16px;
-  padding: 12px;
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 20px;
+  padding: 16px;
   overflow: hidden;
 }
 
-.loading-note {
-  margin: 0 0 8px;
-  color: #5c7176;
-  font-size: 13px;
+/* Over the grid, not above it: changing month must not push the page down. */
+.calendar-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(241, 237, 235, 0.72);
 }
 
 .legend {
@@ -933,8 +855,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 14px;
   margin: 10px 0 0;
-  font-size: 12px;
-  color: #48615e;
+  font-size: 13px;
+  color: var(--ink-body);
 }
 
 .legend-item {
@@ -951,17 +873,17 @@ onBeforeUnmount(() => {
 }
 
 .swatch-approved {
-  background: #10504e;
+  background: #1c6b3f;
 }
 
 .swatch-pending {
-  background: #fef3c7;
-  border: 1px solid #f59e0b;
+  background: #fff2df;
+  border: 1px solid #b4690e;
 }
 
 .swatch-holiday {
-  background: #9aa8a5;
-  border: 1px solid #9aa8a5;
+  background: var(--edge);
+  border: 1px solid var(--edge);
 }
 
 /* List view */
@@ -974,37 +896,27 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #10504e;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.list-nav-button:hover {
-  background: #f0f7f6;
-  border-color: #c8dcd9;
-}
-
-.list-nav-button:focus-visible {
-  outline: 3px solid #10504e;
-  outline-offset: 2px;
-}
-
 .list-range {
   margin: 8px 0 0;
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .list-empty {
   margin: 16px 0 4px;
   text-align: center;
   font-size: 13px;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .day-list {
@@ -1026,7 +938,7 @@ onBeforeUnmount(() => {
   padding: 0 2px;
   font-size: 13px;
   font-weight: 700;
-  color: #10504e;
+  color: var(--ink);
 }
 
 .rows {
@@ -1043,15 +955,15 @@ onBeforeUnmount(() => {
   gap: 4px 8px;
   align-items: center;
   padding: 10px 12px;
-  border: 1px solid #e2e9e7;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fbfdfc;
+  background: var(--paper-raised);
 }
 
 .row-name {
   font-size: 14px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .row-meta {
@@ -1059,50 +971,51 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
-  font-size: 12px;
-  color: #48615e;
+  font-size: 13px;
+  color: var(--ink-body);
 }
 
 .row-dept {
   font-weight: 600;
-  color: #48615e;
+  color: var(--ink-body);
 }
 
 .row-dates {
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .row-holiday {
-  background: #f2f8f7;
+  background: var(--paper);
   border-style: dashed;
-  border-color: #9ec9c4;
+  border-color: var(--edge);
 }
 
 .pill-holiday {
-  background: #e7f2f0;
-  color: #10504e;
-  border: 1px dashed #9ec9c4;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px dashed var(--edge);
 }
 
 :deep(.fc) {
-  --fc-border-color: #e2e9e7;
-  --fc-today-bg-color: #f0f7f6;
-  --fc-page-bg-color: #ffffff;
-  --fc-neutral-bg-color: #f7faf9;
+  --fc-border-color: var(--line);
+  --fc-today-bg-color: rgba(33, 33, 33, 0.06);
+  --fc-page-bg-color: var(--paper-raised);
+  --fc-neutral-bg-color: var(--paper);
   font-family: inherit;
-  color: #12343b;
+  color: var(--ink);
 }
 
 :deep(.fc .fc-toolbar-title) {
   font-size: 18px;
   font-weight: 700;
-  color: #12343b;
+  color: var(--ink);
 }
 
 /* FullCalendar's own controls are a toolbar row (prev/next/today) and two link
    rows inside the grid. The row or the cell grows to the tap target; no label or
    glyph shrinks. */
 :deep(.fc .fc-button) {
+  border-radius: 999px;
   min-height: 44px;
   min-width: 44px;
 }
@@ -1130,32 +1043,31 @@ onBeforeUnmount(() => {
   min-height: 44px;
 }
 
+/* Other-month dates are still text: FullCalendar fades them to 30%. */
+:deep(.fc .fc-day-other .fc-daygrid-day-top) {
+  opacity: 1;
+  color: var(--ink-muted);
+}
+
 :deep(.fc .fc-button-primary) {
-  background: #ffffff;
-  /* 3.5:1 on white; the old #d8e3e1 edge was 1.31:1. */
-  border-color: #6f9085;
-  color: #10504e;
+  background: var(--paper-raised);
+  border-color: var(--edge);
+  color: var(--ink);
   text-transform: none;
   font-weight: 600;
   font-family: inherit;
 }
 
-:deep(.fc .fc-button-primary:not(:disabled):hover) {
-  background: #f0f7f6;
-  border-color: #c8dcd9;
-  color: #10504e;
-}
-
 :deep(.fc .fc-button-primary:not(:disabled).fc-button-active),
 :deep(.fc .fc-button-primary:not(:disabled):active) {
-  background: #10504e;
-  border-color: #10504e;
-  color: #ffffff;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
 }
 
 :deep(.fc .fc-button:focus-visible),
 :deep(.fc-event:focus-visible) {
-  outline: 3px solid #10504e;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -1164,7 +1076,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   border-radius: 8px;
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   border-width: 1px;
 }
@@ -1180,10 +1092,10 @@ onBeforeUnmount(() => {
   top: 96px;
   right: 16px;
   width: min(340px, calc(100vw - 32px));
-  background: #ffffff;
-  border: 1px solid #e2e9e7;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 18px 40px -18px rgba(15, 33, 55, 0.35);
+  box-shadow: 0 18px 40px -18px rgba(33, 33, 33, 0.35);
   padding: 16px;
   z-index: 80;
 }
@@ -1200,17 +1112,19 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .panel-close {
-  border: 1px solid #d8e3e1;
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  background: var(--paper-raised);
+  border-radius: 999px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
   font-family: inherit;
-  font-size: 13px;
-  color: #48615e;
+  font-size: 14px;
+  color: var(--ink-body);
   cursor: pointer;
 }
 
@@ -1228,12 +1142,12 @@ onBeforeUnmount(() => {
 }
 
 .fact dt {
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .fact dd {
   margin: 0;
-  color: #12343b;
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -1242,18 +1156,18 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .is-approved {
-  background: #e7f2f0;
-  color: #10504e;
+  background: #e6f4ec;
+  color: #1c6b3f;
 }
 
 .is-pending {
-  background: #fef3c7;
-  color: #7c2d12;
+  background: #fff2df;
+  color: #8a4b06;
 }
 
 @media (max-width: 720px) {
@@ -1275,20 +1189,16 @@ onBeforeUnmount(() => {
 /* Phones: a one-row toolbar, short weekdays, fixed-height cells and exactly
    one pill per day. No event elements or "+N" link exist to overflow. */
 @media (max-width: 767px) {
-  .content {
-    padding: 4px 16px 32px;
-  }
-
   .head {
     margin-bottom: 10px;
   }
 
-  .head .title {
+  .head .form-title {
     display: none;
   }
 
   .head .sub {
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .calendar-card {
@@ -1303,7 +1213,7 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 8px;
     padding: 8px;
-    border-bottom: 1px solid #e2e9e7;
+    border-bottom: 1px solid var(--line);
   }
 
   .cal-toolbar-nav {
@@ -1314,10 +1224,10 @@ onBeforeUnmount(() => {
   .cal-toolbar-button,
   .cal-toolbar-today {
     min-height: 44px;
-    border: 1px solid #d8e3e1;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #10504e;
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    background: var(--paper-raised);
+    color: var(--ink);
     font-family: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -1344,17 +1254,11 @@ onBeforeUnmount(() => {
     margin: 0;
     font-size: 15px;
     font-weight: 700;
-    color: #12343b;
+    color: var(--ink);
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .cal-toolbar-button:focus-visible,
-  .cal-toolbar-today:focus-visible {
-    outline: 3px solid #10504e;
-    outline-offset: 2px;
   }
 
   :deep(.fc) {
@@ -1365,9 +1269,9 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     padding: 6px 0;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
-    color: #5c7176;
+    color: var(--ink-muted);
     text-align: center;
     text-decoration: none;
   }
@@ -1389,7 +1293,7 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     padding: 4px 0 0;
-    font-size: 12px;
+    font-size: 13px;
     text-decoration: none;
   }
 
@@ -1398,14 +1302,14 @@ onBeforeUnmount(() => {
   }
 
   :deep(.fc .fc-daygrid-day:focus-visible) {
-    outline: 3px solid #10504e;
-    outline-offset: -3px;
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
     box-shadow: none;
   }
 
   :deep(.fc .fc-daygrid-day.is-selected-day) {
-    background: #f0f7f6;
-    box-shadow: inset 0 0 0 2px #10504e;
+    background: rgba(33, 33, 33, 0.06);
+    box-shadow: inset 0 0 0 2px var(--ink);
   }
 
   :deep(.day-cell) {
@@ -1424,39 +1328,39 @@ onBeforeUnmount(() => {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
-    color: #12343b;
+    color: var(--ink);
   }
 
   :deep(.fc-day-today .day-cell-number) {
-    background: #10504e;
-    color: #ffffff;
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
   :deep(.day-pill) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 18px;
-    height: 14px;
-    padding: 0 4px;
+    min-width: 24px;
+    height: 18px;
+    padding: 0 6px;
     box-sizing: border-box;
     border-radius: 999px;
-    font-size: 9.5px;
+    font-size: 13px;
     font-weight: 700;
     line-height: 1;
   }
 
   :deep(.day-pill--approved) {
-    background: #10504e;
-    color: #ffffff;
+    background: #1c6b3f;
+    color: var(--on-ink);
   }
 
   :deep(.day-pill--pending) {
-    background: #fef3c7;
-    border: 1px solid #f59e0b;
-    color: #7c2d12;
+    background: #fff2df;
+    border: 1px solid #b4690e;
+    color: #8a4b06;
   }
 
   :deep(.day-holiday-bar) {
@@ -1464,12 +1368,11 @@ onBeforeUnmount(() => {
     width: 14px;
     height: 3px;
     border-radius: 2px;
-    background: #9aa8a5;
+    background: var(--edge);
   }
 
   :deep(.fc .fc-day-other .day-cell-number) {
-    /* Was #9aa8a5 (2.47:1 on white); other-month dates are still text. */
-    color: #5c7176;
+    color: var(--ink-muted);
   }
 
   :deep(.fc .fc-day-other .day-pill),
@@ -1483,7 +1386,7 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     gap: 8px;
     margin: 10px 12px 12px;
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .legend-item {
@@ -1514,128 +1417,46 @@ onBeforeUnmount(() => {
   }
 }
 
-/* ---------- Day panel: bottom sheet on phones, centred dialog above ---------- */
-.day-panel-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.day-panel-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(11, 28, 24, 0.45);
-}
-
-.day-panel {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: min(560px, 100%);
-  max-height: 80vh;
-  overflow: hidden;
-  border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 24px 60px -24px rgba(11, 28, 24, 0.55);
-}
-
-.day-panel:focus {
-  outline: none;
-}
-
-.day-panel-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid #e2e9e7;
-  background: #ffffff;
-}
-
-.day-panel-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.4;
-  color: #12343b;
-  overflow-wrap: anywhere;
-}
-
+/* ---------- Day sheet content: SheetDialog owns the layer around it ---------- */
 .day-panel-count {
   margin: 4px 0 0;
-  font-size: 13px;
-  color: #48615e;
+  font-size: 15px;
+  color: var(--ink-body);
+}
+
+.day-panel-pending,
+.day-panel-holiday {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-muted);
 }
 
 .day-panel-pending {
-  margin: 2px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #b45309;
+  color: #8a4b06;
 }
 
-.day-panel-holiday {
-  margin: 2px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #5c7176;
-}
-
-.day-panel-close {
-  flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #d8e3e1;
-  border-radius: 10px;
-  background: #f3f8f6;
-  color: #10504e;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.day-panel-close:focus-visible,
-.day-person:focus-visible {
-  outline: 3px solid #10504e;
-  outline-offset: 2px;
-}
-
-.day-panel-body {
-  display: grid;
-  gap: 16px;
-  padding: 12px 16px 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.day-panel-empty {
-  margin: 8px 0;
-  text-align: center;
-  font-size: 13px;
-  color: #5c7176;
-}
-
+.day-panel-body,
 .day-department {
   display: grid;
   gap: 8px;
 }
 
+.day-panel-body {
+  gap: 20px;
+}
+
+.day-panel-empty {
+  margin: 8px 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--ink-muted);
+}
+
 .day-department-name {
   margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: #10504e;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .day-person {
@@ -1643,13 +1464,19 @@ onBeforeUnmount(() => {
   gap: 2px;
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #e2e9e7;
-  border-radius: 12px;
-  background: #fbfdfc;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.day-person[aria-expanded='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .day-person-head {
@@ -1660,69 +1487,89 @@ onBeforeUnmount(() => {
 }
 
 .day-person-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
-  color: #12343b;
   overflow-wrap: anywhere;
 }
 
-.day-person-type {
-  font-size: 12px;
-  color: #48615e;
-}
-
+.day-person-type,
 .day-person-dates {
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-body);
 }
 
 .day-person-hint {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  color: #10504e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.day-person-detail {
-  margin-bottom: 4px;
-}
-
-@media (max-width: 767px) {
-  .day-panel-layer {
-    align-items: flex-end;
-    padding: 0;
+@media (hover: hover) and (pointer: fine) {
+  .view-option:not(.is-selected):hover,
+  .list-nav-button:hover {
+    background: var(--paper);
   }
 
-  .day-panel {
-    width: 100%;
-    max-height: 80vh;
-    border-radius: 16px 16px 0 0;
-    animation: day-panel-rise 0.22s ease-out;
+  .day-person:hover,
+  .panel-close:hover {
+    border-color: var(--ink);
+  }
+
+  :deep(.fc .fc-daygrid-day:hover) {
+    background: rgba(33, 33, 33, 0.05);
+  }
+
+  :deep(.fc .fc-button-primary:not(:disabled):hover) {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
   }
 }
 
-@keyframes day-panel-rise {
+/* What a person opens rises once; nothing here loops. */
+@keyframes view-in {
   from {
-    opacity: 0.6;
-    transform: translateY(12%);
+    opacity: 0;
+    transform: translate3d(0, var(--motion-rise), 0);
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-card,
+  .list-card,
+  .day-person-detail {
+    animation: view-in var(--motion-hover) var(--motion-ease) backwards;
+  }
+
+  .view-option,
+  .list-nav-button,
+  .panel-close,
+  .day-person,
+  :deep(.fc .fc-daygrid-day) {
+    transition: background-color var(--motion-release) ease, border-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+
+  .aside-enter-active {
+    transition: opacity var(--motion-hover) var(--motion-ease), transform var(--motion-hover) var(--motion-ease);
+  }
+
+  .aside-leave-active {
+    transition: opacity var(--motion-release) ease, transform var(--motion-release) ease;
+  }
+
+  .aside-enter-from,
+  .aside-leave-to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .view-option,
-  .list-nav-button {
-    transition: none;
-  }
-
-  .day-group {
-    scroll-behavior: auto;
-  }
-
-  .day-panel {
-    animation: none !important;
+  .calendar-card,
+  .list-card,
+  .day-person-detail {
+    animation: none;
   }
 }
 </style>
