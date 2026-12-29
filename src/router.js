@@ -200,7 +200,7 @@ export const router = createRouter({
           meta: { cleanShellWhenAnonymous: true },
         },
 
-        // system_admin keeps AdminNav, drawn by the same RoleShell.
+        // system_admin gets the same dock, drawn by the same RoleShell.
         {
           path: '/admin',
           component: page(() => import('./pages/AdminPage.vue')),

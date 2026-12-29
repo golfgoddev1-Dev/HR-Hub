@@ -195,7 +195,7 @@ onMounted(async () => {
   margin: 0 0 4px;
   font-size: 15px;
   font-weight: 700;
-  color: #12343b;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -203,7 +203,7 @@ onMounted(async () => {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #5c7176;
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
@@ -221,7 +221,7 @@ onMounted(async () => {
 .push-hint {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .push-error {

@@ -10,7 +10,9 @@
 // Disposal: TresCanvas disposes on unmount. Its renderer manager calls
 // renderer.dispose() and forceContextLoss(), and disposeObject3D() walks the scene
 // and releases every geometry and material, so the GPU memory goes with it. The
-// only things this component adds are listeners, removed in onBeforeUnmount.
+// listeners and the one canvas texture belong to TresBackdropScene.vue, which
+// removes and disposes them in its own onBeforeUnmount.
+import { NoToneMapping } from 'three'
 import { TresCanvas } from '@tresjs/core'
 import { computed } from 'vue'
 import { sceneMood } from '../../lib/background-scene.js'
@@ -21,7 +23,7 @@ const props = defineProps({
   config: { type: Object, required: true },
   // The device pixel ratio range, clamped by the tier's pixelRatioCap.
   dpr: { type: [Number, Array], default: 1 },
-  // The current route: landing pages frame the crystal beside the content,
+  // The current route: landing pages stand a little to the side,
   // working pages calm it. Resolved here so the shell chunk stays scene-free.
   path: { type: String, default: '' },
 })
@@ -38,6 +40,8 @@ const mood = computed(() => sceneMood(props.path))
     :antialias="config.material !== 'basic'"
     :dpr="dpr"
     :shadows="false"
+    :premultiplied-alpha="true"
+    :tone-mapping="NoToneMapping"
     :fps-limit="config.targetFps"
     power-preference="low-power"
     :preserve-drawing-buffer="false"

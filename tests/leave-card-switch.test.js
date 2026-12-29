@@ -335,7 +335,7 @@ describe('leave home card stack', () => {
     expect(step).toContain('height: var(--tap)')
     expect(CSS).toContain('--tap: 44px')
     const focus = /\.stack-step:focus-visible \{([\s\S]*?)\}/.exec(CSS)[1]
-    expect(focus).toContain('outline: 2px solid var(--focus)')
+    expect(focus).toContain('outline: 2px solid var(--motion-focus)')
     expect(focus).toContain('outline-offset: 2px')
     wrapper.unmount()
   })
@@ -596,7 +596,7 @@ describe('leave home card stack', () => {
     const card = /\.stack-card \{([\s\S]*?)\}/.exec(CSS)[1]
     expect(card).toContain('background-color: var(--leave-home-glass)')
     expect(card).toContain('backdrop-filter: var(--leave-home-filter)')
-    const tint = /--leave-home-glass: rgba\(255,\s*255,\s*255,\s*([\d.]+)\)/.exec(PAGE_STYLES)
+    const tint = /--leave-home-glass: rgba\(241,\s*237,\s*235,\s*([\d.]+)\)/.exec(PAGE_STYLES)
     expect(Number(tint[1])).toBeGreaterThanOrEqual(0.86)
     expect(Number(tint[1])).toBeLessThanOrEqual(0.9)
   })

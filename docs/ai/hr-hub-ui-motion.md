@@ -3,7 +3,7 @@
 > This is the canonical copy of the rules. `.claude/skills/hr-hub-ui-motion/SKILL.md` is only a wrapper that points here, so edit this file. The design intent behind the rules is [docs/ai/frontend-design.md](frontend-design.md).
 
 This repository has one visual system: a live 3D field behind every signed-in
-page, frosted glass panels on top of it, indigo/violet brand colour, and motion
+page, frosted paper panels on top of it, an ink, paper and dusty-pink palette, and motion
 that is calm, purposeful and optional. These rules describe what is already in
 the code. They are not suggestions, and a change that cannot meet them has to be
 raised with the user instead of worked around.
@@ -14,8 +14,8 @@ Files that own the system:
   entrance animation.
 - `src/lib/background-quality.js` — the quality tiers, the glass budget, the
   opening tier and the frame benchmark. Single source of truth.
-- `src/lib/background-scene.js` — what the 3D field draws (cards, spheres,
-  calendar cells, glints, dust), as plain data.
+- `src/lib/background-scene.js` — what the 3D field draws (a plaster
+  courtyard: arcade, water, doorway, pearls, petals, dust), as plain data.
 - `src/lib/motion.js` — the GSAP helpers (`countUp`, `fadeRoute`,
   `installUiMotion`). GSAP itself is imported lazily, one dynamic import.
 - `src/components/AppBackground3D.vue` — mounts the scene, publishes the tier on
@@ -24,10 +24,18 @@ Files that own the system:
 
 ## 1. Glass panels
 
+**Paper redesign, approved 2026-12-29.** Panels are frosted *paper*, not white.
+The tokens live in `src/styles.css`: `--paper-glass` (0.88), `--paper-glass-strong`
+(0.95), and `.paper-page`, which points the shared glass recipe at them. The
+redesign moves page by page: a page that does not carry `.paper-page` (or its own
+paper token) yet keeps the white tint below until its phase, because its muted
+inks were measured on white. Never put a legacy ink such as `#5c7176` on paper.
+
 Panels are the only text surface. The 3D field is a backdrop, never a place for
 letters.
 
-**Tint.** Translucent white, inside **0.86 to 0.97**. The values in the tree
+**Tint.** Translucent paper `rgb(241, 237, 235)` (white on pages not migrated
+yet), inside **0.86 to 0.97**. The values in the tree
 today:
 
 - app-wide recipe in `src/styles.css`: `--glass-tint: rgba(255,255,255,0.95)`,
@@ -80,26 +88,28 @@ not against a nominal white:
    `#475569`/`#fff` = 7.58, `#1E1B4B`/`#fff` = 15.99, `#fff`/`#4F46E5` = 6.29) so
    a broken formula cannot report optimistic numbers.
 
-If a block fails: **darken that block's ink first** (a darker slate/indigo token),
+If a block fails: **darken that block's ink first** (a darker ink token),
 then **raise the tint slightly** (still inside 0.86–0.97), then re-measure.
 Report the token change old → new and the measured ratio. Never remove the glass,
 never drop the blur, and never move the text off the panel to pass.
 
-The violet focus ring (`#8B5CF6`, 2px, offset 2px) is about 3.2:1 against white,
-so it is usable as a non-text indicator; keep it 2px and never use violet for
-text.
+The focus ring is ink (`#212121`, 2px, offset 2px): 13.8:1 on paper. The 2px
+offset is what separates it from an ink button, so keep both numbers.
 
 ## 2. Quality tiers
 
 `src/lib/background-quality.js` is the only budget. Do not add objects,
 particles, draw calls or shadow maps beyond it:
 
-| tier | objects | cards | spheres | glints | calendar cells | particles | DPR | fps |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| high | 120 | 60 | 14 | 6 | 40 | 260 | 1.5 | 60 |
-| medium | 60 | 30 | 8 | 4 | 18 | 120 | 1.0 | 30 |
-| low | 24 | 12 | 3 | 0 | 9 | 32 | 0.75 | 24 |
-| static | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
+| tier | object budget | water grid | reflection | steps | hills | pearls | petals | halo | particles | DPR | fps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| high | 120 | 60×40 | yes | 7 | 2 | 3 | 36 | 1 | 260 | 1.5 | 60 |
+| medium | 60 | 30×20 | no | 5 | 2 | 2 | 16 | 1 | 120 | 1.0 | 30 |
+| low | 24 | 12×8 | no | 3 | 0 | 1 | 8 | 0 | 32 | 0.75 | 24 |
+| static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
+
+The courtyard (two arcade walls and the doorway) is always drawn when the tier
+draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 
 - No shadow maps and no post-processing at any tier: the background is a decal
   with nothing to receive a shadow.
@@ -124,8 +134,8 @@ particles, draw calls or shadow maps beyond it:
   `outline-color`, which paint without reflow.
 - **Reuse `src/lib/motion.js` first.** `countUp(element, target)` for numbers,
   `fadeRoute(element)` for a route transition, `installUiMotion(root)` for
-  delegated press feedback (`scale` 0.97 on pointerdown) and card lift on
-  `.card`, `.summary-item`, `.push-card`, `.dock-tile`. Add a helper there only
+  delegated press feedback (`scale` 0.97 on pointerdown) and card lift (never on a card holding form fields) on
+  `.card`, `.summary-item`, `.push-card`. Add a helper there only
   when nothing fits, and keep its contract: transform/opacity only, silent
   no-op when GSAP cannot load, final value painted when motion is off.
 - GSAP is imported with one dynamic `import('gsap')` inside `motion.js`; never
@@ -161,7 +171,7 @@ particles, draw calls or shadow maps beyond it:
 - Every action is a real `<button>`, `<a>` or input: no hover-only menus, no
   click handlers on decorative divs. Row-level actions stay reachable from the
   row button or from the detail dialog.
-- Focus is visible everywhere: 2px `#8B5CF6` outline, `outline-offset: 2px`
+- Focus is visible everywhere: 2px ink `#212121` outline, `outline-offset: 2px`
   (inside the element with `-2px` for full-width rows).
 
 ## 5. Responsive
@@ -175,7 +185,7 @@ particles, draw calls or shadow maps beyond it:
 - **No clipped text, no unreadable overlap.** Use `minmax(0, 1fr)` grid tracks,
   `min-width: 0` on flex/grid children and `overflow-wrap: anywhere` for long
   Thai names, request codes and date ranges. Nothing may slide under the fixed
-  phone dock: the shell reserves `64px + env(safe-area-inset-bottom)`.
+  phone dock: the shell reserves `88px + env(safe-area-inset-bottom) + 24px`.
 - The shell (`src/components/AppLayout.vue`) caps content at 1120px with 20px
   padding (14px phones) and switches its padding and dock at **720px**. The rest
   of the tree already uses 360, 420, 480, 560, 600, 640, 680, 767, 900, 960 and
@@ -249,18 +259,23 @@ Run all of these and report the numbers:
 
 ## 9. Design direction
 
-- **Indigo is the primary:** `#4F46E5` (`--indigo-600`), darker `#4338CA`
-  (`--indigo-700`), ink `#1E1B4B` (`--indigo-900`), wash `#EEF2FF`
-  (`--indigo-50`).
-- **Violet is the accent:** `#8B5CF6`, decorative and focus rings only. At
-  4.23:1 on white it is **never** text.
-- **Slate is the neutral:** `#F8FAFC`, `#F1F5F9`, `#E2E8F0` for surfaces and
-  borders, `#475569` for secondary text, `#334155` for stronger body text.
+- **Ink is the primary:** `#212121` (`--ink`) for titles, primary actions,
+  selected state and the focus ring; `#3D3937` (`--ink-body`) for body copy;
+  `#5F5A58` (`--ink-muted`) for secondary text. Text on ink is `#FAF6F4`
+  (`--on-ink`).
+- **Paper is the surface:** `#F1EDEB` (`--paper`) for panels, `#FAF6F4`
+  (`--paper-raised`) for fields and cards on a panel. Field borders are `#8A8380`
+  (`--edge`), 3.2:1 on paper.
+- **Dusty pink is the scene:** `#F0DEDB` (`--scene`), the 3D field and small
+  decorative fills. It is never text.
+- Indigo, violet, slate and teal are legacy. They stay only on pages the redesign
+  has not reached; do not add new uses.
 - **Status colours are semantic and never repurposed:** pending amber
   `#FFF2DF` / `#8A4B06`, approved green `#E6F4EC` / `#1C6B3F`, rejected red
   `#FDECEC` / `#A01B1B`, cancelled grey `#F1F1F1` / `#6A6A6A`. Each pair is AA
   on its own fill; cancelled is the tightest at 4.79:1, so do not lighten it.
-- Typography: `Prompt` for headings and buttons, `Sarabun` for body copy,
+- Typography: `Trirong` 600 for the page title (`h1`) and the names in the menu panel only, at line-height 1.3 so
+  stacked Thai vowels and tone marks never touch, `Prompt` for other headings and buttons, `Sarabun` for body copy,
   `IBM Plex Sans`/`IBM Plex Sans Thai` where the app already uses them, and a
   monospace stack for request codes. Loaded once from `index.html`.
 - **Each page is designed for its own layout.** Do not apply one generic card

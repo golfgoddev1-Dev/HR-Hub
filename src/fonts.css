@@ -4,6 +4,10 @@
    rebuilt with scripts/fetch-icon-subset.mjs from src/lib/icon-names.js. Vite
    hashes its file name under /assets, so a new subset never hits an old cache. */
 
+/* Trirong: the page title only. */
+@import '@fontsource/trirong/thai-600.css';
+@import '@fontsource/trirong/latin-600.css';
+
 /* Prompt: headings and buttons. */
 @import '@fontsource/prompt/thai-500.css';
 @import '@fontsource/prompt/latin-500.css';

@@ -20,7 +20,7 @@ import { deviceHints, initialTier, prefersReducedMotion } from './background-qua
 import { DURATION, EASE, ENTRANCE, LIFT, PRESS } from './motion-tokens.js'
 
 const PRESS_SELECTOR = 'button, .v-btn, .primary-link, [data-press]'
-const LIFT_SELECTOR = '.card, .summary-item, .push-card, .dock-tile'
+const LIFT_SELECTOR = '.card, .summary-item, .push-card'
 const FINE_POINTER = '(hover: hover) and (pointer: fine)'
 
 const seconds = (ms) => ms / 1000
@@ -69,6 +69,8 @@ function finePointer() {
   }
 }
 
+const latestCount = new WeakMap()
+
 /**
  * Count a number up to the value the page already shows.
  *
@@ -81,8 +83,12 @@ export async function countUp(element, target, options = {}) {
   const final = Number.isFinite(to) ? to : 0
   if (!element) return final
 
+  // Only the newest call for an element may paint. A page counts once on mount (to
+  // zero) and again when its data lands; the older call must not win the race.
+  const call = {}
+  latestCount.set(element, call)
   const paint = (value) => {
-    element.textContent = String(Math.round(value))
+    if (latestCount.get(element) === call) element.textContent = String(Math.round(value))
   }
 
   // The static tier asks for no motion, so the number is painted at once and
@@ -229,6 +235,8 @@ export async function installUiMotion(
     if (!finePointer()) return
     const card = closest(event, LIFT_SELECTOR)
     if (!card || card.contains(event.relatedTarget)) return
+    // A form stays still: a tilt skews the text being typed and its open menu.
+    if (card.querySelector('.form-control')) return
     tweened.add(card)
     try {
       gsap.to(card, {

@@ -64,9 +64,9 @@ export const PRESS = Object.freeze({
   scale: 0.97,
 })
 
-/** The one focus ring. Violet is an indicator, never an ink. */
+/** The one focus ring: ink, 13.8:1 on paper. */
 export const FOCUS = Object.freeze({
-  color: '#8b5cf6',
+  color: '#212121',
   width: 2,
   offset: 2,
   /** Full-width rows keep the ring inside their own box. */

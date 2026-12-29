@@ -181,9 +181,8 @@ onBeforeUnmount(() => {
     aria-hidden="true"
   >
     <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @failed="fallbackToStatic" />
-    <!-- A slow light sweep over the gradient. Purely CSS, transparent, and drawn
-         under every panel; the static and reduced-motion tiers switch it off. -->
-    <div class="app-background-sweep" aria-hidden="true"></div>
+    <!-- Film grain and a soft vignette: one still CSS layer, no per-frame work. -->
+    <div class="app-background-grain" aria-hidden="true"></div>
   </div>
 </template>
 
@@ -196,39 +195,19 @@ onBeforeUnmount(() => {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  /* Also the whole of the "static" tier: no canvas, just this indigo-to-violet
+  /* Also the whole of the "static" tier: no canvas, just this dusty-pink
      field. It is the visible backdrop, so it is not toned down by a veil. */
   background:
-    radial-gradient(115% 105% at 4% -6%, rgba(79, 70, 229, 0.95) 0%, rgba(79, 70, 229, 0) 56%),
-    radial-gradient(120% 115% at 98% 104%, rgba(139, 92, 246, 0.9) 0%, rgba(139, 92, 246, 0) 58%),
-    linear-gradient(135deg, #c7d2fe 0%, #e0e7ff 46%, #ddd6fe 100%);
+    radial-gradient(60% 46% at 50% 40%, rgba(255, 243, 234, 0.9) 0%, rgba(255, 243, 234, 0) 100%),
+    linear-gradient(180deg, #dfc3c0 0%, #f0dedb 46%, #e3c0b7 100%);
 }
 
-.app-background-sweep {
+.app-background-grain {
   position: absolute;
-  inset: -30%;
+  inset: 0;
   pointer-events: none;
-  background: conic-gradient(
-    from 120deg at 50% 50%,
-    rgba(255, 255, 255, 0) 0deg,
-    rgba(255, 255, 255, 0.16) 60deg,
-    rgba(255, 255, 255, 0) 140deg,
-    rgba(199, 210, 254, 0.16) 220deg,
-    rgba(255, 255, 255, 0) 320deg
-  );
-  mix-blend-mode: screen;
-  will-change: transform;
-  animation: background-sweep 26s linear infinite;
-}
-
-@keyframes background-sweep {
-  from { transform: rotate(0turn) scale(1.05); }
-  to { transform: rotate(1turn) scale(1.05); }
-}
-
-.app-background--static .app-background-sweep { display: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .app-background-sweep { animation: none; }
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .2 0 0 0 0 .18 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(120% 110% at 50% 45%, rgba(120, 70, 62, 0) 58%, rgba(120, 70, 62, 0.2) 100%);
 }
 </style>

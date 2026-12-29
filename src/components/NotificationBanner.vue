@@ -128,9 +128,9 @@ onMounted(detect)
   gap: 12px;
   margin-bottom: 16px;
   padding: 14px 16px;
-  border: 1px solid #cfe0dc;
-  border-radius: 14px;
-  background: #eef7f4;
+  border: 1px solid var(--paper-edge);
+  border-radius: 20px;
+  background: var(--paper-glass-strong);
 }
 
 .notify-banner-copy {
@@ -140,24 +140,24 @@ onMounted(detect)
 
 .notify-banner-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.55;
-  color: #12343b;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .notify-banner-text {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.6;
-  color: #5c7176;
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
 .notify-banner-error {
   margin: 6px 0 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: #a01b1b;
   overflow-wrap: anywhere;
@@ -172,29 +172,31 @@ onMounted(detect)
 
 .notify-banner-btn,
 .notify-banner-dismiss {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
 }
 
 .notify-banner-btn {
-  background: #10504e;
+  background: var(--ink);
   color: #ffffff;
 }
 
-.notify-banner-btn:hover:not(:disabled) {
-  background: #0d423f;
+@media (hover: hover) and (pointer: fine) {
+  .notify-banner-btn:hover:not(:disabled) {
+    background: var(--ink-body);
+  }
 }
 
 .notify-banner-dismiss {
-  background: #ffffff;
-  border-color: #cfdcda;
-  color: #10504e;
+  background: transparent;
+  border-color: var(--edge);
+  color: var(--ink);
 }
 
 .notify-banner-btn:disabled,

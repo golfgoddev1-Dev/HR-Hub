@@ -11,7 +11,7 @@ const ROUTER = readSource(new URL('../src/router.js', import.meta.url))
 // Both menus come from one shared config module now.
 const NAV_CONFIG = readSource(new URL('../src/lib/nav-config.js', import.meta.url))
 const ADMIN_PAGE = readSource(new URL('../src/pages/AdminPage.vue', import.meta.url))
-const ADMIN_NAV = readSource(new URL('../src/components/AdminNav.vue', import.meta.url))
+const DOCK = readSource(new URL('../src/components/AppDock.vue', import.meta.url))
 // The role allow-lists now live in their own module, which the guard imports.
 const ROUTE_ACCESS = readSource(
   new URL('../src/lib/route-access.js', import.meta.url)
@@ -86,24 +86,21 @@ describe('system_admin landing page', () => {
       expect(NAV_CONFIG).toContain(`to: '${target}'`)
       expect(ROUTER).toContain(`path: '${target}'`)
     }
-    expect(ADMIN_NAV).not.toContain('href=')
+    expect(DOCK).not.toContain('href=')
   })
 
   it('marks the unfinished items as disabled without a route', () => {
-    // One template link now renders every item; the live entries and the
-    // disabled placeholder live in the shared nav config.
-    expect((ADMIN_NAV.match(/<RouterLink/g) ?? []).length).toBe(1)
-    expect(ADMIN_NAV).toContain('v-if="!item.disabled"')
+    expect(DOCK).toContain('v-if="!item.disabled"')
 
-    expect(ADMIN_NAV).toContain('aria-disabled="true"')
-    expect(ADMIN_NAV).toContain('nav-link-disabled')
+    expect(DOCK).toContain('aria-disabled="true"')
+    expect(DOCK).toContain('dock-sheet-link-disabled')
     expect(NAV_CONFIG).toContain("label: 'จัดการผู้ใช้'")
-    expect(ADMIN_NAV).toContain('เร็วๆ นี้')
+    expect(DOCK).toContain('เร็วๆ นี้')
 
     // The disabled placeholders in the config carry no target of any kind.
     expect(NAV_CONFIG).toMatch(/\{ label: 'จัดการผู้ใช้', icon: 'manage_accounts', disabled: true \}/)
     expect(NAV_CONFIG).toContain("{ label: 'ตั้งค่าระบบ', to: '/admin/settings', icon: 'settings' }")
-    expect(ADMIN_NAV).not.toContain('href=')
+    expect(DOCK).not.toContain('href=')
   })
 
   it('is rendered by the admin page only, so no other role sees it', () => {
@@ -114,11 +111,11 @@ describe('system_admin landing page', () => {
     )
     expect(roleShell).toContain("system_admin: 'admin'")
     const layout = readSource(new URL('../src/components/AppLayout.vue', import.meta.url))
-    expect(layout).toContain('<AdminNav')
+    expect(layout).toContain('<AppDock')
 
     const importers = readdirSync(PAGES_DIR)
       .filter((name) => name.endsWith('.vue'))
-      .filter((name) => readSource(new URL(name, PAGES_DIR)).includes('<AdminNav'))
+      .filter((name) => readSource(new URL(name, PAGES_DIR)).includes('<AppDock'))
     expect(importers).toEqual([])
   })
 

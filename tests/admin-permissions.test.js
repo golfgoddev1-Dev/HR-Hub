@@ -28,7 +28,7 @@ import { canOpenPath } from '../src/lib/route-access.js'
 
 import { readSource } from './helpers/read-source.js'
 
-const NAV = readSource(new URL('../src/components/AdminNav.vue', import.meta.url))
+const NAV = readSource(new URL('../src/components/AppDock.vue', import.meta.url))
 const ROUTER = readSource(new URL('../src/router.js', import.meta.url))
 const PAGE = readSource(
   new URL('../src/pages/AdminPermissionsPage.vue', import.meta.url)
@@ -68,7 +68,7 @@ describe('admin menu', () => {
   it('draws the new icon with a material symbol span, not v-icon', () => {
     const permissions = adminNavItems().find((item) => item.to === '/admin/permissions')
     expect(permissions.icon).toBe('manage_accounts')
-    expect(NAV).toContain('<span class="material-symbols-outlined nav-icon">{{ item.icon }}</span>')
+    expect(NAV).toContain('<span class="material-symbols-outlined dock-tab-icon" aria-hidden="true">{{ item.icon }}</span>')
     expect(NAV).not.toContain('<v-icon')
   })
 })

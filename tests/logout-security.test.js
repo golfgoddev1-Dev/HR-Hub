@@ -171,7 +171,7 @@ describe('logout completion', () => {
   })
 
   it('is used by every shell, never a direct navigation', () => {
-    for (const file of ['components/AppDock.vue', 'components/AdminNav.vue']) {
+    for (const file of ['components/AppDock.vue']) {
       const source = read(file)
       expect(source, file).toContain('completeLogout')
       expect(source, file).not.toContain('window.location.assign')
@@ -201,7 +201,6 @@ describe('logout completion', () => {
   it('has no logout path anywhere that uses assign', () => {
     const LOGOUT_SOURCES = new Set([
       'components/AppDock.vue',
-      'components/AdminNav.vue',
       'lib/logout.js',
       'main.js',
       'api.js',
@@ -234,7 +233,7 @@ describe('back/forward cache and guard', () => {
       source.indexOf("window.location.replace('/login')")
     )
     // The shells no longer post an empty logout body; the endpoint rides along.
-    for (const file of ['components/AppDock.vue', 'components/AdminNav.vue']) {
+    for (const file of ['components/AppDock.vue']) {
       expect(read(file), file).toContain('await logoutRequestOptions()')
     }
     expect(read('api.js')).toContain('await logoutRequestOptions()')

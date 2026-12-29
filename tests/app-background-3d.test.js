@@ -4,7 +4,7 @@
 // Three layers are covered here:
 //   1. the tier policy in src/lib/background-quality.js (pure, no renderer);
 //   2. the scene plan in src/lib/background-scene.js (pure: every budget, every
-//      transform, the calendar motif and the tints);
+//      transform, the courtyard and the tints);
 //   3. the components, with @tresjs/core mocked so no GPU is involved: the shell
 //      must mount a canvas only for a tier that draws, publish the CSS tier, fall
 //      back to the gradient on failure, and unregister its loop hook on unmount.
@@ -28,25 +28,24 @@ import {
   initialTier,
 } from '../src/lib/background-quality.js'
 import {
-  GEM_TINTS,
-  KNOT,
-  RIBBON_PALETTES,
+  ARCADE,
+  PETAL_FALL,
+  PETAL_TINTS,
   SCENE_DEPTH,
   SCENE_MOODS,
+  WATER_Y,
+  archedWall,
   cameraDrift,
+  courtyardHalf,
   driftDust,
   easeFrame,
-  heroFit,
   hexToRgb,
-  layoutGems,
-  layoutKnot,
-  layoutRings,
-  layoutShell,
-  lightPositions,
+  layoutPearls,
+  layoutPetals,
   moodFrame,
+  rippleWater,
   sceneMood,
   scenePlan,
-  waveRibbon,
 } from '../src/lib/background-scene.js'
 import { countUp, fadeRoute, installUiMotion } from '../src/lib/motion.js'
 import AppBackground3D from '../src/components/AppBackground3D.vue'
@@ -203,35 +202,27 @@ describe('the TresJS scene plan', () => {
     expect(scenePlan(QUALITY_TIERS.static).particleCount).toBe(0)
   })
 
-  it('stacks the ribbons back to front, each with its own gradient', () => {
-    const plan = scenePlan(QUALITY_TIERS.high)
-    expect(plan.ribbons).toHaveLength(QUALITY_TIERS.high.ribbonCount)
-    expect(plan.ribbons.length).toBeLessThanOrEqual(RIBBON_PALETTES.length)
-    // Each ribbon sits further back than the one in front of it.
-    for (let index = 1; index < plan.ribbons.length; index += 1) {
-      expect(plan.ribbons[index].z).toBeLessThan(plan.ribbons[index - 1].z)
+  it('builds an arcade whose openings reach the ground and never overlap', () => {
+    const wall = archedWall(ARCADE)
+    expect(wall.arches).toHaveLength(ARCADE.bays)
+    // Right to left, so the outline closes along the ground; a pier between each.
+    for (const [index, arch] of wall.arches.entries()) {
+      expect(arch.to - arch.from).toBeCloseTo(ARCADE.opening)
+      expect(arch.spring + arch.radius).toBeLessThan(wall.height)
+      const next = wall.arches[index + 1]
+      if (next) expect(arch.from - next.to).toBeCloseTo(ARCADE.pier)
     }
-    // Every gradient has two ends, in linear 0..1 channels.
-    for (const ribbon of plan.ribbons) {
-      for (const channel of [...ribbon.from, ...ribbon.to]) {
-        expect(channel).toBeGreaterThanOrEqual(0)
-        expect(channel).toBeLessThanOrEqual(1)
-      }
-    }
+    expect(wall.length - wall.arches[0].to).toBeCloseTo(ARCADE.pier)
+    expect(wall.arches.at(-1).from).toBeCloseTo(ARCADE.pier)
   })
 
-  it('draws the status colours on the gems, and never any text', () => {
-    // The three leave statuses the app uses, among the brand indigo and violet.
-    expect(GEM_TINTS).toContain(0x16a34a)
-    expect(GEM_TINTS).toContain(0xd97706)
-    expect(GEM_TINTS).toContain(0xdc2626)
-
+  it('draws the status colours on the petals, and never any text', () => {
+    // The three leave statuses the app uses, among the plaster pinks.
+    for (const tint of [0x7fa58c, 0xd9a45f, 0xc4675c]) expect(PETAL_TINTS).toContain(tint)
     const plan = scenePlan(QUALITY_TIERS.high)
-    expect(plan.gems).toHaveLength(QUALITY_TIERS.high.gemCount)
-    expect(plan.rings).toHaveLength(QUALITY_TIERS.high.ringCount)
-    expect(plan.beadCount).toBe(QUALITY_TIERS.high.ringCount * QUALITY_TIERS.high.beadsPerRing)
-    expect(plan.knot).not.toBeNull()
-    expect(plan.shell).not.toBeNull()
+    expect(plan.petals).toHaveLength(QUALITY_TIERS.high.petalCount)
+    // They fall along the sides, clear of the text in the middle.
+    for (const petal of plan.petals) expect(Math.abs(petal.side)).toBeGreaterThanOrEqual(0.45)
 
     // Shapes only: no lettering is ever built.
     for (const source of [PLAN_SOURCE, SCENE_SOURCE, BACKDROP_SOURCE]) {
@@ -245,112 +236,61 @@ describe('the TresJS scene plan', () => {
     const high = scenePlan(QUALITY_TIERS.high)
     const medium = scenePlan(QUALITY_TIERS.medium)
     const low = scenePlan(QUALITY_TIERS.low)
-    expect(medium.shell).toBeNull()
-    expect(low.shell).toBeNull()
-    expect(low.rings).toHaveLength(0)
-    expect(low.beadCount).toBe(0)
-    expect(low.knot).not.toBeNull()
-    expect(low.ribbons.length).toBeLessThan(medium.ribbons.length)
-    expect(low.gems.length).toBeLessThan(medium.gems.length)
-    expect(medium.gems.length).toBeLessThan(high.gems.length)
+    // Only high draws the reflection.
+    expect([high.copies, medium.copies, low.copies]).toEqual([2, 1, 1])
+    expect(low.petals.length).toBeLessThan(medium.petals.length)
+    expect(medium.petals.length).toBeLessThan(high.petals.length)
+    expect(low.steps.length).toBeLessThan(high.steps.length)
+    expect(low.hills).toHaveLength(0)
+    expect(low.haloCount).toBe(0)
   })
 
   it('moves everything with transforms and attribute writes only', () => {
     const plan = scenePlan(QUALITY_TIERS.high)
-    const state = { time: 3.25, elapsed: 3.25, field: { width: 20, height: 12 }, pointer: { x: 0.4, y: -0.2 }, fit: 1 }
-
-    const gems = []
-    expect(layoutGems(plan, state, gems).count).toBe(plan.gems.length)
-    for (const gem of gems) {
-      expect(Object.keys(gem).sort()).toEqual(['rx', 'ry', 'rz', 'scale', 'x', 'y', 'z'])
-      for (const value of Object.values(gem)) expect(Number.isFinite(value)).toBe(true)
-      expect(gem.scale).toBeGreaterThan(0)
-    }
-
-    const knot = layoutKnot(state, {})
-    const shell = layoutShell(state, {})
-    for (const pose of [knot, shell]) {
-      for (const value of Object.values(pose)) expect(Number.isFinite(value)).toBe(true)
-    }
-    // The shell turns against the knot.
-    expect(Math.sign(shell.ry)).toBe(-Math.sign(knot.ry))
-
-    const lights = lightPositions(state, state.field, [])
-    expect(lights).toHaveLength(3)
-    for (const light of lights) {
-      for (const value of Object.values(light)) expect(Number.isFinite(value)).toBe(true)
-    }
-  })
-
-  it('ripples a ribbon in place and keeps the crest on its top edge', () => {
-    const [ribbon] = scenePlan(QUALITY_TIERS.low).ribbons
-    const total = (ribbon.cols + 1) * (ribbon.rows + 1)
-    const positions = new Float32Array(total * 3)
-    for (let index = 0; index < total; index += 1) {
-      positions[index * 3] = (index % (ribbon.cols + 1)) * 0.5 - 12
-      positions[index * 3 + 1] = Math.floor(index / (ribbon.cols + 1)) * 0.3 - 1
-    }
-    const flat = Float32Array.from(positions)
-    const colors = new Float32Array(total * 3)
-    const crest = new Float32Array((ribbon.cols + 1) * 3)
-
-    waveRibbon(ribbon, 2.5, positions, colors, crest, true)
-
-    for (let index = 0; index < total; index += 1) {
-      // Only z moves: the flat sheet's x and y stay where they were.
-      expect(positions[index * 3]).toBe(flat[index * 3])
-      expect(positions[index * 3 + 1]).toBe(flat[index * 3 + 1])
-      expect(Number.isFinite(positions[index * 3 + 2])).toBe(true)
-    }
-    for (const value of colors) {
-      expect(value).toBeGreaterThanOrEqual(0)
-      expect(value).toBeLessThanOrEqual(1)
-    }
-    // The crest copies the first row, a hair in front of it.
-    for (let index = 0; index <= ribbon.cols; index += 1) {
-      expect(crest[index * 3]).toBe(positions[index * 3])
-      expect(crest[index * 3 + 2]).toBeCloseTo(positions[index * 3 + 2] + 0.02, 5)
-    }
-    // Without `paint`, colours and crest are left alone.
-    const before = Float32Array.from(colors)
-    waveRibbon(ribbon, 3, positions, colors, crest, false)
-    expect(Array.from(colors)).toEqual(Array.from(before))
-  })
-
-  it('keeps every bead on its ring', () => {
-    const plan = scenePlan(QUALITY_TIERS.high)
-    const rings = []
-    const beads = []
-    const state = { time: 7.5, field: { width: 20, height: 12 }, pointer: { x: 0, y: 0 }, fit: 1 }
-    const counts = layoutRings(plan, state, rings, beads)
-    expect(counts.rings).toBe(plan.rings.length)
-    expect(counts.beads).toBe(plan.beadCount)
-
-    let bead = 0
-    for (const ring of plan.rings) {
-      for (let k = 0; k < ring.beads; k += 1) {
-        const at = beads[bead]
-        const distance = Math.hypot(at.x, at.y, at.z - KNOT.z)
-        // A ring is a circle around the knot: every bead is one radius away.
-        expect(distance).toBeCloseTo(ring.radius, 4)
-        bead += 1
+    for (const time of [0, 3.25, 400]) {
+      const state = { time, half: 8, fit: 1 }
+      const petals = []
+      expect(layoutPetals(plan, state, petals)).toBe(plan.petals.length)
+      for (const petal of petals) {
+        expect(Object.keys(petal).sort()).toEqual(['rx', 'ry', 'rz', 'scale', 'x', 'y', 'z'])
+        for (const value of Object.values(petal)) expect(Number.isFinite(value)).toBe(true)
+        // A petal wraps at the water instead of falling through it.
+        expect(petal.y).toBeGreaterThanOrEqual(PETAL_FALL.bottom)
+        expect(petal.y).toBeLessThanOrEqual(PETAL_FALL.top)
       }
     }
-
-    // A narrow screen scales the whole group down.
-    const small = []
-    layoutRings(plan, { ...state, fit: 0.5 }, [], small)
-    expect(Math.hypot(small[0].x, small[0].y, small[0].z - KNOT.z)).toBeCloseTo(plan.rings[0].radius * 0.5, 4)
   })
 
-  it('converts palette colours to the renderer linear space and fits the hero to the screen', () => {
+  it('ripples the water in place', () => {
+    const positions = new Float32Array([-3, 2, 0, 0, 0, 0, 4, -6, 0])
+    rippleWater(positions, 2.5)
+    for (const [index, value] of [-3, 2, null, 0, 0, null, 4, -6, null].entries()) {
+      if (value === null) expect(Math.abs(positions[index])).toBeLessThan(0.12)
+      else expect(positions[index]).toBe(value)
+    }
+  })
+
+  it('mirrors every pearl in the water line at high, and only there', () => {
+    const out = []
+    const high = scenePlan(QUALITY_TIERS.high)
+    expect(layoutPearls(high, { time: 7.5, half: 8, fit: 1 }, out)).toBe(high.pearls.length * 2)
+    for (let index = 0; index < out.length; index += 2) {
+      expect(out[index].y).toBeGreaterThan(WATER_Y)
+      expect(out[index].y - WATER_Y).toBeCloseTo(WATER_Y - out[index + 1].y)
+      expect(out[index].x).toBe(out[index + 1].x)
+    }
+    const medium = scenePlan(QUALITY_TIERS.medium)
+    expect(layoutPearls(medium, { time: 7.5, half: 8, fit: 1 }, [])).toBe(medium.pearls.length)
+  })
+
+  it('converts palette colours to the renderer linear space and fits the courtyard to the screen', () => {
     // sRGB mid-grey is darker once linear; black and white are unchanged.
     expect(hexToRgb(0xffffff)).toEqual([1, 1, 1])
     expect(hexToRgb(0x000000)).toEqual([0, 0, 0])
     expect(hexToRgb(0x808080)[0]).toBeCloseTo(0.2158, 3)
-    expect(heroFit({ width: 40 })).toBe(1)
-    expect(heroFit({ width: 5.6 })).toBeLessThan(0.5)
-    expect(heroFit({ width: 1 })).toBeGreaterThanOrEqual(0.42)
+    expect(courtyardHalf({ width: 40 })).toBe(ARCADE.halfWidth)
+    // A narrow phone brings the walls in, but never closes the courtyard.
+    expect(courtyardHalf({ width: 5.3 })).toBe(2.4)
   })
 
   it('wraps the dust inside the field instead of letting it drift away', () => {
@@ -378,30 +318,30 @@ describe('the TresJS scene plan', () => {
     }
   })
 
-  it('moves the crystal beside the content on wide screens only, and calms working pages', () => {
+  it('steps aside on wide screens only, and calms working pages', () => {
     const wide = { width: 20, height: 11 }
     const tall = { width: 5, height: 11 }
     expect(moodFrame('hero', wide).x).toBeCloseTo(-SCENE_MOODS.hero.shift * 20)
     expect(moodFrame('hero', tall).x).toBe(0)
-    expect(moodFrame('quiet', wide)).toMatchObject({ x: 0, scale: 0.72, speed: 0.15 })
+    expect(moodFrame('quiet', wide)).toMatchObject({ x: 0, speed: 0.15 })
     expect(moodFrame('nonsense', wide)).toMatchObject(moodFrame('quiet', wide))
     expect(SCENE_MOODS.quiet.speed).toBeLessThan(SCENE_MOODS.hero.speed)
   })
 
   it('eases between moods inside the route fade window and never overshoots', () => {
-    const live = { x: 0, scale: 1, speed: 1 }
+    const live = { x: 0, speed: 1 }
     const goal = moodFrame('quiet', { width: 20, height: 11 })
-    let previous = live.scale
+    let previous = live.speed
     for (let frame = 0; frame < 23; frame += 1) {
       easeFrame(live, goal, 1 / 60)
-      expect(live.scale).toBeLessThanOrEqual(previous)
-      expect(live.scale).toBeGreaterThanOrEqual(goal.scale)
-      previous = live.scale
+      expect(live.speed).toBeLessThanOrEqual(previous)
+      expect(live.speed).toBeGreaterThanOrEqual(goal.speed)
+      previous = live.speed
     }
     // 23 frames ≈ 0.38s: at least 95% of the way there.
-    expect((1 - live.scale) / (1 - goal.scale)).toBeGreaterThan(0.95)
+    expect((1 - live.speed) / (1 - goal.speed)).toBeGreaterThan(0.95)
     easeFrame(live, goal, 0)
-    expect(live.scale).toBe(previous)
+    expect(live.speed).toBe(previous)
   })
 
   it('pans the camera and its target together by the mood offset', () => {
@@ -409,17 +349,16 @@ describe('the TresJS scene plan', () => {
     const camera = { position: { x: 0, y: 0 }, lookAt: (x, y) => Object.assign(at, { x, y }) }
     cameraDrift({ elapsed: 0, pointer: { x: 0, y: 0 }, strength: 0, offsetX: -3 }, camera)
     expect(camera.position.x).toBeCloseTo(-3)
-    expect(at.x).toBe(-3)
+    // It keeps looking towards the doorway, so the view turns a little with it.
+    expect(at.x).toBeLessThan(0)
+    expect(at.x).toBeGreaterThan(-3)
   })
 
   it('draws nothing at all when the tier is static', () => {
     const plan = scenePlan(QUALITY_TIERS.static)
-    expect(plan.ribbons).toHaveLength(0)
-    expect(plan.knot).toBeNull()
-    expect(plan.shell).toBeNull()
-    expect(plan.rings).toHaveLength(0)
-    expect(plan.gems).toHaveLength(0)
-    expect(plan.halos).toHaveLength(0)
+    expect(plan.drawn).toBe(false)
+    for (const part of ['steps', 'hills', 'pearls', 'petals']) expect(plan[part], part).toHaveLength(0)
+    expect(plan.water).toBeNull()
     expect(plan.dust.count).toBe(0)
   })
 })
@@ -700,6 +639,18 @@ describe('the GSAP motion helper', () => {
     delete document.documentElement.dataset.bgTier
   })
 
+  it('lets only the newest call paint, so a stale zero never wins', async () => {
+    stubMotionEnvironment()
+    delete document.documentElement.dataset.bgTier
+    const element = document.createElement('span')
+    document.body.appendChild(element)
+    const stale = countUp(element, 5, { durationMs: 40 })
+    const current = countUp(element, 3, { durationMs: 0 })
+    await Promise.all([stale, current])
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(element.textContent).toBe('3')
+  })
+
   it('waits for the first paint before loading GSAP', async () => {
     stubMotionEnvironment()
     delete document.documentElement.dataset.bgTier
@@ -818,12 +769,13 @@ describe('tier constants', () => {
       const plan = scenePlan(tier)
       expect(plan.objectCount, name).toBeLessThanOrEqual(tier.objectCount)
       expect(plan.objectCount, name).toBe(
-        tier.ribbonCount +
-          1 +
-          (tier.shell ? 1 : 0) +
-          tier.ringCount +
-          tier.ringCount * tier.beadsPerRing +
-          tier.gemCount +
+        // Water and sun, two walls and the doorway (twice with the reflection).
+        2 +
+          3 * (tier.mirror ? 2 : 1) +
+          tier.stepCount +
+          tier.hillCount +
+          tier.pearlCount * (tier.mirror ? 2 : 1) +
+          tier.petalCount +
           tier.haloCount
       )
     }
@@ -831,7 +783,7 @@ describe('tier constants', () => {
 
   it('keeps the lowest 3D tier on flat Basic material', () => {
     expect(QUALITY_TIERS.low.material).toBe('basic')
-    expect(QUALITY_TIERS.low.ringCount).toBe(0)
+    expect(QUALITY_TIERS.low.mirror).toBe(false)
   })
 
   it('never enables shadow maps or post-processing', () => {
@@ -1048,7 +1000,7 @@ describe('layer contract', () => {
 })
 
 describe('the scene is the visible backdrop', () => {
-  it('paints no veil over the canvas, only a transparent light sweep', () => {
+  it('paints no veil over the canvas, only still grain', () => {
     // The old slate-50 veil hid the scene; readability now comes from the glass.
     expect(BACKGROUND_SOURCE).not.toContain('app-background-veil')
     expect(BACKGROUND_SOURCE).not.toContain('veilStyle')
@@ -1058,43 +1010,42 @@ describe('the scene is the visible backdrop', () => {
     // The canvas is TresJS's now, mounted through the lazy component.
     expect(template).toContain('<TresBackdrop')
     expect(template).not.toContain('<span')
-    // The one overlay is a screen-blended gradient, never an opaque sheet.
-    expect(template).toContain('app-background-sweep')
-    const sweep = styleBlock(BACKGROUND_SOURCE, '.app-background-sweep')
-    expect(sweep).toContain('pointer-events: none')
-    expect(sweep).toContain('mix-blend-mode: screen')
-    expect(sweep).not.toMatch(/background:\s*#[0-9a-f]{3,6}/i)
+    expect(BACKGROUND_SOURCE).not.toContain('app-background-sweep')
+    // The grain is still and click-through.
+    const grain = styleBlock(BACKGROUND_SOURCE, '.app-background-grain')
+    expect(grain).toContain('pointer-events: none')
+    expect(grain).not.toContain('animation')
   })
 
-  it('draws the leave palette on the gems inside the scene', () => {
-    // Brand indigo and violet plus the three leave-status colours. The palette
+  it('keeps the palette in the scene plan, over a flat pink fallback', () => {
+    // Plaster pinks plus the three leave-status colours. The palette
     // lives in the scene plan now, not in the component.
-    expect(BACKGROUND_SOURCE).toContain('rgba(79, 70, 229, 0.95)')
+    expect(BACKGROUND_SOURCE).toContain('#f0dedb 46%')
     const palette = readSource('src/lib/background-scene.js')
-    expect(palette).toContain('0x16a34a')
-    expect(palette).toContain('0xd97706')
-    expect(palette).toContain('0xdc2626')
-    expect(BACKGROUND_SOURCE).toContain('rgba(139, 92, 246, 0.9)')
-    expect(palette).toContain('GEM_TINTS')
+    expect(palette).toContain('0x7fa58c')
+    expect(palette).toContain('0xd9a45f')
+    expect(palette).toContain('0xc4675c')
+    expect(palette).toContain('PETAL_TINTS')
     // Shapes only: the scene never draws lettering.
     expect(BACKGROUND_SOURCE).not.toContain('TextGeometry')
     expect(BACKGROUND_SOURCE).not.toContain('FontLoader')
   })
 
-  it('renders the ribbons, the knot, the rings, the gems and the dust through TresJS', () => {
+  it('renders the courtyard, the water, the pearls, the petals and the dust through TresJS', () => {
     // The scene's objects are TresJS elements driven by the plan, so the counts
     // come from background-scene.js rather than from a hand-built scene graph.
-    expect(SCENE_SOURCE).toContain(':args="[ribbonGeometries[ribbonIndex], ribbonMaterials[ribbonIndex]]"')
-    expect(SCENE_SOURCE).toContain(':args="[knotGeometry, knotMaterial]"')
-    expect(SCENE_SOURCE).toContain(':args="[shellGeometry, shellMaterial]"')
-    expect(SCENE_SOURCE).toContain(':args="[beadGeometry, beadMaterial, plan.beadCount]"')
-    expect(SCENE_SOURCE).toContain(':args="[gemGeometry, gemMaterial, plan.gems.length]"')
+    expect(SCENE_SOURCE).toContain(':args="[arcadeGeometry, wallMaterials]"')
+    expect(SCENE_SOURCE).toContain(':args="[gateGeometry, wallMaterials]"')
+    expect(SCENE_SOURCE).toContain('v-for="copy in plan.copies"')
+    expect(SCENE_SOURCE).toContain(':args="[waterGeometry, waterMaterial]"')
+    expect(SCENE_SOURCE).toContain(':args="[pearlGeometry, pearlMaterial, plan.pearls.length * plan.copies]"')
+    expect(SCENE_SOURCE).toContain(':args="[petalGeometry, petalMaterial, plan.petals.length]"')
     expect(SCENE_SOURCE).toContain(':args="[dustGeometry, dustMaterial]"')
     // Everything it allocates is handed to TresJS, which disposes the scene graph
     // on unmount, and the loop hook is released by our own cleanup.
     expect(SCENE_SOURCE).toContain('stopLoop.off()')
     // Textures are not part of the scene graph, so the scene disposes its own.
-    expect(SCENE_SOURCE).toContain('texture.dispose()')
+    expect(SCENE_SOURCE).toContain('texture?.dispose()')
     expect(tresMock.released).toBeGreaterThanOrEqual(0)
   })
 
@@ -1170,12 +1121,12 @@ describe('glass panels', () => {
     }
   })
 
-  it('frosts the dock, the phone tab bar and the dialogs', () => {
+  it('frosts the dock and the dialogs; the phone bar is solid ink', () => {
     const dock = styleBlock(DOCK_SOURCE, '.dock')
     expect(dock).toContain('backdrop-filter: var(--glass-filter')
-    expect(dock).toContain('var(--glass-tint-strong')
-    expect(DOCK_SOURCE).toContain('backdrop-filter: var(--glass-filter')
-    expect(styleBlock(DOCK_SOURCE, '.dock-sheet')).toContain('background: #ffffff')
+    expect(dock).toContain('var(--paper-glass-strong')
+    expect(DOCK_SOURCE).toMatch(/\.dock-tabs \{[^}]*background: var\(--ink\);/)
+    expect(styleBlock(DOCK_SOURCE, '.dock-sheet')).toContain('background: var(--paper-raised)')
     expect(STYLES_SOURCE).toContain('.v-overlay__content > .v-card')
   })
 
@@ -1193,8 +1144,8 @@ describe('motion', () => {
   ]
 
   it('animates transform and opacity only, never a layout property', () => {
-    // Two left: the panel entrance and the light sweep. The rest is GSAP.
-    expect(keyframeBlocks.length).toBeGreaterThanOrEqual(2)
+    // One left: the panel entrance. The rest is GSAP.
+    expect(keyframeBlocks.length).toBeGreaterThanOrEqual(1)
     for (const block of keyframeBlocks) {
       for (const match of block.matchAll(/([a-z-]+)\s*:/g)) {
         expect(['transform', 'opacity'], match[1]).toContain(match[1])
@@ -1228,8 +1179,8 @@ describe('motion', () => {
     // The helper returns before it touches GSAP when motion is reduced.
     expect(MOTION_SOURCE).toContain('if (reduced())')
     expect(MOTION_SOURCE).toContain('prefersReducedMotion')
-    expect(BACKGROUND_SOURCE).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(BACKGROUND_SOURCE).toContain('.app-background-sweep { animation: none; }')
+    // The layer itself has no CSS motion to switch off.
+    expect(BACKGROUND_SOURCE).not.toContain('@keyframes')
     expect(initialTier({ reducedMotion: true })).toBe('static')
     expect(QUALITY_TIERS.static.glassBlur).toBe(0)
   })
@@ -1240,6 +1191,7 @@ describe('motion', () => {
     expect(MOTION_SOURCE).toContain('rotationX: LIFT.rotation')
     expect(MOTION_SOURCE).toContain('transformPerspective: LIFT.perspective')
     expect(MOTION_SOURCE).toContain('if (!finePointer()) return')
+    expect(MOTION_SOURCE).toContain("if (card.querySelector('.form-control')) return")
     // No CSS tilt is left that could double up with it.
     expect(STYLES_SOURCE).not.toContain('perspective(900px)')
   })
@@ -1315,8 +1267,15 @@ describe('panel text tokens', () => {
     ['#a01b1b', '#ffffff', 'error text'],
     ['#6b4300', '#fff8e8', 'read-only note'],
     ['#ffffff', '#98620f', 'read-only badge'],
-    ['#ffffff', '#4f46e5', 'primary button'],
-    ['#ffffff', '#10504e', 'dock brand tile'],
+    ['#faf6f4', '#212121', 'primary button'],
+    ['#f0dedb', '#212121', 'dock brand tile'],
+    ['#212121', '#f1edeb', 'ink on paper'],
+    ['#5f5a58', '#f1edeb', 'muted ink on paper'],
+    ['#5f5a58', '#faf6f4', 'muted ink on raised paper'],
+    ['#5f5a58', '#ddd5d2', 'disabled button label'],
+    ['#d9d0cc', '#212121', 'secondary text on the ink slip'],
+    ['#a01b1b', '#f1edeb', 'field error on paper'],
+    ['#5c7176', '#faf6f4', 'legacy muted text in a dialog'],
     ['#5c7176', '#f1f5f9', 'muted text on a slate chip'],
   ]
 

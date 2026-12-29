@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page paper-page">
     <!-- The one standing reminder: read the leave rules before asking for leave. -->
     <RouterLink to="/leave/rules" class="rules-notice">
       <span class="material-symbols-outlined rules-icon" aria-hidden="true">info</span>
@@ -189,7 +189,6 @@ onBeforeUnmount(() => {
     <section class="hero" :class="{ 'hero-has-stack': loading || showStack }" aria-labelledby="leave-title">
       <div class="hero-head">
         <div class="hero-copy">
-          <p class="eyebrow">พนักงาน</p>
           <h1 id="leave-title" class="title">ใบลาของฉัน</h1>
           <p class="sub">ดูสถานะใบลาที่เคยยื่นไว้ · คำนวณวันทำการและวันกลับมาทำงานโดยระบบ</p>
         </div>
@@ -408,11 +407,11 @@ onBeforeUnmount(() => {
      the tier: 18px at high, 8px at medium and low, none at static. -->
 <style>
 :root {
-  --leave-home-glass: rgba(255, 255, 255, 0.88);
+  --leave-home-glass: rgba(241, 237, 235, 0.88);
   --leave-home-blur: 18px;
   --leave-home-filter: blur(var(--leave-home-blur)) saturate(1.1);
-  --leave-home-edge: rgba(255, 255, 255, 0.66);
-  --leave-home-shadow: 0 16px 38px rgba(23, 32, 84, 0.13);
+  --leave-home-edge: var(--paper-edge);
+  --leave-home-shadow: var(--paper-shadow);
 }
 
 :root[data-bg-tier='medium'],
@@ -425,34 +424,17 @@ onBeforeUnmount(() => {
 :root[data-bg-tier='static'] {
   --leave-home-blur: 0px;
   --leave-home-filter: none;
-  --leave-home-glass: rgba(255, 255, 255, 0.9);
+  --leave-home-glass: rgba(241, 237, 235, 0.9);
 }
 </style>
 
 <style scoped>
 .page {
-  /* The page palette, declared once. Contrast (WCAG AA, normal text) is asserted
-     in tests/leave-home-ux.test.js, against the frosted backdrop over the darkest
-     scene pixel and against every opaque fill:
-       indigo-900 on glass 13.4, slate-700 8.4, slate-600 6.2
-       pending #8a4b06 on glass 5.5, approved #1c6b3f on glass 5.2
-       indigo-700 on glass 6.4, white on indigo-600 6.29
-       status pairs on their own fills: 6.16 / 5.74 / 6.89 / 5.65
-     The card stack, sampled in the browser (2%/98% backdrop, high @1280):
-       card title 15.85, fact label 7.47, fact value 15.85, counter 7.02,
-       step buttons 7.64, pause 7.77, their borders 3.43 */
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-deep: #4338ca;
-  --focus: #8b5cf6;
-  --line: rgba(30, 27, 75, 0.12);
+  /* Ink, paper and edge come from src/styles.css; only the page's own tokens are
+     here. Contrast is asserted in tests/leave-home-ux.test.js against the paper
+     glass over the darkest scene pixel. */
   --pending-ink: #8a4b06;
   --approved-ink: #1c6b3f;
-  /* The card stack's boundary: 3.2:1 over the card glass, a real edge. */
-  --stack-line: rgba(30, 27, 75, 0.52);
-  --danger: #a01b1b;
   --warning: #92400e;
   --tap: 44px;
   --radius-panel: 22px;
@@ -508,16 +490,15 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The reminder is the one loud thing above the desk: indigo edge, indigo-900 ink
-   (13.4:1 on glass), indigo-700 icon. Colour is brand, not status. */
+/* The reminder is the one loud thing above the desk: an ink edge on paper. */
 .rules-notice {
   display: flex;
   align-items: center;
   gap: 16px;
   min-height: var(--tap);
   padding: 16px 24px;
-  border: 2px solid var(--accent);
-  border-radius: var(--radius-row);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-panel);
   background-color: var(--leave-home-glass);
   -webkit-backdrop-filter: var(--leave-home-filter);
   backdrop-filter: var(--leave-home-filter);
@@ -529,7 +510,7 @@ onBeforeUnmount(() => {
 .rules-icon {
   flex: 0 0 auto;
   font-size: 28px;
-  color: var(--accent-deep);
+  color: var(--ink);
 }
 
 .rules-text {
@@ -548,7 +529,7 @@ onBeforeUnmount(() => {
 }
 
 .rules-notice:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
@@ -556,7 +537,7 @@ onBeforeUnmount(() => {
 .list-panel {
   position: relative;
   background-color: var(--leave-home-glass);
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 60%);
+  background-image: linear-gradient(150deg, rgba(250, 246, 244, 0.3) 0%, rgba(250, 246, 244, 0) 60%);
   border: 1px solid var(--leave-home-edge);
   border-radius: var(--radius-panel);
   box-shadow: var(--leave-home-shadow);
@@ -567,11 +548,12 @@ onBeforeUnmount(() => {
 .hero {
   display: grid;
   gap: 20px;
-  overflow: hidden;
+  /* clip, not hidden: focus or scroll-into-view must not slide the panel. */
+  overflow: clip;
   padding: 26px 28px;
 }
 
-/* Decoration only: a soft violet glow in the empty corner of the desk. */
+/* Decoration only: a soft pink glow in the empty corner of the desk. */
 .hero::after {
   content: '';
   position: absolute;
@@ -582,10 +564,12 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(139, 92, 246, 0.2) 0%,
-    rgba(79, 70, 229, 0.09) 45%,
+    rgba(224, 169, 157, 0.35) 0%,
+    rgba(224, 169, 157, 0.14) 45%,
     rgba(255, 255, 255, 0) 70%
   );
+  /* Under the text and the button, over the panel's own fill. */
+  z-index: -1;
   pointer-events: none;
 }
 
@@ -601,23 +585,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.eyebrow {
-  margin: 0 0 8px;
-  font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-}
-
 .title {
   margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 30px;
+  font-family: var(--font-title);
+  font-size: 34px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
   color: var(--ink);
 }
 
@@ -629,7 +602,7 @@ onBeforeUnmount(() => {
   color: var(--ink-body);
 }
 
-/* The page's one primary action: indigo, 44px tall, and reachable by thumb. */
+/* The page's one primary action: ink, 44px tall, and reachable by thumb. */
 .primary-link {
   display: inline-flex;
   align-items: center;
@@ -637,9 +610,9 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-height: var(--tap);
   padding: 0 20px;
-  border-radius: 12px;
-  background: var(--accent);
-  color: #ffffff;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
@@ -691,8 +664,7 @@ onBeforeUnmount(() => {
 }
 
 /* The count is digits, and IBM Plex Sans Thai has no digit glyphs, so Sarabun
-   draws them. Naming Sarabun here keeps the line metrics stable while the Thai
-   eyebrow font loads, without preloading another face. */
+   draws them. */
 .stat-value {
   font-family: 'Sarabun', sans-serif;
   font-size: 34px;
@@ -793,10 +765,10 @@ onBeforeUnmount(() => {
   width: var(--tap);
   height: var(--tap);
   padding: 0;
-  border: 1px solid var(--stack-line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--accent-deep);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(250, 246, 244, 0.72);
+  color: var(--ink);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -806,7 +778,7 @@ onBeforeUnmount(() => {
 }
 
 .stack-step:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
@@ -834,7 +806,7 @@ onBeforeUnmount(() => {
   min-height: 176px;
   margin-bottom: 26px;
   padding: 18px 16px;
-  border: 1px solid var(--stack-line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-row);
   background-color: var(--leave-home-glass);
 }
@@ -862,7 +834,7 @@ onBeforeUnmount(() => {
 .stack-ghost {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--stack-line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-row);
   background-color: var(--leave-home-glass);
   pointer-events: none;
@@ -887,7 +859,7 @@ onBeforeUnmount(() => {
   align-content: start;
   gap: 10px;
   padding: 16px;
-  border: 1px solid var(--stack-line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-row);
   background-color: var(--leave-home-glass);
   -webkit-backdrop-filter: var(--leave-home-filter);
@@ -895,8 +867,8 @@ onBeforeUnmount(() => {
   /* Depth is what separates the live card from the two edges under it; the
      glass itself stays the page's single tint. */
   box-shadow:
-    0 18px 36px rgba(23, 32, 84, 0.2),
-    0 2px 6px rgba(23, 32, 84, 0.12);
+    0 18px 36px rgba(92, 58, 51, 0.2),
+    0 2px 6px rgba(92, 58, 51, 0.12);
 }
 
 .stack-top {
@@ -954,10 +926,10 @@ onBeforeUnmount(() => {
   min-width: var(--tap);
   min-height: var(--tap);
   padding: 0 12px;
-  border: 1px solid var(--stack-line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--accent-deep);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(250, 246, 244, 0.72);
+  color: var(--ink);
   font-family: 'Prompt', sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -968,7 +940,7 @@ onBeforeUnmount(() => {
 }
 
 .stack-toggle:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
@@ -1013,7 +985,7 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
   padding: 18px 20px;
   background-color: var(--leave-home-glass);
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 60%);
+  background-image: linear-gradient(150deg, rgba(250, 246, 244, 0.3) 0%, rgba(250, 246, 244, 0) 60%);
   border: 1px solid var(--leave-home-edge);
   border-radius: var(--radius-panel);
   box-shadow: var(--leave-home-shadow);
@@ -1053,20 +1025,13 @@ onBeforeUnmount(() => {
 }
 
 .rail :deep(.notify-switch) {
-  height: var(--tap);
-  min-width: var(--tap);
   border-color: var(--ink-muted);
-  background: #e2e8f0;
+  background: #ddd0cc;
 }
 
 .rail :deep(.notify-switch-on) {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.rail :deep(.notify-thumb) {
-  top: 50%;
-  margin-top: -10px;
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .list-panel {
@@ -1108,9 +1073,9 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--line);
 }
 
-/* The row linked from ?focus= keeps a violet ring, decoration only. */
+/* The row linked from ?focus= keeps an ink ring, decoration only. */
 .card-focus {
-  box-shadow: inset 0 0 0 2px var(--focus);
+  box-shadow: inset 0 0 0 2px var(--motion-focus);
 }
 
 .row-head {
@@ -1230,7 +1195,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  color: var(--accent-deep);
+  color: var(--ink);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1244,8 +1209,8 @@ onBeforeUnmount(() => {
 /* Hover and press are for a real mouse only: a finger gets no hover state. */
 @media (hover: hover) and (pointer: fine) {
   .primary-link:hover {
-    background: var(--accent-deep);
-    box-shadow: 0 10px 24px rgba(23, 32, 84, 0.18);
+    background: var(--ink-body);
+    box-shadow: 0 10px 24px rgba(92, 58, 51, 0.18);
     transform: translateY(-1px);
   }
 
@@ -1363,12 +1328,13 @@ onBeforeUnmount(() => {
   .list-panel,
   .row,
   .primary-link,
+  .primary-arrow,
   .note a,
   .stack-card,
   .stack-toggle,
   .stack-step,
-    .stack-enter-active,
-    .stack-leave-active {
+  .stack-enter-active,
+  .stack-leave-active {
     animation: none;
     transition: none;
   }

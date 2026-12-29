@@ -64,19 +64,20 @@ function over(top, bottom) {
   }
 }
 
-// The darkest object the app background can draw: the indigo-800 card in
-// src/lib/background-scene.js CARD_TINTS. A glass tint leaves the rest of it
-// showing, so this is the worst pixel a panel can put behind its text.
-const SCENE_DARKEST = parseColor('#3730a3')
+// Darker than anything the courtyard puts on screen: its darkest pixel, a petal,
+// measured rgb(168, 83, 73) in Chrome at the high tier over several seconds. A
+// glass tint leaves the rest of it showing, so a panel that passes on this one
+// passes everywhere.
+const SCENE_DARKEST = parseColor('#8c4e45')
 
 function tintAlpha(token) {
-  const match = new RegExp(`${token}:\\s*rgba\\(255,\\s*255,\\s*255,\\s*([\\d.]+)\\)`).exec(PAGE_STYLES)
-  if (!match) throw new Error(`${token} is not declared as a translucent white tint`)
+  const match = new RegExp(`${token}:\\s*rgba\\(241,\\s*237,\\s*235,\\s*([\\d.]+)\\)`).exec(PAGE_STYLES)
+  if (!match) throw new Error(`${token} is not declared as a translucent paper tint`)
   return Number(match[1])
 }
 
 function panelBackdrop(token) {
-  return over({ ...parseColor('#ffffff'), a: tintAlpha(token) }, SCENE_DARKEST)
+  return over({ ...parseColor('#f1edeb'), a: tintAlpha(token) }, SCENE_DARKEST)
 }
 
 // --- CSS helpers -----------------------------------------------------------
@@ -206,16 +207,16 @@ const TARGETS = ['/leave/new']
 // worst-case backdrop. Large text could pass at 3:1, but every pair here is
 // held to 4.5:1.
 const TEXT_PAIRS = [
-  ['หัวข้อหน้า #1e1b4b', parseColor('#1e1b4b'), panelBackdrop('--leave-home-glass')],
-  ['คำโปรย #475569', parseColor('#475569'), panelBackdrop('--leave-home-glass')],
-  ['ชื่อรายการ #1e1b4b', parseColor('#1e1b4b'), panelBackdrop('--leave-home-glass')],
-  ['รหัสใบลา #475569', parseColor('#475569'), panelBackdrop('--leave-home-glass')],
-  ['ป้ายกำกับตัวเลข #475569', parseColor('#475569'), panelBackdrop('--leave-home-glass')],
+  ['หัวข้อหน้า #212121', parseColor('#212121'), panelBackdrop('--leave-home-glass')],
+  ['คำโปรย #5f5a58', parseColor('#5f5a58'), panelBackdrop('--leave-home-glass')],
+  ['ชื่อรายการ #212121', parseColor('#212121'), panelBackdrop('--leave-home-glass')],
+  ['รหัสใบลา #5f5a58', parseColor('#5f5a58'), panelBackdrop('--leave-home-glass')],
+  ['ป้ายกำกับตัวเลข #5f5a58', parseColor('#5f5a58'), panelBackdrop('--leave-home-glass')],
   ['ตัวเลขรออนุมัติ #8a4b06', parseColor('#8a4b06'), panelBackdrop('--leave-home-glass')],
   ['ตัวเลขอนุมัติแล้ว #1c6b3f', parseColor('#1c6b3f'), panelBackdrop('--leave-home-glass')],
-  ['ค่าข้อมูล #1e1b4b', parseColor('#1e1b4b'), panelBackdrop('--leave-home-glass')],
-  ['ลิงก์ใบรับรอง #4338ca', parseColor('#4338ca'), panelBackdrop('--leave-home-glass')],
-  ['ปุ่มหลัก #ffffff', parseColor('#ffffff'), parseColor('#4f46e5')],
+  ['ค่าข้อมูล #212121', parseColor('#212121'), panelBackdrop('--leave-home-glass')],
+  ['ลิงก์ใบรับรอง #212121', parseColor('#212121'), panelBackdrop('--leave-home-glass')],
+  ['ปุ่มหลัก #faf6f4', parseColor('#faf6f4'), parseColor('#212121')],
   ['ป้ายสถานะรออนุมัติ #8a4b06', parseColor('#8a4b06'), parseColor('#fff2df')],
   ['ป้ายสถานะอนุมัติ #1c6b3f', parseColor('#1c6b3f'), parseColor('#e6f4ec')],
   ['ป้ายสถานะไม่อนุมัติ #a01b1b', parseColor('#a01b1b'), parseColor('#fdecec')],
@@ -324,7 +325,7 @@ describe('leave home page', () => {
 
     const staticBlock = blockFor(":root[data-bg-tier='static']")
     expect(staticBlock).toContain('--leave-home-filter: none')
-    const staticTint = /--leave-home-glass:\s*rgba\(255,\s*255,\s*255,\s*([\d.]+)\)/.exec(staticBlock)
+    const staticTint = /--leave-home-glass:\s*rgba\(241,\s*237,\s*235,\s*([\d.]+)\)/.exec(staticBlock)
     expect(staticTint).not.toBeNull()
     expect(Number(staticTint[1])).toBeGreaterThanOrEqual(0.86)
     expect(Number(staticTint[1])).toBeLessThanOrEqual(0.9)
@@ -423,9 +424,8 @@ describe('leave home page', () => {
     const noteLink = blockFor('.note a {')
     expect(noteLink).toContain('min-height: var(--tap)')
 
-    // The notification switch is one action, so it takes the same floor.
-    const toggle = blockFor('.rail :deep(.notify-switch) {')
-    expect(toggle).toContain('height: var(--tap)')
-    expect(toggle).toContain('min-width: var(--tap)')
+    // The switch keeps its pill shape here; its 44px tap layer belongs to the
+    // component and is asserted in tests/tap-targets.test.js.
+    expect(blockFor('.rail :deep(.notify-switch) {')).not.toContain('height')
   })
 })

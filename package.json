@@ -23,6 +23,7 @@
     "@fontsource/ibm-plex-sans-thai": "^5.3.0",
     "@fontsource/prompt": "5.3.0",
     "@fontsource/sarabun": "5.3.0",
+    "@fontsource/trirong": "5.3.0",
     "@fullcalendar/core": "6.1.22",
     "@fullcalendar/daygrid": "6.1.22",
     "@fullcalendar/vue3": "6.1.22",

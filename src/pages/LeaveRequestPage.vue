@@ -14,6 +14,7 @@ import { retentionNotice } from '../leave-certificate.js'
 // The same pure rules module the Worker stores with, so the live preview can
 // never disagree with the saved row.
 import {
+  MESSAGES,
   OT_VALUES,
   attachmentRequiredFor,
   computeLeave,
@@ -69,6 +70,11 @@ const preview = computed(() => {
 const previewDays = computed(() => (preview.value?.ok === true ? preview.value.days : null))
 const needsAttachment = computed(
   () => previewDays.value !== null && attachmentRequiredFor(selectedType.value, previewDays.value)
+)
+// Shown under the field it is about, never only beside the button.
+const otError = computed(() => (preview.value?.message === MESSAGES.otRequired ? preview.value.message : ''))
+const dateError = computed(() =>
+  preview.value?.ok === false && !otError.value ? preview.value.message : ''
 )
 const otherTooLong = computed(() => Array.from(otherDetail.value.trim()).length > OTHER_MAX)
 
@@ -185,10 +191,10 @@ onMounted(load)
 </script>
 
 <template>
-    <main class="content">
+    <main class="content paper-page">
       <div class="head">
         <div>
-          <h1 class="title">ยื่นใบลา</h1>
+          <h1 class="form-title">ยื่นใบลา</h1>
           <p class="sub">
             ระบบคำนวณวันทำการ (จันทร์–เสาร์ ไม่นับวันอาทิตย์และวันหยุด) และวันกลับมาทำงานให้อัตโนมัติ
           </p>
@@ -200,7 +206,7 @@ onMounted(load)
 
       <v-alert v-else-if="loadError" type="error" variant="tonal">{{ loadError }}</v-alert>
 
-      <section v-else-if="receipt" class="card receipt">
+      <section v-else-if="receipt" class="card receipt" role="status">
         <h2 class="receipt-title">ยื่นใบลาเรียบร้อย</h2>
         <p class="receipt-code">รหัสใบลา: {{ receipt.requestCode || '—' }}</p>
         <dl class="facts">
@@ -225,14 +231,15 @@ onMounted(load)
         </dl>
         <p class="receipt-note">รอผู้อนุมัติตรวจสอบ สถานะจะแสดงในหน้า “ใบลาของฉัน”</p>
         <div class="actions">
-          <RouterLink to="/leave" class="primary-link">ดูรายการใบลา</RouterLink>
-          <button type="button" class="ghost-btn" @click="startOver">ยื่นอีกใบ</button>
+          <RouterLink to="/leave" class="form-btn form-btn--primary">ดูรายการใบลา</RouterLink>
+          <button type="button" class="form-btn" @click="startOver">ยื่นอีกใบ</button>
         </div>
       </section>
 
-      <section v-else class="card">
-        <div class="field">
-          <label class="label" for="leave-type">ประเภทการลา</label>
+      <div v-else class="desk">
+      <section class="card" aria-label="รายละเอียดการลา">
+        <div class="form-field">
+          <label class="form-label" for="leave-type">ประเภทการลา</label>
           <v-select
             id="leave-type"
             v-model="leaveTypeId"
@@ -243,24 +250,25 @@ onMounted(load)
             density="comfortable"
             hide-details
             no-data-text="ไม่พบประเภทการลา"
+            :menu-props="{ contentClass: 'paper-menu' }"
           />
         </div>
 
-        <div v-if="isOther" class="field">
-          <label class="label" for="other-detail">ระบุประเภทการลาอื่น ๆ</label>
+        <div v-if="isOther" class="form-field">
+          <label class="form-label" for="other-detail">ระบุประเภทการลาอื่น ๆ</label>
           <input
             id="other-detail"
             v-model="otherDetail"
-            class="input"
+            class="form-control"
             type="text"
             :maxlength="OTHER_MAX"
             placeholder="เช่น ลาศึกษาต่อ"
           />
-          <p class="counter">{{ otherDetail.length }}/{{ OTHER_MAX }}</p>
+          <p class="form-hint form-hint--end">{{ otherDetail.length }}/{{ OTHER_MAX }}</p>
         </div>
 
-        <div class="field">
-          <label class="label" for="shift">กะการทำงาน</label>
+        <div class="form-field">
+          <label class="form-label" for="shift">กะการทำงาน</label>
           <v-select
             id="shift"
             v-model="shiftCode"
@@ -271,29 +279,44 @@ onMounted(load)
             density="comfortable"
             hide-details
             no-data-text="ไม่พบกะการทำงาน"
+            :menu-props="{ contentClass: 'paper-menu' }"
           />
         </div>
 
         <div class="row">
-          <div class="field">
-            <label class="label" for="start-date">วันที่เริ่มลา</label>
-            <input id="start-date" v-model="startDate" class="input" type="date" />
+          <div class="form-field">
+            <label class="form-label" for="start-date">วันที่เริ่มลา</label>
+            <input
+              id="start-date"
+              v-model="startDate"
+              class="form-control"
+              type="date"
+              :aria-invalid="dateError ? 'true' : undefined"
+              :aria-describedby="dateError ? 'date-error' : undefined"
+            />
           </div>
-          <div class="field">
-            <label class="label" for="end-date">วันที่สิ้นสุด</label>
+          <div class="form-field">
+            <label class="form-label" for="end-date">วันที่สิ้นสุด</label>
             <input
               id="end-date"
               v-model="endDate"
-              class="input"
+              class="form-control"
               type="date"
               :disabled="isHalf"
               :min="startDate || undefined"
+              :aria-invalid="dateError ? 'true' : undefined"
+              :aria-describedby="dateError ? 'date-error' : undefined"
             />
           </div>
         </div>
+        <p v-if="dateError" id="date-error" class="form-error date-error" role="alert">{{ dateError }}</p>
 
-        <fieldset v-if="isHalf" class="field">
-          <legend class="label">ใช้ OT หรือไม่</legend>
+        <fieldset
+          v-if="isHalf"
+          class="form-field"
+          :aria-describedby="otError ? 'ot-error' : undefined"
+        >
+          <legend class="form-label">ใช้ OT หรือไม่</legend>
           <div class="chips">
             <label
               v-for="option in OT_VALUES"
@@ -305,61 +328,67 @@ onMounted(load)
               <span>{{ option }}</span>
             </label>
           </div>
+          <p v-if="otError" id="ot-error" class="form-error">{{ otError }}</p>
         </fieldset>
 
-        <div class="field">
-          <label class="label" for="reason">เหตุผล (ไม่บังคับ)</label>
+        <div class="form-field">
+          <label class="form-label" for="reason">เหตุผล (ไม่บังคับ)</label>
           <textarea
             id="reason"
             v-model="reason"
-            class="input textarea"
+            class="form-control textarea"
             rows="3"
             :maxlength="REASON_MAX"
             placeholder="ระบุเหตุผลสั้น ๆ"
           ></textarea>
-          <p class="counter">{{ reason.length }}/{{ REASON_MAX }}</p>
+          <p class="form-hint form-hint--end">{{ reason.length }}/{{ REASON_MAX }}</p>
         </div>
 
-        <div v-if="needsAttachment" class="field">
-          <label class="label" for="attachment">
+        <div v-if="needsAttachment" class="form-field">
+          <label class="form-label" for="attachment">
             ใบรับรองแพทย์ (JPG, PNG หรือ PDF ไม่เกิน 10 MB)
           </label>
           <input
             id="attachment"
-            class="input"
+            class="form-control"
             type="file"
             accept="image/jpeg,image/png,application/pdf"
             @change="onFileChange"
           />
-          <p v-if="attachmentName" class="hint-small">เลือกไฟล์: {{ attachmentName }}</p>
-          <p v-else class="hint-small">การลาครั้งนี้ต้องแนบใบรับรองแพทย์</p>
-          <p v-if="retentionDays > 0" class="hint-small">{{ retentionNotice(retentionDays) }}</p>
+          <p v-if="attachmentName" class="form-hint">เลือกไฟล์: {{ attachmentName }}</p>
+          <p v-else class="form-hint">การลาครั้งนี้ต้องแนบใบรับรองแพทย์</p>
+          <p v-if="retentionDays > 0" class="form-hint">{{ retentionNotice(retentionDays) }}</p>
         </div>
 
-        <div class="preview">
+      </section>
+
+      <!-- The page's one bold element: the slip fills in as the form is answered,
+           so the result is read before it is sent. -->
+      <section class="slip" aria-labelledby="slip-title">
+        <h2 id="slip-title" class="slip-title">สรุปใบลา</h2>
+        <div class="slip-result" aria-live="polite">
           <template v-if="preview?.ok === true">
-            <div class="preview-item">
-              <span class="preview-label">จำนวนวัน</span>
-              <span class="preview-value">{{ preview.days }}</span>
-            </div>
-            <div class="preview-item">
-              <span class="preview-label">กลับมาทำงาน</span>
-              <span class="preview-value">{{ formatThaiDate(preview.returnDate) }} {{ preview.returnTime }}</span>
-            </div>
-            <div class="preview-item">
-              <span class="preview-label">เวลาเลิกงาน</span>
-              <span class="preview-value">{{ preview.shiftEndOverride || '—' }}</span>
-            </div>
-            <div class="preview-item">
-              <span class="preview-label">OT</span>
-              <span class="preview-value">{{ preview.otOption }}</span>
-            </div>
+            <p class="slip-days"><span class="slip-number">{{ preview.days }}</span> วัน</p>
+            <dl class="slip-facts">
+              <div class="slip-fact">
+                <dt>กลับมาทำงาน</dt>
+                <dd>{{ formatThaiDate(preview.returnDate) }} {{ preview.returnTime }}</dd>
+              </div>
+              <div class="slip-fact">
+                <dt>เวลาเลิกงาน</dt>
+                <dd>{{ preview.shiftEndOverride || '—' }}</dd>
+              </div>
+              <div class="slip-fact">
+                <dt>OT</dt>
+                <dd>{{ preview.otOption }}</dd>
+              </div>
+            </dl>
           </template>
-          <p v-else-if="preview" class="preview-error">{{ preview.message }}</p>
-          <p v-else class="hint-small">เลือกประเภทการลาและวันที่เพื่อดูผลคำนวณ</p>
+          <p v-else-if="preview" class="slip-empty">แก้ข้อมูลที่แจ้งไว้ใต้ช่องกรอก แล้วระบบจะคำนวณให้</p>
+          <p v-else class="slip-empty">เลือกประเภทการลาและวันที่เพื่อดูผลคำนวณ</p>
         </div>
 
-        <p v-if="submitError" class="error-text" role="alert">{{ submitError }}</p>
+        <p v-if="submitError" class="form-alert slip-alert" role="alert">{{ submitError }}</p>
 
         <!-- From Uiverse.io by adamgiebl - https://uiverse.io/adamgiebl/smart-moth-68
              MIT License, Copyright (c) adamgiebl (Adam Giebl) -->
@@ -378,38 +407,33 @@ onMounted(load)
           <span class="submit-label">{{ submitting ? 'กำลังบันทึก…' : 'ยืนยันการยื่นใบลา' }}</span>
         </button>
       </section>
+      </div>
     </main>
 </template>
 
 <style scoped>
-
+/* Palette, fields and buttons come from src/styles.css; this file owns only the
+   composition: the form on paper, the answer on an ink slip beside it. */
 .content {
-  max-width: 720px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 28px 20px 64px;
+  padding: 28px 0 64px;
 }
 
 .head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 24px;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 18px;
-}
-
-.title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 6px;
+  margin-bottom: 20px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 560px;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 4px 0 0;
+  max-width: 60ch;
+  font-size: 16px;
+  color: var(--ink-body);
   line-height: 1.6;
 }
 
@@ -417,79 +441,53 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: #10504e;
-  text-decoration: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 900px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+  }
+
+  .slip {
+    position: sticky;
+    top: 20px;
+  }
 }
 
 .card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  padding: 20px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: 20px;
 }
 
-.field {
-  margin-bottom: 18px;
+.card > .form-field:last-child {
+  margin-bottom: 0;
 }
 
 .row {
   display: grid;
-  gap: 14px;
+  gap: 0 16px;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
-.label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #12343b;
-}
-
-.input {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14.5px;
-}
-
-.input:disabled {
-  background: #f0f3f2;
-  color: #6b7c80;
+.date-error {
+  margin: -12px 0 20px;
 }
 
 .textarea {
   resize: vertical;
-  line-height: 1.6;
-}
-
-.counter {
-  margin: 6px 0 0;
-  text-align: right;
-  font-size: 12px;
-  color: #5c7176;
-}
-
-.hint,
-.hint-small {
-  font-size: 13px;
-  color: #5c7176;
-  line-height: 1.6;
-}
-
-.hint-small {
-  margin: 6px 0 0;
-}
-
-.warning {
-  color: #8a4b06;
 }
 
 .chips {
@@ -499,16 +497,17 @@ onMounted(load)
 }
 
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
-  padding: 8px 16px;
-  border: 1.5px solid #cfdcda;
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #f8fbfa;
-  font-size: 14px;
+  background: var(--paper-raised);
+  font-size: 16px;
   font-weight: 500;
-  color: #12343b;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -520,109 +519,109 @@ onMounted(load)
   pointer-events: none;
 }
 
+.chip:focus-within {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
+}
+
 .chip-active {
-  border-color: #10504e;
-  background: #10504e;
-  color: #ffffff;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
-.preview {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  margin-bottom: 16px;
-  padding: 14px;
-  border-radius: 12px;
-  background: #f6faf9;
+/* Opaque ink, so its text never depends on the scene. The focus ring turns to
+   paper here: an ink ring would vanish. */
+.slip {
+  --motion-focus: var(--on-ink);
+  min-width: 0;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--paper-shadow);
 }
 
-.preview-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.preview-label {
-  font-size: 12px;
-  color: #5c7176;
-}
-
-.preview-value {
-  font-size: 14px;
-  font-weight: 700;
-  color: #12343b;
-}
-
-.preview-error {
-  grid-column: 1 / -1;
+.slip-title {
   margin: 0;
-  font-size: 13px;
-  color: #a01b1b;
-}
-
-.error-text {
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #fdecec;
-  border: 1px solid #f3c6c6;
-  color: #a01b1b;
-  font-size: 13px;
-}
-
-.primary-btn {
-  width: 100%;
-  min-height: 48px;
-  border: 0;
-  border-radius: 12px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
-  cursor: pointer;
+  line-height: 1.4;
 }
 
-.primary-btn:disabled {
-  background: #d7e0de;
-  color: #7b8b8e;
-  cursor: not-allowed;
+.slip-days {
+  margin: 12px 0 16px;
+  font-size: 18px;
+}
+
+.slip-number {
+  font: 600 64px/1.15 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.slip-facts {
+  margin: 0;
+}
+
+.slip-fact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(250, 246, 244, 0.24);
+  line-height: 1.5;
+}
+
+.slip-fact dt {
+  font-size: 14px;
+  color: #d9d0cc;
+}
+
+.slip-fact dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.slip-empty {
+  margin: 12px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #d9d0cc;
+}
+
+.slip-alert {
+  margin: 16px 0 0;
 }
 
 /* From Uiverse.io by adamgiebl - https://uiverse.io/adamgiebl/smart-moth-68
    MIT License, Copyright (c) adamgiebl (Adam Giebl)
-   Adapted: indigo-600 (white on it 6.29:1), transform-only motion, hover for
+   Adapted: ink on the paper pill, transform-only motion, hover for
    precise pointers only, no motion for reduced-motion visitors. */
 .submit-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: fit-content;
-  min-width: 220px;
-  max-width: 100%;
-  margin: 0 auto;
+  width: 100%;
+  margin-top: 20px;
   min-height: 48px;
-  padding: 12px 32px;
+  padding: 12px 24px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 999px;
   overflow: hidden;
-  background: #4f46e5;
-  color: #ffffff;
+  background: var(--on-ink);
+  color: var(--ink);
   font-family: 'Prompt', 'Sarabun', sans-serif;
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.submit-btn:focus-visible {
-  outline: 2px solid #8b5cf6;
-  outline-offset: 2px;
-}
-
 .submit-btn:disabled {
-  background: #d7e0de;
-  color: #7b8b8e;
+  background: #4a4543;
+  color: #d9d0cc;
   cursor: not-allowed;
 }
 
@@ -657,12 +656,6 @@ onMounted(load)
   }
 }
 
-@media (max-width: 480px) {
-  .submit-btn {
-    width: 100%;
-  }
-}
-
 @keyframes submit-fly {
   from {
     transform: translateY(0.1em);
@@ -673,78 +666,67 @@ onMounted(load)
   }
 }
 
-.primary-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 10px;
-  background: #10504e;
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.ghost-btn {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .receipt-title {
   margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-  color: #12343b;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .receipt-code {
   margin: 6px 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  color: #5c7176;
+  font-size: 15px;
+  color: var(--ink-muted);
 }
 
 .facts {
   display: grid;
-  gap: 10px;
+  gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  margin: 16px 0 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f6faf9;
+  margin: 20px 0 0;
+  padding: 16px 0;
+  border-block: 1px solid var(--line);
 }
 
 .fact dt {
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .fact dd {
   margin: 2px 0 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .receipt-note {
-  margin: 14px 0 0;
-  font-size: 13px;
-  color: #5c7176;
+  margin: 16px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 599px) {
+  .content {
+    padding: 20px 0 56px;
+  }
+
+  .card,
+  .slip {
+    padding: 18px;
+  }
+
+  .actions .form-btn {
+    width: 100%;
+  }
 }
 </style>

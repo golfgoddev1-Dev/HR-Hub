@@ -122,7 +122,7 @@ onMounted(load)
   gap: 16px;
   padding: 20px 22px;
   background-color: var(--leave-home-glass);
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 60%);
+  background-image: linear-gradient(150deg, rgba(250, 246, 244, 0.3) 0%, rgba(250, 246, 244, 0) 60%);
   border: 1px solid var(--leave-home-edge);
   border-radius: var(--radius-panel, 22px);
   box-shadow: var(--leave-home-shadow);
@@ -282,7 +282,7 @@ onMounted(load)
   width: 56px;
   height: 56px;
   border-radius: 999px;
-  background: rgba(30, 27, 75, 0.08);
+  background: rgba(33, 33, 33, 0.08);
 }
 
 .quota-skeleton-copy {

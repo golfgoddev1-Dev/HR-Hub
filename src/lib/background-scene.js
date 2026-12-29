@@ -1,56 +1,58 @@
 // The app background's content plan, separated from the renderer.
 //
 // Everything the scene draws is described here as plain data and every per-frame
-// transform is a pure function of that data and the clock. That keeps the visual
-// budget testable without a GPU, and it is what lets the TresJS components stay
-// declarative: they render this plan and write the numbers, they do not invent
-// geometry.
+// transform is a pure function of that data and the clock, so the visual budget is
+// testable without a GPU and the TresJS component stays declarative.
 //
-// The motif is "crystal over aurora": five silk ribbons ripple at the back, a
-// metallic crystal knot with a faceted shell and three beaded rings turns in the
-// middle, gems orbit it in the leave-status colours and brand indigo, soft halos
-// glow behind, and star dust drifts up. No lettering is ever drawn.
+// The place is a quiet plaster courtyard: an arcade runs down both sides, still
+// water between them mirrors it, and steps climb to a doorway with the sun behind.
+// The mass stands at the edges and the centre stays pale and open, because the
+// centre is where the panels with text sit. No lettering is ever drawn.
 //
 // Budgets come from src/lib/background-quality.js and are never exceeded here:
 // every count below is read straight from the tier config.
 
-// Ribbon gradients (start, end): brand indigo and violet carry the field, sky,
-// rose and teal are accents.
-export const RIBBON_PALETTES = Object.freeze([
-  Object.freeze([0x4f46e5, 0x38bdf8]),
-  Object.freeze([0x8b5cf6, 0xf472b6]),
-  Object.freeze([0x22d3ee, 0x6366f1]),
-  Object.freeze([0xa78bfa, 0x34d399]),
-  Object.freeze([0x6366f1, 0xf472b6]),
+export const PLASTER = Object.freeze({
+  face: 0xf6dcd3,
+  reveal: 0xe3b9ad,
+  step: 0xf3e2dc,
+  hill: 0xdcb3a8,
+  sun: 0xfff3ea,
+  fog: 0xf0dedb,
+})
+export const WATER_TINTS = Object.freeze({ near: 0xdcb4a8, far: 0xf0dedb })
+
+// Petals carry the three leave statuses the app already shows (approved green,
+// pending amber, rejected red) in a soft version among the plaster pinks.
+export const PETAL_TINTS = Object.freeze([
+  0xe8b9ae, 0xf7ebe6, 0xcf9a8e, 0xf1d3ca, 0x7fa58c, 0xf0dedb, 0xd9a45f, 0xd8b4a8, 0xf7ebe6, 0xc4675c,
 ])
 
-// Gems carry the three leave statuses the app already shows (approved green,
-// pending amber, rejected red) among the brand colours, so the field still reads
-// as a leave tool.
-export const GEM_TINTS = Object.freeze([
-  0x8b5cf6, 0x38bdf8, 0x34d399, 0xf472b6, 0xfcd34d, 0x16a34a, 0x818cf8, 0xd97706, 0x22d3ee, 0xdc2626,
+// World units. x is measured against the arcade's half-width, so a phone gets the
+// same courtyard, only narrower.
+export const WATER_Y = -3
+export const WATER_SIZE = Object.freeze({ width: 70, depth: 76, z: -26 })
+export const ARCADE = Object.freeze({
+  bays: 6, pier: 1.3, opening: 3.5, spring: 3.3, height: 8.6, depth: 0.9, z: 3, halfWidth: 8,
+})
+export const GATE = Object.freeze({ width: 13, height: 9.5, opening: 4.6, spring: 4, depth: 1, z: -25 })
+export const STEP = Object.freeze({ width: 7, rise: 0.3, run: 0.85 })
+export const SUN = Object.freeze({ radius: 4.2, y: 4.6, z: -48 })
+export const HILLS = Object.freeze([
+  Object.freeze({ x: -17, y: -5, z: -44, sx: 20, sy: 7, sz: 5 }),
+  Object.freeze({ x: 19, y: -5.5, z: -40, sx: 17, sy: 6, sz: 5 }),
 ])
-
-export const RING_TINTS = Object.freeze([0x38bdf8, 0xf472b6, 0xa78bfa])
-
-// Halo colours as canvas gradient stops, and where each one sits in the field.
-export const HALOS = Object.freeze([
-  Object.freeze({ color: 'rgba(167,139,250,0.55)', size: 30, x: 6, y: 3, z: -16, opacity: 0.55 }),
-  Object.freeze({ color: 'rgba(56,189,248,0.5)', size: 26, x: -8, y: -2, z: -14, opacity: 0.45 }),
-  Object.freeze({ color: 'rgba(129,140,248,0.9)', size: 7.5, x: 0, y: 0, z: -2, opacity: 0.75 }),
+export const PEARLS = Object.freeze([
+  Object.freeze({ side: 0.66, lift: 1.5, z: -3.5, radius: 0.95 }),
+  Object.freeze({ side: -0.7, lift: 1, z: -7, radius: 0.6 }),
+  Object.freeze({ side: 0.42, lift: 1.6, z: -13, radius: 1.3 }),
 ])
-
-// Wide enough that the hero framing (camera panned left) never shows a sheet edge.
-export const RIBBON_SIZE = Object.freeze({ width: 50, height: 7 })
-export const KNOT = Object.freeze({ radius: 2.1, tube: 0.62, p: 2, q: 3, z: -2 })
-export const SHELL_RADIUS = 3.7
-export const GEM_BASE = 0.16
-export const BEAD_RADIUS = 0.13
+export const PETAL_FALL = Object.freeze({ top: 6, bottom: WATER_Y })
 
 // The camera and the depth of the field, in world units.
-export const CAMERA = Object.freeze({ fov: 55, z: 11, near: 0.1, far: 80 })
+export const CAMERA = Object.freeze({ fov: 55, z: 11, y: 0.6, near: 0.1, far: 90 })
 export const SCENE_DEPTH = 7
-export const MAX_PARALLAX = 0.85
+export const MAX_PARALLAX = 0.6
 
 /** Deterministic pseudo-random in [0, 1): the same tier always draws the same field. */
 export function seeded(index) {
@@ -80,66 +82,50 @@ export function hexToRgb(hex) {
   ]
 }
 
+/** Half the courtyard's width on this screen: the arcade frames the content box. */
+export function courtyardHalf(field) {
+  return Math.min(ARCADE.halfWidth, Math.max(2.4, field.width * 0.42))
+}
+
 /**
- * How much of the field the crystal group may fill: the whole thing on a wide
- * screen, scaled down on a narrow phone so the knot never swallows the view.
+ * The outline of an arched wall as path steps: `bays` openings that reach the
+ * ground, with a pier either side of each. The component feeds it to a Shape.
  */
-export function heroFit(field) {
-  return Math.min(1, Math.max(0.42, field.width / 15))
+export function archedWall({ bays, pier, opening, spring, height }) {
+  const length = bays * opening + (bays + 1) * pier
+  const arches = []
+  for (let bay = bays - 1; bay >= 0; bay -= 1) {
+    const from = pier + bay * (opening + pier)
+    arches.push({ from, to: from + opening, center: from + opening / 2, spring, radius: opening / 2 })
+  }
+  return { length, height, arches }
 }
 
-/** Ribbons: wide silk sheets stacked back to front, each with its own gradient. */
-export function ribbonField(config) {
-  const ribbons = []
-  const count = Math.max(0, config.ribbonCount)
-  for (let index = 0; index < count; index += 1) {
-    const [from, to] = RIBBON_PALETTES[index % RIBBON_PALETTES.length]
-    ribbons.push({
-      index,
-      cols: config.ribbonCols,
-      rows: config.ribbonRows,
-      from: hexToRgb(from),
-      to: hexToRgb(to),
-      crest: to,
-      y: (index - (count - 1) / 2) * 1.9,
-      z: -5 - index * 1.4,
-      opacity: 0.55 - index * 0.04,
+/** Steps rise from the water to the doorway, one box each. */
+export function stepField(config) {
+  const steps = []
+  for (let index = 0; index < config.stepCount; index += 1) {
+    const rise = STEP.rise * (index + 1)
+    steps.push({ y: rise / 2, height: rise, z: GATE.z + STEP.run * (config.stepCount - index) + 0.4 })
+  }
+  return steps
+}
+
+/** Petals drift down along the sides, clear of the text in the middle. */
+export function petalField(config) {
+  const petals = []
+  for (let index = 0; index < config.petalCount; index += 1) {
+    petals.push({
+      side: (index % 2 ? 1 : -1) * between(index * 13 + 1, 0.45, 1.05),
+      z: between(index * 17 + 2, -14, 3),
+      phase: seeded(index * 19 + 3),
+      speed: between(index * 23 + 4, 0.18, 0.42),
+      sway: between(index * 29 + 5, 0, Math.PI * 2),
+      scale: between(index * 31 + 6, 0.1, 0.2),
+      tint: PETAL_TINTS[index % PETAL_TINTS.length],
     })
   }
-  return ribbons
-}
-
-export function ringField(config) {
-  const rings = []
-  for (let index = 0; index < config.ringCount; index += 1) {
-    rings.push({
-      index,
-      radius: 4.2 + index * 1.1,
-      tint: RING_TINTS[index % RING_TINTS.length],
-      beads: config.beadsPerRing,
-    })
-  }
-  return rings
-}
-
-/** Gems: each circles the knot on its own tilted orbit and turns as it goes. */
-export function gemField(config) {
-  const gems = []
-  for (let index = 0; index < config.gemCount; index += 1) {
-    gems.push({
-      radius: 4.8 + (index % 8) * 0.55,
-      angle: index * 0.7,
-      tilt: (index % 6) * 0.45,
-      speed: 0.15 + (index % 9) * 0.04,
-      scale: GEM_BASE + (index % 4) * 0.07,
-      tint: GEM_TINTS[index % GEM_TINTS.length],
-    })
-  }
-  return gems
-}
-
-export function haloField(config) {
-  return HALOS.slice(0, Math.max(0, config.haloCount))
+  return petals
 }
 
 /** Drifting motes, one Points draw call. Positions are seeded and wrapped in place. */
@@ -161,206 +147,94 @@ export function dustField(config) {
 /**
  * The whole plan for one tier. `objectCount` and `particleCount` are what the tier
  * budget test compares against the config, so a tier can never quietly draw more
- * than it promised.
+ * than it promised. `copies` is 2 where the water shows a mirrored courtyard.
  */
 export function scenePlan(config) {
-  const ribbons = ribbonField(config)
-  const rings = ringField(config)
-  const gems = gemField(config)
-  const halos = haloField(config)
+  const drawn = config.waterCols > 0
+  const copies = config.mirror ? 2 : 1
+  const water = drawn ? { cols: config.waterCols, rows: config.waterRows } : null
+  const steps = stepField(config)
+  const hills = HILLS.slice(0, config.hillCount)
+  const pearls = PEARLS.slice(0, config.pearlCount)
+  const petals = petalField(config)
   const dust = dustField(config)
-  const knot =
-    config.knotSegments > 0
-      ? { ...KNOT, segments: config.knotSegments, radial: config.knotRadial }
-      : null
-  const shell = knot !== null && config.shell === true ? { radius: SHELL_RADIUS } : null
-  const beadCount = rings.reduce((total, ring) => total + ring.beads, 0)
 
-  const objectCount =
-    ribbons.length +
-    (knot ? 1 : 0) +
-    (shell ? 1 : 0) +
-    rings.length +
-    beadCount +
-    gems.length +
-    halos.length
+  // Water, sun, two arcade walls and the doorway, plus the counted parts.
+  const objectCount = drawn
+    ? 2 + 3 * copies + steps.length + hills.length + pearls.length * copies + petals.length + config.haloCount
+    : 0
 
   return {
-    ribbons,
-    knot,
-    shell,
-    rings,
-    beadCount,
-    gems,
-    halos,
-    dust,
+    drawn, copies, water, steps, hills, pearls, petals, dust,
+    haloCount: config.haloCount,
     objectCount,
     particleCount: dust.count,
   }
 }
 
 // ---- Per-frame layout -------------------------------------------------------
-// Pure functions of (plan, clock, pointer, field). They write into reusable
-// arrays so a frame allocates nothing; the components only copy the numbers into
-// geometry attributes and instance matrices.
+// Pure functions of (plan, clock, field). They write into reusable arrays so a
+// frame allocates nothing.
 
 function slot(out, index) {
   if (!out[index]) out[index] = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 }
   return out[index]
 }
 
-/**
- * Ripples one ribbon. `positions` is the plane's position attribute (x and y are
- * the flat sheet, z is written here). With `paint` the gradient is re-mixed and
- * the glowing crest line (the sheet's top edge) is refreshed too; both are
- * slower-moving, so the renderer asks for them every other frame.
- */
-export function waveRibbon(ribbon, time, positions, colors, crest, paint) {
-  const k = ribbon.index
-  const total = positions.length / 3
-  for (let i = 0; i < total; i += 1) {
-    const at = i * 3
+/** Ripples the water in place: only the plane's own z moves. */
+export function rippleWater(positions, time) {
+  for (let at = 0; at < positions.length; at += 3) {
     const x = positions[at]
-    const v = positions[at + 1]
-    const w =
-      Math.sin(x * 0.28 + time * 0.7 + k) * 1.5 +
-      Math.sin(x * 0.6 - time * 1.1 + k * 2) * 0.55 +
-      Math.sin(x * 1.3 + time * 1.9 + k) * 0.12
-    positions[at + 2] = w + v * 0.25 * Math.sin(time * 0.5 + x * 0.2)
-
-    if (paint && colors) {
-      const mix = 0.5 + 0.5 * Math.sin(x * 0.18 + time * 0.4 + v * 0.3)
-      colors[at] = ribbon.from[0] + (ribbon.to[0] - ribbon.from[0]) * mix
-      colors[at + 1] = ribbon.from[1] + (ribbon.to[1] - ribbon.from[1]) * mix
-      colors[at + 2] = ribbon.from[2] + (ribbon.to[2] - ribbon.from[2]) * mix
-    }
-  }
-
-  if (paint && crest) {
-    // The first row of a PlaneGeometry is its top edge: cols + 1 vertices.
-    for (let i = 0; i <= ribbon.cols; i += 1) {
-      const at = i * 3
-      crest[at] = positions[at]
-      crest[at + 1] = positions[at + 1]
-      crest[at + 2] = positions[at + 2] + 0.02
-    }
+    const y = positions[at + 1]
+    positions[at + 2] =
+      Math.sin(x * 0.55 + time * 0.5) * 0.05 + Math.sin(y * 0.8 - time * 0.65 + x * 0.2) * 0.06
   }
 }
 
-/** The knot turns slowly on two axes and rocks a little on the third. */
-export function layoutKnot(state, out) {
-  const { time } = state
-  out.rx = time * 0.22
-  out.ry = time * 0.31
-  out.rz = Math.sin(time * 0.2) * 0.2
-  out.z = KNOT.z
-  return out
+/** The water's gradient, darker near the viewer and one with the haze far away. */
+export function tintWater(positions, colors) {
+  const near = hexToRgb(WATER_TINTS.near)
+  const far = hexToRgb(WATER_TINTS.far)
+  for (let at = 0; at < positions.length; at += 3) {
+    const mix = Math.min(1, Math.max(0, (positions[at + 1] + WATER_SIZE.depth / 2) / (WATER_SIZE.depth * 0.6)))
+    for (let c = 0; c < 3; c += 1) colors[at + c] = near[c] + (far[c] - near[c]) * mix
+  }
 }
 
-/** The faceted shell counter-rotates against the knot. */
-export function layoutShell(state, out) {
-  const { time } = state
-  out.rx = -time * 0.12
-  out.ry = -time * 0.17
-  out.rz = 0
-  out.z = KNOT.z
-  return out
-}
-
-/**
- * Rings tilt and spin, and each bead rides its ring. A bead's position is the
- * ring's own rotation (Euler XYZ, like the torus mesh it rides on) applied to a
- * point on the circle, so the bead stays exactly on the drawn ring.
- */
-export function layoutRings(plan, state, ringOut, beadOut) {
-  const { time } = state
-  const fit = state.fit ?? 1
-  let bead = 0
-
-  for (const ring of plan.rings) {
-    const spin = time * (0.2 + ring.index * 0.07) * (ring.index % 2 ? -1 : 1)
-    const rx = 0.6 + ring.index * 0.7 + Math.sin(time * 0.3 + ring.index) * 0.25
-    const ry = spin
-    const rz = ring.index * 0.5
-    const target = slot(ringOut, ring.index)
-    target.x = 0
-    target.y = 0
-    target.z = KNOT.z
-    target.rx = rx
-    target.ry = ry
-    target.rz = rz
-    target.scale = fit
-
-    const cx = Math.cos(rx)
-    const sx = Math.sin(rx)
-    const cy = Math.cos(ry)
-    const sy = Math.sin(ry)
-    const cz = Math.cos(rz)
-    const sz = Math.sin(rz)
-
-    for (let k = 0; k < ring.beads; k += 1) {
-      const angle = time * (0.9 + ring.index * 0.25) + k * ((Math.PI * 2) / ring.beads)
-      const px = Math.cos(angle) * ring.radius * fit
-      const py = Math.sin(angle) * ring.radius * fit
-      // Rz, then Ry, then Rx.
-      const x1 = px * cz - py * sz
-      const y1 = px * sz + py * cz
-      const x2 = x1 * cy
-      const z2 = -x1 * sy
-      const y3 = y1 * cx - z2 * sx
-      const z3 = y1 * sx + z2 * cx
-      const out = slot(beadOut, bead)
-      out.x = x2
-      out.y = y3
-      out.z = z3 + KNOT.z
-      out.rx = 0
-      out.ry = 0
-      out.rz = 0
-      out.scale = fit
-      bead += 1
+/** Pearls hover and turn; each one's reflection follows it below the water line. */
+export function layoutPearls(plan, state, out) {
+  let index = 0
+  for (const [order, pearl] of plan.pearls.entries()) {
+    const lift = pearl.lift + Math.sin(state.time * 0.6 + order * 2) * 0.18
+    for (let copy = 0; copy < plan.copies; copy += 1) {
+      const target = slot(out, index)
+      target.x = pearl.side * state.half
+      target.y = WATER_Y + (copy === 0 ? lift : -lift)
+      target.z = pearl.z
+      target.rx = state.time * 0.1
+      target.ry = state.time * 0.16 + order
+      target.scale = pearl.radius * state.fit
+      index += 1
     }
   }
-
-  return { rings: plan.rings.length, beads: bead }
+  return index
 }
 
-/** Gems circle the knot, bob on a tilted orbit and turn on two axes. */
-export function layoutGems(plan, state, out) {
-  const { time, pointer } = state
-  const fit = state.fit ?? 1
-
-  for (let index = 0; index < plan.gems.length; index += 1) {
-    const gem = plan.gems[index]
+/** Petals fall, sway and wrap from the water back to the top. */
+export function layoutPetals(plan, state, out) {
+  const range = PETAL_FALL.top - PETAL_FALL.bottom
+  for (const [index, petal] of plan.petals.entries()) {
     const target = slot(out, index)
-    const angle = gem.angle + time * gem.speed
-    target.x = Math.cos(angle) * gem.radius * fit + pointer.x * 0.25
-    target.y = Math.sin(angle * 1.3 + gem.tilt) * 2.8 * fit - pointer.y * 0.2
-    target.z = Math.sin(angle) * gem.radius * 0.6 * fit + KNOT.z
-    target.rx = time * 0.6 + gem.angle
-    target.ry = time * 0.4
-    target.rz = 0
-    target.scale = gem.scale * fit * (1 + Math.sin(time * 0.8 + gem.angle) * 0.08)
+    const fallen = (petal.phase * range + state.time * petal.speed) % range
+    target.x = petal.side * state.half + Math.sin(state.time * 0.5 + petal.sway) * 0.35
+    target.y = PETAL_FALL.top - fallen
+    target.z = petal.z
+    target.rx = state.time * 0.5 + petal.sway
+    target.ry = state.time * 0.35
+    target.rz = petal.sway
+    target.scale = petal.scale
   }
-
-  return { count: plan.gems.length }
-}
-
-/** The three wandering lights that make the metal and the facets shimmer. */
-export function lightPositions(state, field, out) {
-  const { time } = state
-  out[0] = out[0] || { x: 0, y: 0, z: 0 }
-  out[1] = out[1] || { x: 0, y: 0, z: 0 }
-  out[2] = out[2] || { x: 0, y: 0, z: 0 }
-  out[0].x = Math.cos(time * 0.6) * field.width * 0.36
-  out[0].y = Math.sin(time * 0.45) * field.height * 0.34
-  out[0].z = KNOT.z + 4
-  out[1].x = Math.cos(time * 0.4 + 2) * -field.width * 0.36
-  out[1].y = Math.sin(time * 0.5) * field.height * 0.34
-  out[1].z = KNOT.z + 3
-  out[2].x = Math.sin(time * 0.33) * field.width * 0.25
-  out[2].y = Math.cos(time * 0.7) * -field.height * 0.3
-  out[2].z = KNOT.z + 5
-  return out
+  return plan.petals.length
 }
 
 /** Dust drifts up and wraps at the edge of the field, in place. */
@@ -385,12 +259,12 @@ export function driftDust(plan, state) {
 }
 
 // ---- Scene mood per page ------------------------------------------------------
-// Landing pages give the crystal the open side of the screen at full speed; the
-// working pages (queues, tables, forms) shrink it behind the panel and slow it
-// almost to a stop, so nothing busy moves behind dense data.
+// Landing pages stand a little to the side and move at full speed; the working
+// pages (queues, tables, forms) face the doorway and slow almost to a stop, so
+// nothing busy moves behind dense data.
 export const SCENE_MOODS = Object.freeze({
-  hero: Object.freeze({ shift: 0.18, scale: 1, speed: 1 }),
-  quiet: Object.freeze({ shift: 0, scale: 0.72, speed: 0.15 }),
+  hero: Object.freeze({ shift: 0.07, speed: 1 }),
+  quiet: Object.freeze({ shift: 0, speed: 0.15 }),
 })
 
 const HERO_PATHS = new Set(['/leave', '/hr', '/meeting/controller', '/meeting/controller/dashboard', '/admin'])
@@ -401,15 +275,10 @@ export function sceneMood(path) {
   return HERO_PATHS.has(clean) ? 'hero' : 'quiet'
 }
 
-/**
- * The framing a mood asks for on this screen. The camera moves left so the
- * crystal sits right of the content; a portrait phone has no open side, so it
- * stays centred there.
- */
+/** The framing a mood asks for: a portrait phone has no open side, so it stays centred. */
 export function moodFrame(mood, field, out = {}) {
   const preset = SCENE_MOODS[mood] ?? SCENE_MOODS.quiet
   out.x = field.width > field.height ? 0 - preset.shift * field.width : 0
-  out.scale = preset.scale
   out.speed = preset.speed
   return out
 }
@@ -418,18 +287,15 @@ export function moodFrame(mood, field, out = {}) {
 export function easeFrame(current, target, step) {
   const k = 1 - Math.exp(-Math.max(0, step) * 8)
   current.x += (target.x - current.x) * k
-  current.scale += (target.scale - current.scale) * k
   current.speed += (target.speed - current.speed) * k
   return current
 }
 
-/** The camera drifts on its own around the knot, then leans towards the pointer. */
+/** A slow drift, a lean towards the pointer, always looking down the courtyard. */
 export function cameraDrift(state, camera) {
   const { elapsed, pointer, strength } = state
   const offset = state.offsetX ?? 0
-  const x = Math.sin(elapsed * 0.15) * 1.6 + pointer.x * strength
-  const y = Math.cos(elapsed * 0.12) * 0.9 - pointer.y * strength * 0.7
-  camera.position.x = x + offset
-  camera.position.y = y
-  camera.lookAt(offset, 0, KNOT.z)
+  camera.position.x = offset + Math.sin(elapsed * 0.15) * strength + pointer.x * strength
+  camera.position.y = CAMERA.y + Math.cos(elapsed * 0.12) * 0.25 - pointer.y * strength * 0.5
+  camera.lookAt(offset * 0.4, CAMERA.y, GATE.z)
 }

@@ -73,8 +73,8 @@ const angle = computed(() => `${Math.round(percent.value * 36) / 10}deg`)
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(
-    var(--donut-accent, #4f46e5) calc(var(--donut-pct) * 1%),
-    var(--donut-track, #e2e8f0) 0
+    var(--donut-accent, #212121) calc(var(--donut-pct) * 1%),
+    var(--donut-track, #ddd0cc) 0
   );
   opacity: 1;
 }
@@ -83,7 +83,7 @@ const angle = computed(() => `${Math.round(percent.value * 36) / 10}deg`)
   position: absolute;
   inset: 9px;
   border-radius: 50%;
-  background: var(--donut-hole, rgba(255, 255, 255, 0.92));
+  background: var(--donut-hole, rgba(250, 246, 244, 0.92));
 }
 
 /* The only moving part: a dot that rotates into place. Transform only. */
@@ -105,7 +105,7 @@ const angle = computed(() => `${Math.round(percent.value * 36) / 10}deg`)
   height: 6px;
   margin-left: -3px;
   border-radius: 50%;
-  background: var(--donut-accent, #4f46e5);
+  background: var(--donut-accent, #212121);
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
 
@@ -120,14 +120,14 @@ const angle = computed(() => `${Math.round(percent.value * 36) / 10}deg`)
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
-  color: var(--donut-ink, #1e1b4b);
+  color: var(--donut-ink, #212121);
 }
 
 .donut-label {
   margin: 2px 0 0;
   font-size: 13px;
   line-height: 1.4;
-  color: var(--donut-muted, #475569);
+  color: var(--donut-muted, #5f5a58);
 }
 
 /* Reduced motion: the ring is already at its final percentage, the marker at its

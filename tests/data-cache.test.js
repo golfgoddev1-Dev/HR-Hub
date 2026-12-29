@@ -228,13 +228,6 @@ describe('source checks', () => {
     expect(dock).not.toContain('window.location.assign')
   })
 
-  it('the admin nav clears the cache before leaving for /login', () => {
-    const nav = read('src/components/AdminNav.vue')
-    expect(nav).toContain("import { completeLogout, logoutRequestOptions } from '../lib/logout.js'")
-    expect(nav).toContain('await completeLogout({ keepPushSubscription })')
-    expect(nav).not.toContain('window.location.assign')
-  })
-
   it('a successful login starts from an empty cache', () => {
     const login = read('src/pages/LoginPage.vue')
     expect(login).toMatch(/clearAll\(\)\s*\n\s*\/\//)

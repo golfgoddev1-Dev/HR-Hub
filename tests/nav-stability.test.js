@@ -12,9 +12,6 @@ const STYLES = readSource(new URL('../src/styles.css', import.meta.url))
 const MAIN = readSource(new URL('../src/main.js', import.meta.url))
 // The dock is shared now, so one file carries both systems' menu styles.
 const DOCK = readSource(new URL('../src/components/AppDock.vue', import.meta.url))
-const ADMIN_NAV = readSource(
-  new URL('../src/components/AdminNav.vue', import.meta.url)
-)
 
 /** The declaration block that follows `selector`, up to its closing brace. */
 function blockOf(source, selector) {
@@ -54,24 +51,8 @@ describe.each([['AppDock.vue', DOCK]])('%s dock', (_name, source) => {
   })
 })
 
-describe('AdminNav', () => {
-  it('reserves the badge slot so a late pending count cannot push the next link', () => {
-    const badge = blockOf(ADMIN_NAV, '.nav-badge')
-    expect(badge).toContain('min-width')
-    expect(badge).toContain('box-sizing: border-box')
-    expect(blockOf(ADMIN_NAV, '.nav-badge--empty')).toContain('visibility: hidden')
-    // The slot exists for every badge item, not only when the count is above zero.
-    expect(ADMIN_NAV).toContain("v-if=\"'badge' in item\"")
-    expect(ADMIN_NAV).toContain("'nav-badge--empty': !(item.badge > 0)")
-  })
-
-  it('keeps the active link at the same font weight as an inactive one', () => {
-    const base = fontWeightOf(blockOf(ADMIN_NAV, '.nav-link'))
-    const active = fontWeightOf(blockOf(ADMIN_NAV, '.nav-link-active'))
-
-    // No weight in either block is fine; a different one is the shift.
-    if (active !== null && base !== null) {
-      expect(active).toBe(base)
-    }
+describe('menu strip', () => {
+  it('keeps the late pending count out of the flow, so it cannot push the links', () => {
+    expect(blockOf(DOCK, '.dock-open-badge')).toContain('position: absolute')
   })
 })

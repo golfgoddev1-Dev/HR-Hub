@@ -1,6 +1,6 @@
-// The dock must never need a sideways scroll. The wide bar wraps its labelled
-// groups and keeps logout on the right; phones get four primary tabs plus a
-// full-height sheet that lists every item and the logout button. These are
+// The dock must never need a sideways scroll. The wide strip shows the primary
+// links, logout and the menu button; phones get the same links in a capsule. Both
+// open one panel that lists every item and the logout button. These are
 // source checks because no DOM library is installed.
 
 import { describe, expect, it } from 'vitest'
@@ -15,7 +15,7 @@ const LAYOUT = readSource(new URL('../src/components/AppLayout.vue', import.meta
 const CSS = DOCK.slice(DOCK.indexOf('<style scoped>'))
 const DESKTOP = DOCK.slice(DOCK.indexOf('<header'), DOCK.indexOf('<nav class="dock-tabs"'))
 const TABS = DOCK.slice(DOCK.indexOf('<nav class="dock-tabs"'), DOCK.indexOf('<Transition name="dock-sheet">'))
-const SHEET = DOCK.slice(DOCK.indexOf('<Transition name="dock-sheet">'), DOCK.indexOf('</template>'))
+const SHEET = DOCK.slice(DOCK.indexOf('<Transition name="dock-sheet">'), DOCK.lastIndexOf('</template>'))
 
 /** The declaration block of one selector, whatever its nesting. */
 function styleBlock(selector) {
@@ -38,12 +38,12 @@ describe('no horizontal rail', () => {
 })
 
 describe('wide bar', () => {
-  it('renders brand, labelled menu groups and logout in one row', () => {
+  it('renders brand, the primary links, logout and the menu button in one row', () => {
     expect(DESKTOP).toContain('class="dock-brand"')
     expect(DESKTOP).toContain('<nav ref="rail" class="dock-menu"')
-    expect(DESKTOP).toContain('v-for="section in sections"')
-    expect(DESKTOP).toContain('class="dock-section-label"')
-    expect(DESKTOP).toContain('{{ section.label }}')
+    expect(DESKTOP).toContain('v-for="(item, index) in primaryItems"')
+    expect(DESKTOP).toContain('class="dock-open"')
+    expect(DESKTOP).toContain('aria-haspopup="dialog"')
     expect(DESKTOP).toContain('class="dock-item dock-logout"')
     expect(DESKTOP).toContain('@click="logout"')
   })
@@ -57,14 +57,14 @@ describe('wide bar', () => {
     expect(DESKTOP.slice(0, menuEnd)).not.toContain('dock-logout')
   })
 
-  it('wraps the groups and the items inside them', () => {
+  it('wraps the links instead of cutting them off', () => {
     expect(styleBlock('.dock-menu')).toContain('flex-wrap: wrap')
-    expect(styleBlock('.dock-section-items')).toContain('flex-wrap: wrap')
+    expect(styleBlock('.dock-inner')).toContain('flex-wrap: wrap')
     expect(styleBlock('.dock-inner')).toContain('display: flex')
-    // Active state keeps aria-current through RouterLink and the mint indicator.
+    // Active state keeps aria-current through RouterLink and the ink indicator.
     expect(DOCK).toContain('active-class="dock-item-active"')
     expect(DOCK).toContain('dock-indicator')
-    expect(DOCK).toContain('linear-gradient(90deg, #10504e, #85f8c4)')
+    expect(styleBlock('.dock-indicator')).toContain('background: var(--ink)')
   })
 })
 
@@ -74,13 +74,20 @@ describe('phone tab bar', () => {
     expect(TABS).toContain('<nav class="dock-tabs" aria-label="เมนูหลัก">')
     expect(TABS).toContain('v-for="item in primaryItems"')
     expect(TABS).toContain('active-class="dock-tab-active"')
-    expect(TABS).toContain('ref="menuTab"')
+    expect(TABS).toContain('class="dock-tab dock-tab-menu"')
     expect(TABS).toContain('aria-haspopup="dialog"')
     expect(TABS).toContain(':aria-expanded="sheetOpen ? \'true\' : \'false\'"')
     expect(TABS).toContain('>เมนู<')
   })
 
   it('takes the primary items from that role\'s own menu, in order', () => {
+    const admin = dockPrimaryItems('system_admin', navSections({ role: 'system_admin' }))
+    expect(admin.map((item) => item.to)).toEqual([
+      '/admin',
+      '/admin/permissions',
+      '/admin/audit',
+      '/admin/settings',
+    ])
     const employee = dockPrimaryItems('employee', navSections({ role: 'employee' }))
     expect(employee.map((item) => item.to)).toEqual(['/leave', '/leave/new', '/profile'])
     expect(employee.map((item) => item.label)).toEqual([
@@ -143,6 +150,10 @@ describe('phone menu sheet', () => {
     expect(SHEET).toContain('{{ section.label }}')
     expect(SHEET).toContain('v-for="item in section.items"')
     expect(SHEET).toContain('class="dock-sheet-link"')
+    // An unfinished item keeps its name and never becomes a link.
+    expect(SHEET).toContain('v-if="!item.disabled"')
+    expect(SHEET).toContain('aria-disabled="true"')
+    expect(SHEET).toContain('เร็วๆ นี้')
 
     const logout = SHEET.indexOf('class="dock-sheet-logout"')
     const body = SHEET.indexOf('class="dock-sheet-body"')
@@ -163,16 +174,15 @@ describe('phone menu sheet', () => {
     expect(DOCK).toContain('if (sheetOpen.value) closeSheet()')
   })
 
-  it('moves focus into the sheet and back to the menu tab', () => {
+  it('moves focus into the panel and back to the button that opened it', () => {
     expect(DOCK).toContain('nextTick(() => sheetClose.value?.focus())')
-    expect(DOCK).toContain('nextTick(() => menuTab.value?.focus())')
+    expect(DOCK).toContain('nextTick(() => restoreFocus(opener))')
   })
 
   it('respects the safe area and keeps 44px targets', () => {
     expect(styleBlock('.dock-sheet')).toContain('env(safe-area-inset-bottom)')
-    expect(styleBlock('.dock-sheet-foot')).toContain('env(safe-area-inset-bottom)')
-    expect(styleBlock('.dock-sheet-link')).toContain('min-height: 44px')
-    expect(styleBlock('.dock-sheet-close')).toContain('height: 44px')
+    expect(styleBlock('.dock-sheet-link')).toContain('min-height: 48px')
+    expect(styleBlock('.dock-sheet-close')).toContain('height: 48px')
     expect(styleBlock('.dock-sheet-logout')).toContain('min-height: 48px')
   })
 })
@@ -190,7 +200,7 @@ describe('logout and layout', () => {
   it('reserves the bar height in the page container on phones', () => {
     const phone = LAYOUT.slice(LAYOUT.indexOf('@media (max-width: 720px)'))
     expect(phone).toContain('.app-layout-inner')
-    expect(phone).toContain('padding-bottom: calc(64px + env(safe-area-inset-bottom) + 16px)')
+    expect(phone).toContain('padding-bottom: calc(88px + env(safe-area-inset-bottom) + 24px)')
   })
 
   it('disables the sheet and indicator transitions for reduced motion', () => {

@@ -26,7 +26,7 @@ function px(declarations, property) {
 
 const CASES = [
   // component: the shell controls every signed-in page draws
-  { file: 'src/components/AdminNav.vue', selector: '.nav-link', properties: ['min-height'] },
+  { file: 'src/components/AppDock.vue', selector: '.dock-item', properties: ['min-height'] },
   { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.search', properties: ['min-height'] },
   { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.search input', properties: ['min-height'] },
   { file: 'src/components/EmployeeDirectoryManager.vue', selector: '.btn', properties: ['min-height'] },
@@ -109,12 +109,12 @@ describe('tap targets: the switch grows its hit area, not its paint', () => {
 })
 
 describe('tap targets: no new focus ring', () => {
-  it('leaves the 2px violet ring on the element that receives focus', () => {
+  it('leaves the 2px ink ring on the element that receives focus', () => {
     const global = readSource('src/styles.css')
     expect(global).toContain(':where(a, button, input, select, textarea, summary, [tabindex]):focus-visible')
     expect(global).toContain('outline: var(--motion-focus-width) solid var(--motion-focus)')
     expect(global).toContain('outline-offset: var(--motion-focus-offset)')
-    expect(global).toContain('--motion-focus: #8b5cf6')
+    expect(global).toContain('--motion-focus: #212121')
     expect(global).toContain('--motion-focus-width: 2px')
     expect(global).toContain('--motion-focus-offset: 2px')
 

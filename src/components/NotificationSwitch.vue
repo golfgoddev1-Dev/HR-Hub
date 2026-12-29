@@ -37,7 +37,7 @@ defineEmits(['toggle'])
 .notify-state {
   font-size: 12px;
   font-weight: 600;
-  color: #5c7176;
+  color: var(--ink-muted);
   white-space: nowrap;
 }
 
@@ -64,8 +64,8 @@ defineEmits(['toggle'])
 }
 
 .notify-switch-on {
-  border-color: #10504e;
-  background: #10504e;
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .notify-thumb {
@@ -85,7 +85,7 @@ defineEmits(['toggle'])
 }
 
 .notify-switch:focus-visible {
-  outline: 2px solid rgba(16, 80, 78, 0.35);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 

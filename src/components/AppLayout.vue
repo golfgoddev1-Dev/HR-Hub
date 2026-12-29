@@ -4,7 +4,6 @@
 // no longer fetch it), then renders the matched page below.
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import AdminNav from './AdminNav.vue'
 import AppDock from './AppDock.vue'
 import NotificationBanner from './NotificationBanner.vue'
 import { getSession } from '../api.js'
@@ -42,7 +41,7 @@ const props = defineProps({
 const route = useRoute()
 const session = ref(null)
 const isApprover = ref(false)
-// One number for the dock, the controller sidebar and the leave summary: the
+// One number for the dock and the leave summary: the
 // approvals page lowers it here and the shared check refreshes it.
 const pendingCount = approvalCount
 let releaseApprovals = () => {}
@@ -65,19 +64,19 @@ const sections = computed(() =>
   })
 )
 
-// The dock shows the phone tab bar for the two roles it serves; the admin menu
-// is a separate component.
-const dockRole = computed(() => {
-  if (sessionRole.value === 'hr') return 'hr'
-  if (sessionRole.value === 'meeting_controller') return 'meeting_controller'
-  return 'employee'
-})
+// An unknown role gets the employee links, the smallest set.
+const dockRole = computed(() =>
+  ['hr', 'meeting_controller', 'system_admin'].includes(sessionRole.value)
+    ? sessionRole.value
+    : 'employee'
+)
 
 // The new-device banner belongs to the landing page of the role only.
 const isHome = computed(() => route.path === homePathByRole[sessionRole.value])
 
 const BRANDS = {
   hr: { icon: 'groups', title: 'ระบบบริการงานบุคคลและสวัสดิการพนักงาน', subtitle: '', badge: true },
+  admin: { icon: 'admin_panel_settings', title: 'ผู้ดูแลระบบ', subtitle: '', badge: false },
   controller: { icon: 'qr_code_2', title: 'ระบบประชุม', subtitle: 'ผู้ควบคุมการประชุม', badge: false },
 }
 const brand = computed(
@@ -123,9 +122,7 @@ onBeforeUnmount(() => releaseApprovals())
   <div class="app-layout" :class="{ 'is-controller': nav === 'controller' }">
     <AppBackground />
     <div class="app-layout-inner">
-      <AdminNav v-if="nav === 'admin'" :sections="sections" />
       <AppDock
-        v-else
         :brand-icon="brand.icon"
         :brand-title="brand.title"
         :brand-subtitle="brand.subtitle"
@@ -204,7 +201,7 @@ onBeforeUnmount(() => releaseApprovals())
 @media (max-width: 720px) {
   .app-layout-inner {
     padding: 12px 14px 0;
-    padding-bottom: calc(64px + env(safe-area-inset-bottom) + 16px);
+    padding-bottom: calc(88px + env(safe-area-inset-bottom) + 24px);
   }
 }
 </style>

@@ -66,7 +66,7 @@ export function adminNavItems() {
   ]
 }
 
-// The four primary items the phone tab bar shows for each role. The paths are
+// The four primary items the strip and the phone bar show for each role. The paths are
 // an explicit choice; the labels, icons and order come from the same sections
 // the desktop menu renders, so the two presentations can never drift apart.
 export const DOCK_PRIMARY_PATHS = Object.freeze({
@@ -79,6 +79,7 @@ export const DOCK_PRIMARY_PATHS = Object.freeze({
     '/meeting/controller/roster',
     '/meeting/controller/dashboard',
   ],
+  system_admin: ['/admin', '/admin/permissions', '/admin/audit', '/admin/settings'],
 })
 
 /** The primary tab items for a role, copied from that role's own sections. */

@@ -18,7 +18,7 @@
 - **งานประชุม** — ทุกหน้า — หัวหน้าคุมประชุม — คอมพิวเตอร์ — src/lib/nav-config.js
 - **ผู้ดูแลระบบ** — ทุกหน้า — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js
 - **ออกจากระบบ** — ทุกหน้า — ทุกบทบาท — ทั้งสอง — src/components/AppDock.vue
-- **ออกจากระบบ** — ทุกหน้า — ผู้ดูแลระบบ — คอมพิวเตอร์ — src/components/AdminNav.vue
+- **ออกจากระบบ** — ทุกหน้า — ผู้ดูแลระบบ — คอมพิวเตอร์ — src/components/AppDock.vue
 - **เมนู** — ทุกหน้า — พนักงานทั่วไป, ผู้ดูแล HR — มือถือ — src/components/AppDock.vue
 - **เมนูทั้งหมด** — ทุกหน้า — พนักงานทั่วไป, ผู้ดูแล HR — มือถือ — src/components/AppDock.vue
 - **ปิดเมนู** — ทุกหน้า — พนักงานทั่วไป, ผู้ดูแล HR — มือถือ — src/components/AppDock.vue
@@ -53,7 +53,7 @@
 - **สิทธิ์ผู้ใช้** — /admin/permissions — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js
 - **จัดการผู้ใช้** — /admin — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js
 - **ตั้งค่าระบบ** — /admin — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js
-- **เร็วๆ นี้** — /admin — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js, src/components/AdminNav.vue
+- **เร็วๆ นี้** — /admin — ผู้ดูแลระบบ — ทั้งสอง — src/lib/nav-config.js, src/components/AppDock.vue
 
 ## เข้าสู่ระบบ (/login)
 

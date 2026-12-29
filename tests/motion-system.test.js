@@ -66,9 +66,7 @@ describe('the token set', () => {
     expect(EASE.gsap).toBe('power2.out')
     expect(Number.isInteger(LIFT.y)).toBe(true)
     expect(PRESS.scale).toBeLessThan(1)
-    expect(FOCUS).toEqual({ color: '#8b5cf6', width: 2, offset: 2, rowOffset: -2 })
-    // Violet is an indicator, never an ink.
-    expect(FOCUS.color).toBe('#8b5cf6')
+    expect(FOCUS).toEqual({ color: '#212121', width: 2, offset: 2, rowOffset: -2 })
     expect(CYCLE.ms).toBe(3000)
     expect(TAP.min).toBe(44)
     expect(REDUCED_MOTION).toEqual({ animation: 'none', transition: 'none', opacity: 1, transform: 'none' })

@@ -1,55 +1,54 @@
 <script setup>
 // The scene graph itself, declared as TresJS components.
 //
-// Declarative: the ribbons, the crystal knot and its shell, the rings, the gems,
-// the halos and the dust are <TresMesh>, <TresInstancedMesh>, <TresSprite> and
-// <TresPoints> elements whose geometry, material and counts come from the plan
-// for this tier. There is no renderer, no camera setup, no scene construction and
-// no manual render() call here - TresJS does all of that. What is left is the
-// per-frame animation, which writes geometry attributes and instance matrices
-// from the pure layout functions in src/lib/background-scene.js.
+// The courtyard (src/lib/background-scene.js) is still: its walls, steps and hills
+// are placed once per screen size. Only the water, the pearls, the petals, the
+// dust and the camera move, and they are written from the pure layout functions.
+// TresJS owns the renderer, the scene and the loop.
 import {
-  AdditiveBlending,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  CircleGeometry,
   Color,
   DoubleSide,
   DynamicDrawUsage,
-  EdgesGeometry,
-  IcosahedronGeometry,
-  LineBasicMaterial,
+  ExtrudeGeometry,
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
   PointsMaterial,
+  Shape,
   SphereGeometry,
   SpriteMaterial,
-  TorusGeometry,
-  TorusKnotGeometry,
 } from 'three'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useLoop } from '@tresjs/core'
 import {
-  BEAD_RADIUS,
+  ARCADE,
   CAMERA,
-  KNOT,
+  GATE,
   MAX_PARALLAX,
-  RIBBON_SIZE,
+  PLASTER,
+  STEP,
+  SUN,
+  WATER_SIZE,
+  WATER_Y,
+  archedWall,
   cameraDrift,
+  courtyardHalf,
   driftDust,
   easeFrame,
-  heroFit,
-  layoutGems,
-  layoutKnot,
-  layoutRings,
-  layoutShell,
-  lightPositions,
+  hexToRgb,
+  layoutPearls,
+  layoutPetals,
   moodFrame,
+  rippleWater,
   scenePlan,
-  waveRibbon,
+  tintWater,
 } from '../../lib/background-scene.js'
 
 const props = defineProps({
@@ -62,126 +61,120 @@ const plan = scenePlan(props.config)
 const lit = props.config.material !== 'basic'
 
 // standard at high, Lambert at medium, Basic at low: the tier decides how much
-// light maths each surface may cost. `glow` is a faint self-colour that keeps the
-// surfaces luminous against the pale gradient (Basic has no lighting to add it to).
-function surface(options, standard = {}, glow = null) {
-  if (props.config.material === 'standard') {
-    return new MeshStandardMaterial({ ...options, ...standard, ...(glow ?? {}) })
-  }
-  if (props.config.material === 'lambert') {
-    return new MeshLambertMaterial({ ...options, ...(glow ?? {}) })
-  }
+// light maths each surface may cost.
+function surface(options, standard = { roughness: 0.9, metalness: 0 }) {
+  if (props.config.material === 'standard') return new MeshStandardMaterial({ ...options, ...standard })
+  if (props.config.material === 'lambert') return new MeshLambertMaterial(options)
   return new MeshBasicMaterial(options)
 }
 
-// ---- Ribbons ----------------------------------------------------------------
-// Each ribbon is a plane whose z, colour and top-edge line are rewritten every
-// frame from waveRibbon(). Colours need their own attribute.
-const ribbonGeometries = []
-const crestGeometries = []
-const ribbonMaterials = plan.ribbons.map((ribbon) => {
-  const geometry = new PlaneGeometry(RIBBON_SIZE.width, RIBBON_SIZE.height, ribbon.cols, ribbon.rows)
-  const count = geometry.attributes.position.count
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3), 3))
-  geometry.attributes.position.setUsage(DynamicDrawUsage)
-  geometry.attributes.color.setUsage(DynamicDrawUsage)
-  ribbonGeometries.push(geometry)
+// ---- The still parts --------------------------------------------------------
+/** An arched wall: the outline comes from the plan, the thickness from extrusion. */
+function wallGeometry(spec) {
+  const { length, height, arches } = archedWall(spec)
+  const shape = new Shape()
+  shape.moveTo(0, 0)
+  shape.lineTo(0, height)
+  shape.lineTo(length, height)
+  shape.lineTo(length, 0)
+  for (const arch of arches) {
+    shape.lineTo(arch.to, 0)
+    shape.lineTo(arch.to, arch.spring)
+    shape.absarc(arch.center, arch.spring, arch.radius, 0, Math.PI, false)
+    shape.lineTo(arch.from, 0)
+  }
+  shape.closePath()
+  return new ExtrudeGeometry(shape, {
+    depth: spec.depth,
+    bevelEnabled: false,
+    curveSegments: props.config.archSegments,
+  })
+}
+const arcadeGeometry = wallGeometry(ARCADE)
+const gateGeometry = wallGeometry({ ...GATE, bays: 1, pier: (GATE.width - GATE.opening) / 2 })
+// Two tones per wall, so an arch still reads on the tier without lighting.
+const wallMaterials = [surface({ color: PLASTER.face }), surface({ color: PLASTER.reveal })]
 
-  const crest = new BufferGeometry()
-  const crestPositions = new BufferAttribute(new Float32Array((ribbon.cols + 1) * 3), 3)
-  crestPositions.setUsage(DynamicDrawUsage)
-  crest.setAttribute('position', crestPositions)
-  crestGeometries.push(crest)
+const stepGeometry = new BoxGeometry(STEP.width, 1, STEP.run)
+const stepMaterial = surface({ color: PLASTER.step })
+const hillGeometry = new SphereGeometry(1, 32, 16)
+const hillMaterial = surface({ color: PLASTER.hill })
+const sunGeometry = new CircleGeometry(SUN.radius, 48)
+const sunMaterial = new MeshBasicMaterial({ color: PLASTER.sun, fog: false })
 
-  return surface(
-    {
-      vertexColors: true,
-      transparent: true,
-      opacity: ribbon.opacity,
-      side: DoubleSide,
-      depthWrite: false,
-    },
-    { roughness: 0.3, metalness: 0.1 },
-    { emissive: 0x6366f1, emissiveIntensity: 0.28 }
-  )
-})
-const crestMaterials = plan.ribbons.map(
-  (ribbon) =>
-    new LineBasicMaterial({
-      color: ribbon.crest,
-      transparent: true,
-      opacity: 0.9,
-      blending: AdditiveBlending,
-      depthWrite: false,
-    })
+// ---- Water ------------------------------------------------------------------
+const waterGeometry = new PlaneGeometry(
+  WATER_SIZE.width,
+  WATER_SIZE.depth,
+  props.config.waterCols,
+  props.config.waterRows
+)
+const waterPositions = waterGeometry.attributes.position
+waterPositions.setUsage(DynamicDrawUsage)
+const waterColors = new Float32Array(waterPositions.array.length)
+tintWater(waterPositions.array, waterColors)
+waterGeometry.setAttribute('color', new BufferAttribute(waterColors, 3))
+// See-through only where a mirrored courtyard stands underneath it.
+const waterMaterial = surface(
+  { vertexColors: true, transparent: props.config.mirror, opacity: props.config.mirror ? 0.66 : 1 },
+  { roughness: 0.35, metalness: 0 }
 )
 
-// ---- Knot, shell, rings, beads, gems ------------------------------------------
-const knotGeometry = plan.knot
-  ? new TorusKnotGeometry(KNOT.radius, KNOT.tube, plan.knot.segments, plan.knot.radial, KNOT.p, KNOT.q)
-  : null
-const knotMaterial = plan.knot
-  ? surface(
-      { color: 0x6366f1, transparent: true, opacity: 0.9 },
-      { roughness: 0.1, metalness: 0.6 },
-      { emissive: 0x4f46e5, emissiveIntensity: 0.32 }
-    )
-  : null
+// ---- Pearls and petals ------------------------------------------------------
+// A pearl's sheen is three tints blended over the sphere, so it needs no
+// environment map.
+const pearlGeometry = new SphereGeometry(1, 40, 24)
+{
+  const normals = pearlGeometry.attributes.normal
+  const colors = new Float32Array(normals.count * 3)
+  const [warm, cool, pale] = [0xf3c9bb, 0xd9c6d6, 0xfff4ec].map(hexToRgb)
+  for (let index = 0; index < normals.count; index += 1) {
+    const up = normals.getY(index) * 0.5 + 0.5
+    const side = normals.getX(index) * 0.5 + 0.5
+    for (let c = 0; c < 3; c += 1) {
+      const base = warm[c] + (cool[c] - warm[c]) * side
+      colors[index * 3 + c] = base + (pale[c] - base) * up * up
+    }
+  }
+  pearlGeometry.setAttribute('color', new BufferAttribute(colors, 3))
+}
+const pearlMaterial = surface({ vertexColors: true }, { roughness: 0.28, metalness: 0.05 })
 
-const shellGeometry = plan.shell ? new EdgesGeometry(new IcosahedronGeometry(plan.shell.radius, 1)) : null
-const shellMaterial = plan.shell
-  ? new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: AdditiveBlending })
-  : null
+// A petal: a disc narrowed to an oval and cupped along its length.
+const petalGeometry = new CircleGeometry(1, 14)
+{
+  const at = petalGeometry.attributes.position
+  for (let index = 0; index < at.count; index += 1) {
+    const x = at.getX(index) * 0.6
+    at.setXYZ(index, x, at.getY(index), x * x * 0.9)
+  }
+  petalGeometry.computeVertexNormals()
+}
+const petalMaterial = surface({ color: 0xffffff, side: DoubleSide })
 
-const ringGeometries = plan.rings.map((ring) => new TorusGeometry(ring.radius, 0.04, 10, 160))
-const ringMaterials = plan.rings.map(
-  (ring) => new MeshBasicMaterial({ color: ring.tint, transparent: true, opacity: 0.75 })
-)
-const beadGeometry = plan.beadCount > 0 ? new SphereGeometry(BEAD_RADIUS, 12, 8) : null
-const beadMaterial = plan.beadCount > 0 ? new MeshBasicMaterial({ color: 0xffffff }) : null
-
-// A plain 20-face gem: flat shading turns each face to the light on its own.
-const gemGeometry = plan.gems.length > 0 ? new IcosahedronGeometry(1, 0) : null
-const gemMaterial =
-  plan.gems.length > 0
-    ? surface(
-        { color: 0xffffff, flatShading: true },
-        { roughness: 0.18, metalness: 0.35 },
-        { emissive: 0x6366f1, emissiveIntensity: 0.28 }
-      )
-    : null
-
-// ---- Halos and dust ----------------------------------------------------------
-// One soft radial gradient per halo, drawn once on a tiny canvas. Disposed with
-// the scene below, because a texture is not part of the scene graph's geometry.
-const glowTextures = []
-function glowTexture(color) {
-  if (typeof document === 'undefined') return null
+// ---- Halo and dust ----------------------------------------------------------
+// One soft radial gradient, drawn once on a tiny canvas. Disposed below, because a
+// texture is not part of the scene graph's geometry.
+let texture = null
+function glowTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = 128
   canvas.height = 128
   const context = canvas.getContext?.('2d')
   if (!context) return null
   const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64)
-  gradient.addColorStop(0, 'rgba(255,255,255,0.95)')
-  gradient.addColorStop(0.35, color)
-  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  gradient.addColorStop(0, 'rgba(255,244,236,0.9)')
+  gradient.addColorStop(0.4, 'rgba(255,232,220,0.4)')
+  gradient.addColorStop(1, 'rgba(255,232,220,0)')
   context.fillStyle = gradient
   context.fillRect(0, 0, 128, 128)
-  const texture = new CanvasTexture(canvas)
-  glowTextures.push(texture)
+  texture = new CanvasTexture(canvas)
   return texture
 }
-const haloMaterials = plan.halos.map(
-  (halo) =>
-    new SpriteMaterial({
-      map: glowTexture(halo.color),
-      transparent: true,
-      opacity: halo.opacity,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    })
-)
+const haloMaterial =
+  plan.haloCount > 0
+    ? new SpriteMaterial({ map: glowTexture(), transparent: true, opacity: 0.7, depthWrite: false, fog: false })
+    : null
 
 const dustGeometry = new BufferGeometry()
 if (plan.dust.count > 0) {
@@ -189,37 +182,27 @@ if (plan.dust.count > 0) {
 }
 const dustMaterial = new PointsMaterial({
   color: 0xffffff,
-  size: 0.09,
+  size: 0.06,
   transparent: true,
-  opacity: 0.8,
+  opacity: 0.7,
   depthWrite: false,
   sizeAttenuation: true,
-  blending: AdditiveBlending,
 })
 
 // ---- Refs and scratch state -----------------------------------------------------
 const cameraRef = ref(null)
-const ribbonRefs = ref([])
-const knotRef = ref(null)
-const shellRef = ref(null)
-const ringRefs = ref([])
-const beadRef = ref(null)
-const gemRef = ref(null)
-const haloRefs = ref([])
-const lightRefs = ref([])
-const pointsRef = ref(null)
+const pearlRef = ref(null)
+const petalRef = ref(null)
 
-const field = { width: 20, height: 12, fit: 1 }
+const field = { width: 20, height: 12 }
+// Half the courtyard and its scale against the full-size one; a resize rebuilds it.
+const court = shallowRef({ half: ARCADE.halfWidth, fit: 1 })
 // The framing the page asks for, and the live one easing towards it.
-const target = { x: 0, scale: 1, speed: 1 }
-const frameNow = { x: 0, scale: 1, speed: 1 }
+const target = { x: 0, speed: 1 }
+const frameNow = { x: 0, speed: 1 }
 const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 }
-const knotPose = { rx: 0, ry: 0, rz: 0, z: 0 }
-const shellPose = { rx: 0, ry: 0, rz: 0, z: 0 }
-const ringSlots = []
-const beadSlots = []
-const gemSlots = []
-const lightSlots = []
+const pearlSlots = []
+const petalSlots = []
 const tint = new Color()
 const dummy = new Object3D()
 
@@ -233,7 +216,8 @@ function measure() {
   const height = Math.max(1, Math.round(window.innerHeight || 1))
   field.height = 2 * Math.tan((CAMERA.fov * Math.PI) / 360) * CAMERA.z
   field.width = field.height * (width / height)
-  field.fit = heroFit(field)
+  const half = courtyardHalf(field)
+  court.value = { half, fit: Math.max(0.5, half / ARCADE.halfWidth) }
   moodFrame(props.mood, field, target)
 }
 
@@ -242,31 +226,30 @@ watch(
   () => moodFrame(props.mood, field, target)
 )
 
-/** Colours every gem once, the first time its mesh exists. */
+/** Colours every petal once, the first time its mesh exists. */
 function prime() {
-  if (plan.gems.length > 0) {
-    const mesh = gemRef.value
-    if (!mesh) return false
-    if (!mesh.userData.tinted) {
-      for (let index = 0; index < plan.gems.length; index += 1) {
-        mesh.setColorAt(index, tint.setHex(plan.gems[index].tint))
-      }
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-      mesh.userData.tinted = true
-    }
+  const mesh = petalRef.value
+  if (!mesh || !pearlRef.value) return false
+  for (let index = 0; index < plan.petals.length; index += 1) {
+    mesh.setColorAt(index, tint.setHex(plan.petals[index].tint))
   }
-  if (beadRef.value) beadRef.value.instanceMatrix.setUsage(DynamicDrawUsage)
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+  pearlRef.value.instanceMatrix.setUsage(DynamicDrawUsage)
   return true
 }
 
-/** Copies one layout slot into an instance matrix. */
-function write(mesh, index, slot) {
-  dummy.position.set(slot.x, slot.y, slot.z)
-  dummy.rotation.set(slot.rx, slot.ry, slot.rz)
-  dummy.scale.setScalar(slot.scale)
-  dummy.updateMatrix()
-  mesh.setMatrixAt(index, dummy.matrix)
+/** Copies the layout slots into an instanced mesh. */
+function write(mesh, slots, count) {
+  for (let index = 0; index < count; index += 1) {
+    const slot = slots[index]
+    dummy.position.set(slot.x, slot.y, slot.z)
+    dummy.rotation.set(slot.rx, slot.ry, slot.rz)
+    dummy.scale.setScalar(slot.scale)
+    dummy.updateMatrix()
+    mesh.setMatrixAt(index, dummy.matrix)
+  }
+  mesh.instanceMatrix.needsUpdate = true
 }
 
 const { onBeforeRender } = useLoop()
@@ -306,104 +289,40 @@ const stopLoop = onBeforeRender((context) => {
   if (!primed) primed = prime()
   if (!primed) return
 
-  const ease = Math.min(1, (step > 0 && step < 1 ? step : 0.016) * 2.5)
+  const ease = Math.min(1, tick * 2.5)
   pointer.x += (pointer.targetX - pointer.x) * ease
   pointer.y += (pointer.targetY - pointer.y) * ease
-
   frame += 1
-  // Positions move every frame; the gradient, the crest line and the normals are
-  // slower-moving and cost the most, so they refresh every other frame.
-  const paint = frame % 2 === 0
-  const fit = field.fit * frameNow.scale
-  const state = { time: elapsed, elapsed, field, pointer, fit }
+
+  const state = { time: elapsed, elapsed, field, pointer, half: court.value.half, fit: court.value.fit }
 
   if (cameraRef.value) {
     cameraDrift(
-      {
-        elapsed,
-        pointer,
-        strength: props.config.mouseParallax ? MAX_PARALLAX : MAX_PARALLAX * 0.35,
-        offsetX: frameNow.x,
-      },
+      { elapsed, pointer, strength: MAX_PARALLAX * court.value.fit, offsetX: frameNow.x },
       cameraRef.value
     )
   }
 
-  for (let index = 0; index < plan.ribbons.length; index += 1) {
-    const geometry = ribbonGeometries[index]
-    const crest = crestGeometries[index]
-    waveRibbon(
-      plan.ribbons[index],
-      elapsed,
-      geometry.attributes.position.array,
-      geometry.attributes.color.array,
-      crest.attributes.position.array,
-      paint
-    )
-    geometry.attributes.position.needsUpdate = true
-    if (paint) {
-      geometry.attributes.color.needsUpdate = true
-      crest.attributes.position.needsUpdate = true
-      if (lit) geometry.computeVertexNormals()
-    }
+  // The water moves slowly, so every other frame is enough for it.
+  if (frame % 2 === 0) {
+    rippleWater(waterPositions.array, elapsed)
+    waterPositions.needsUpdate = true
+    if (lit) waterGeometry.computeVertexNormals()
   }
 
-  if (knotRef.value) {
-    layoutKnot(state, knotPose)
-    knotRef.value.rotation.set(knotPose.rx, knotPose.ry, knotPose.rz)
-    knotRef.value.scale.setScalar(fit)
-  }
+  write(pearlRef.value, pearlSlots, layoutPearls(plan, state, pearlSlots))
+  write(petalRef.value, petalSlots, layoutPetals(plan, state, petalSlots))
 
-  if (shellRef.value) {
-    layoutShell(state, shellPose)
-    shellRef.value.rotation.set(shellPose.rx, shellPose.ry, shellPose.rz)
-    shellRef.value.scale.setScalar(fit)
-  }
-
-  if (plan.rings.length > 0) {
-    layoutRings(plan, state, ringSlots, beadSlots)
-    for (let index = 0; index < plan.rings.length; index += 1) {
-      const mesh = ringRefs.value[index]
-      if (mesh) {
-        mesh.rotation.set(ringSlots[index].rx, ringSlots[index].ry, ringSlots[index].rz)
-        mesh.scale.setScalar(fit)
-      }
-    }
-    if (beadRef.value) {
-      for (let index = 0; index < plan.beadCount; index += 1) write(beadRef.value, index, beadSlots[index])
-      beadRef.value.instanceMatrix.needsUpdate = true
-    }
-  }
-
-  if (gemRef.value) {
-    const { count } = layoutGems(plan, state, gemSlots)
-    for (let index = 0; index < count; index += 1) write(gemRef.value, index, gemSlots[index])
-    gemRef.value.instanceMatrix.needsUpdate = true
-  }
-
-  if (lightRefs.value.length > 0) {
-    lightPositions(state, field, lightSlots)
-    for (let index = 0; index < lightRefs.value.length; index += 1) {
-      const light = lightRefs.value[index]
-      if (light) light.position.set(lightSlots[index].x, lightSlots[index].y, lightSlots[index].z)
-    }
-  }
-
-  // The core halo breathes; the dust twinkles.
-  const core = haloMaterials[2]
-  if (core) core.opacity = 0.65 + Math.sin(elapsed * 1.2) * 0.15
-
-  if (pointsRef.value && plan.dust.count > 0) {
+  if (plan.dust.count > 0) {
     driftDust(plan, state)
     const attribute = dustGeometry.getAttribute('position')
     if (attribute) attribute.needsUpdate = true
-    dustMaterial.opacity = 0.65 + Math.sin(elapsed * 1.5) * 0.2
   }
 })
 
 onBeforeUnmount(() => {
   if (typeof stopLoop === 'object' && typeof stopLoop.off === 'function') stopLoop.off()
-  for (const texture of glowTextures) texture.dispose()
+  texture?.dispose()
   window.removeEventListener('resize', measure)
   window.removeEventListener('orientationchange', measure)
   window.removeEventListener('pointermove', onPointerMove)
@@ -412,88 +331,67 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <TresPerspectiveCamera ref="cameraRef" :position="[0, 0, CAMERA.z]" :fov="CAMERA.fov" :near="CAMERA.near" :far="CAMERA.far" />
+  <TresPerspectiveCamera ref="cameraRef" :position="[0, CAMERA.y, CAMERA.z]" :fov="CAMERA.fov" :near="CAMERA.near" :far="CAMERA.far" />
+  <TresFog :args="[PLASTER.fog, 16, 62]" />
 
-  <!-- Ambient plus key stay below 1.0 combined: brighter light clips the colours
-       to white and the surfaces read as grey slabs instead of indigo ones. -->
-  <TresAmbientLight :intensity="0.75" />
-  <TresDirectionalLight :position="[4, 7, 9]" :intensity="0.7" />
-  <!-- Three coloured lights wander across the field, high tier only. -->
-  <template v-if="config.material === 'standard'">
-    <TresPointLight
-      v-for="(color, lightIndex) in ['#c4b5fd', '#67e8f9', '#f9a8d4']"
-      :key="`light-${lightIndex}`"
-      :ref="(instance) => { if (instance) lightRefs[lightIndex] = instance }"
-      :color="color"
-      :intensity="[1.1, 0.9, 0.7][lightIndex]"
-      :decay="0"
-      :position="[0, 0, 3]"
+  <TresAmbientLight color="#fff0ea" :intensity="2.35" />
+  <TresDirectionalLight :position="[-3, 8, 9]" color="#fff6f0" :intensity="1.1" />
+
+  <TresMesh :args="[sunGeometry, sunMaterial]" :position="[0, SUN.y, SUN.z]" />
+  <TresSprite v-if="haloMaterial" :args="[haloMaterial]" :position="[0, SUN.y, SUN.z + 1]" :scale="[30, 30, 1]" />
+
+  <TresMesh
+    v-for="(hill, hillIndex) in plan.hills"
+    :key="`hill-${hillIndex}`"
+    :args="[hillGeometry, hillMaterial]"
+    :position="[hill.x, hill.y, hill.z]"
+    :scale="[hill.sx, hill.sy, hill.sz]"
+  />
+
+  <!-- Copy 2 is the reflection: the same walls, upside down under the water. -->
+  <template v-for="copy in plan.copies" :key="`copy-${copy}`">
+    <TresMesh
+      v-for="side in [-1, 1]"
+      :key="side"
+      :args="[arcadeGeometry, wallMaterials]"
+      :position="[side < 0 ? -court.half - ARCADE.depth : court.half, WATER_Y, ARCADE.z]"
+      :rotation="[0, Math.PI / 2, 0]"
+      :scale="[1, copy === 1 ? 1 : -1, 1]"
+    />
+    <TresMesh
+      :args="[gateGeometry, wallMaterials]"
+      :position="[(-GATE.width / 2) * court.fit, WATER_Y, GATE.z - GATE.depth]"
+      :scale="[court.fit, copy === 1 ? court.fit : -court.fit, 1]"
     />
   </template>
 
-  <TresSprite
-    v-for="(halo, haloIndex) in plan.halos"
-    :key="`halo-${haloIndex}`"
-    :args="[haloMaterials[haloIndex]]"
-    :position="[halo.x, halo.y, halo.z]"
-    :scale="[halo.size, halo.size, 1]"
+  <TresMesh
+    v-for="(stepItem, stepIndex) in plan.steps"
+    :key="`step-${stepIndex}`"
+    :args="[stepGeometry, stepMaterial]"
+    :position="[0, WATER_Y + stepItem.y, stepItem.z]"
+    :scale="[court.fit, stepItem.height, 1]"
   />
 
   <TresMesh
-    v-for="(ribbon, ribbonIndex) in plan.ribbons"
-    :key="`ribbon-${ribbonIndex}`"
-    :ref="(instance) => { if (instance) ribbonRefs[ribbonIndex] = instance }"
-    :args="[ribbonGeometries[ribbonIndex], ribbonMaterials[ribbonIndex]]"
-    :position="[0, ribbon.y, ribbon.z]"
-    :rotation="[-0.35, 0, 0]"
-    :frustum-culled="false"
-  >
-    <TresLine :args="[crestGeometries[ribbonIndex], crestMaterials[ribbonIndex]]" :frustum-culled="false" />
-  </TresMesh>
-
-  <TresMesh
-    v-if="plan.knot"
-    ref="knotRef"
-    :args="[knotGeometry, knotMaterial]"
-    :position="[0, 0, KNOT.z]"
-    :frustum-culled="false"
-  />
-
-  <TresLineSegments
-    v-if="plan.shell"
-    ref="shellRef"
-    :args="[shellGeometry, shellMaterial]"
-    :position="[0, 0, KNOT.z]"
-    :frustum-culled="false"
-  />
-
-  <TresMesh
-    v-for="(ring, ringIndex) in plan.rings"
-    :key="`ring-${ringIndex}`"
-    :ref="(instance) => { if (instance) ringRefs[ringIndex] = instance }"
-    :args="[ringGeometries[ringIndex], ringMaterials[ringIndex]]"
-    :position="[0, 0, KNOT.z]"
+    v-if="plan.water"
+    :args="[waterGeometry, waterMaterial]"
+    :position="[0, WATER_Y, WATER_SIZE.z]"
+    :rotation="[-Math.PI / 2, 0, 0]"
     :frustum-culled="false"
   />
 
   <TresInstancedMesh
-    v-if="plan.beadCount > 0"
-    ref="beadRef"
-    :args="[beadGeometry, beadMaterial, plan.beadCount]"
+    ref="pearlRef"
+    :args="[pearlGeometry, pearlMaterial, plan.pearls.length * plan.copies]"
     :frustum-culled="false"
   />
 
   <TresInstancedMesh
-    v-if="plan.gems.length > 0"
-    ref="gemRef"
-    :args="[gemGeometry, gemMaterial, plan.gems.length]"
+    ref="petalRef"
+    :args="[petalGeometry, petalMaterial, plan.petals.length]"
     :frustum-culled="false"
   />
 
-  <TresPoints
-    v-if="plan.dust.count > 0"
-    ref="pointsRef"
-    :args="[dustGeometry, dustMaterial]"
-    :frustum-culled="false"
-  />
+  <TresPoints v-if="plan.dust.count > 0" :args="[dustGeometry, dustMaterial]" :frustum-culled="false" />
 </template>

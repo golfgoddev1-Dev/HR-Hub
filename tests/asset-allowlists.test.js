@@ -68,7 +68,7 @@ const ICON_ALLOWLIST = new Set(ICON_NAMES)
 const UTILITY_ALLOWLIST = parseUtilityAllowlist()
 
 // The menu/config icon names. These are the values behind the `item.icon`
-// bindings in AppDock, AdminNav and ControllerNav.
+// bindings in AppDock.
 const ITEM_ICONS = [
   'badge',
   'calendar_month',
@@ -98,14 +98,19 @@ const ITEM_ICONS = [
 // `count` makes a new occurrence of a known expression fail until it is
 // reviewed; a new expression in a new file fails as unrecognized.
 const DYNAMIC_ICON_BINDINGS = {
-  'src/components/AdminNav.vue|item.icon': { count: 2, icons: ITEM_ICONS },
-  'src/components/AppDock.vue|brandIcon': { count: 2, icons: ['groups', 'beach_access', 'qr_code_2'] },
-  'src/components/AppDock.vue|item.icon': { count: 3, icons: ITEM_ICONS },
+  'src/components/AppDock.vue|brandIcon': {
+    count: 1,
+    icons: ['groups', 'beach_access', 'qr_code_2', 'admin_panel_settings'],
+  },
+  'src/components/AppDock.vue|item.icon': { count: 1, icons: ITEM_ICONS },
   'src/components/AppDock.vue|leaving ? \'sync\' : \'logout\'': {
     count: 2,
     icons: ['sync', 'logout'],
   },
-  'src/components/AppLayout.vue|brand.icon': { count: 1, icons: ['groups', 'beach_access', 'qr_code_2'] },
+  'src/components/AppLayout.vue|brand.icon': {
+    count: 1,
+    icons: ['groups', 'beach_access', 'qr_code_2', 'admin_panel_settings'],
+  },
   'src/pages/AdminHealthPage.vue|HEALTH_LEVELS[queueLevel(health.queues[meta.key])].icon': {
     count: 1,
     icons: ['check_circle', 'pending', 'error'],

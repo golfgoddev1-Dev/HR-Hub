@@ -38,7 +38,7 @@ defineProps({ label: { type: String, default: 'กำลังโหลด…' }
   left: 0;
   width: 40px;
   height: 50px;
-  background: linear-gradient(90deg, #b324db, #ac8dcb);
+  background: linear-gradient(90deg, var(--ink), var(--ink-muted));
   border-radius: 4px;
   transform-origin: center;
   animation: app-loader-fly 3s ease-in-out infinite backwards;
@@ -67,7 +67,7 @@ defineProps({ label: { type: String, default: 'กำลังโหลด…' }
 
 .app-loader__label {
   font-size: 14px;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 @keyframes app-loader-fly {

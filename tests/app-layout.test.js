@@ -88,12 +88,13 @@ describe('shared app layout', () => {
     expect(LAYOUT).not.toContain('<slot')
   })
 
-  it('keeps the admin menu on the admin layout only', () => {
-    expect(LAYOUT).toContain('<AdminNav v-if="nav === \'admin\'"')
+  it('gives the admin the same dock as every other role', () => {
+    expect(LAYOUT.match(/<AppDock/g)).toHaveLength(1)
+    expect(LAYOUT).not.toContain('AdminNav')
     expect(LAYOUT).toContain(':show-brand-badge="brand.badge"')
   })
 
-  it('is the only file that imports the dock or the admin menu', () => {
+  it('is the only file that imports the dock', () => {
     const importers = vueFiles(SRC)
       .filter((file) => /import (AppDock|AdminNav) from/.test(readSource(file)))
       .map((file) => relative(SRC, file).split('\\').join('/'))

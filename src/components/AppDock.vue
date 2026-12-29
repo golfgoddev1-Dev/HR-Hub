@@ -1,11 +1,9 @@
-// The shared navigation for the employee and HR systems. On wide screens it is
-// one glass bar: brand on the left, labelled menu groups in the centre and the
-// logout button on the right. The groups wrap onto new lines, so no menu item is
-// ever cut off and nothing scrolls sideways.
+// The one navigation of every signed-in role. On wide screens it is a slim strip:
+// brand, the role's four primary links as plain text, the menu button and logout.
+// On phones the strip is a floating capsule at the bottom with the same four links.
 //
-// On phones the same menu becomes a four-item tab bar plus a full-height sheet,
-// which keeps every item reachable at a 44px tap target without shrinking the
-// labels.
+// Both open the same panel, a paper sheet from the right that lists every section
+// and item. Labels, order and targets all come from src/lib/nav-config.js.
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -13,6 +11,7 @@ import { useRoute } from 'vue-router'
 import { takeDockEntrance } from '../lib/dock-entrance.js'
 import { completeLogout, logoutRequestOptions } from '../lib/logout.js'
 import { createLogoutFlow, ripplePlacement } from '../lib/logout-flow.js'
+import { restoreFocus, trapTabKey } from '../lib/dialog-focus.js'
 import { dockPrimaryItems } from '../lib/nav-config.js'
 
 const props = defineProps({
@@ -21,12 +20,11 @@ const props = defineProps({
   brandSubtitle: { type: String, default: '' },
   sections: { type: Array, required: true },
   showBrandBadge: { type: Boolean, default: false },
-  // Only the shell that owns a dock passes this; admin and controller keep
-  // their own navigation.
+  // Picks the four primary links (DOCK_PRIMARY_PATHS).
   role: {
     type: String,
     default: 'employee',
-    validator: (value) => ['employee', 'hr', 'meeting_controller'].includes(value),
+    validator: (value) => ['employee', 'hr', 'meeting_controller', 'system_admin'].includes(value),
   },
 })
 
@@ -34,37 +32,40 @@ const route = useRoute()
 const rail = ref(null)
 const dockRoot = ref(null)
 const logoutButton = ref(null)
-const menuTab = ref(null)
+const sheet = ref(null)
 const sheetClose = ref(null)
 const leaving = ref(false)
 const sheetOpen = ref(false)
-const dot = ref({ x: 0, y: 0, visible: false })
+const dot = ref({ x: 0, y: 0, width: 0, visible: false })
 // Vue owns the ripple element: it appears at the click point and is removed on
 // its animationend (or by the safety timer if the animation never fires).
 const ripple = ref(null)
+// Which logout button drew it: the strip's or the panel's.
+const rippleIn = ref('strip')
 let flashTimer = null
 let rippleTimer = null
 let observer = null
 let restoredOverflow = ''
+// The control that opened the panel gets the focus back when it closes.
+let opener = null
 
 // True only for the first dock mount in this page load; a later mount skips the
 // entrance so navigation never replays the slide-down or the item stagger.
 const entering = ref(takeDockEntrance())
 
-// Width of the glowing dot under the active item; the rest comes from measuring.
-const DOT_WIDTH = 26
-
-// The four primary tabs, and every item of the sheet, come from the same
-// sections the desktop groups use: one menu, two presentations.
+const allItems = computed(() => props.sections.flatMap((section) => section.items))
 const primaryItems = computed(() => dockPrimaryItems(props.role, props.sections))
-
-const itemCount = computed(() =>
-  props.sections.reduce((total, section) => total + section.items.length, 0)
+// Waiting work that is not one of the primary links still shows on the menu button.
+const hiddenBadge = computed(() =>
+  allItems.value
+    .filter((item) => !primaryItems.value.includes(item))
+    .reduce((total, item) => total + (Number(item.badge) || 0), 0)
 )
 
 // The one indicator: its x/y come from the active element, never from constants.
 const indicatorStyle = computed(() => ({
   transform: `translate(${dot.value.x}px, ${dot.value.y}px)`,
+  width: `${dot.value.width}px`,
   opacity: dot.value.visible ? '1' : '0',
 }))
 
@@ -87,20 +88,21 @@ function activeItem() {
   return railEl.querySelector('[aria-current="page"]') ?? railEl.querySelector('.dock-item-active')
 }
 
-/** Places the dot under whichever item the router marked active. */
+/** Draws the line under whichever item the router marked active. */
 function measure() {
   const railEl = rail.value
   if (!railEl) return
 
   const active = activeItem()
   if (!active) {
-    dot.value = { x: 0, y: 0, visible: false }
+    dot.value = { ...dot.value, visible: false }
     return
   }
   dot.value = {
-    x: active.offsetLeft + (active.offsetWidth - DOT_WIDTH) / 2,
-    // The groups wrap, so the dot needs the row as well as the column.
-    y: active.offsetTop + active.offsetHeight - 5,
+    x: active.offsetLeft,
+    // The links may wrap, so the line needs the row as well as the column.
+    y: active.offsetTop + active.offsetHeight - 4,
+    width: active.offsetWidth,
     visible: true,
   }
 }
@@ -137,9 +139,10 @@ watch(
     })
 )
 
-/** Opens the phone menu sheet and puts the first control inside it in focus. */
-function openSheet() {
+/** Opens the menu panel and puts the first control inside it in focus. */
+function openSheet(event) {
   if (sheetOpen.value) return
+  opener = event?.currentTarget ?? null
   sheetOpen.value = true
   restoredOverflow = document.body.style.overflow
   document.body.style.overflow = 'hidden'
@@ -147,23 +150,26 @@ function openSheet() {
   nextTick(() => sheetClose.value?.focus())
 }
 
-/** Closes the sheet and returns focus to the tab that opened it. */
+/** Closes the panel and returns focus to the button that opened it. */
 function closeSheet() {
   if (!sheetOpen.value) return
   sheetOpen.value = false
   document.body.style.overflow = restoredOverflow
   window.removeEventListener('keydown', onKeydown)
-  nextTick(() => menuTab.value?.focus())
+  nextTick(() => restoreFocus(opener))
 }
 
 function onKeydown(event) {
   if (event.key === 'Escape') closeSheet()
+  else trapTabKey(event, sheet.value)
 }
 
 /** A red ripple from the click point, sized to the button's larger side. */
 function spawnRipple(event) {
-  if (!logoutButton.value) return
-  const rect = logoutButton.value.getBoundingClientRect()
+  const host = event?.target?.closest?.('.dock-sheet-logout') ?? logoutButton.value
+  if (!host) return
+  rippleIn.value = host === logoutButton.value ? 'strip' : 'sheet'
+  const rect = host.getBoundingClientRect()
   // A keyboard activation reports 0,0, so it ripples from the button's centre.
   const hasPoint = (event?.clientX ?? 0) !== 0 || (event?.clientY ?? 0) !== 0
   const point = hasPoint ? { x: event.clientX, y: event.clientY } : null
@@ -175,9 +181,9 @@ function spawnRipple(event) {
   }, 700)
 }
 
-/** Short red glow on the dock; the class is removed when the animation is over. */
+/** Short red glow on the dock, or on the panel while it is open; removed when it ends. */
 function flashDanger() {
-  const dockEl = dockRoot.value
+  const dockEl = (sheetOpen.value && sheet.value) || dockRoot.value
   if (!dockEl) return
   dockEl.classList.remove('is-alerting')
   // Without a reflow the browser collapses remove+add and nothing plays.
@@ -224,28 +230,18 @@ const logout = createLogoutFlow({
 
       <nav ref="rail" class="dock-menu" :aria-label="brandTitle">
         <span class="dock-indicator" :style="indicatorStyle" aria-hidden="true"></span>
-
-        <div v-for="section in sections" :key="section.id" class="dock-section">
-          <span class="dock-section-label">{{ section.label }}</span>
-
-          <div class="dock-section-items">
-            <RouterLink
-              v-for="(item, index) in section.items"
-              :key="item.to"
-              :to="item.to"
-              class="dock-item"
-              active-class="dock-item-active"
-              :aria-label="item.ariaLabel"
-              :style="{ '--i': index }"
-            >
-              <span class="dock-tile">
-                <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
-                <span v-if="item.badge > 0" class="dock-badge">{{ item.badge }}</span>
-              </span>
-              <span class="dock-label">{{ item.label }}</span>
-            </RouterLink>
-          </div>
-        </div>
+        <RouterLink
+          v-for="(item, index) in primaryItems"
+          :key="item.to"
+          :to="item.to"
+          class="dock-item"
+          active-class="dock-item-active"
+          :aria-label="item.ariaLabel"
+          :style="{ '--i': index }"
+        >
+          <span class="dock-label">{{ item.label }}</span>
+          <span v-if="item.badge > 0" class="dock-badge">{{ item.badge }}</span>
+        </RouterLink>
       </nav>
 
       <button
@@ -253,22 +249,32 @@ const logout = createLogoutFlow({
         type="button"
         class="dock-item dock-logout"
         :class="{ 'is-leaving': leaving }"
-        :style="{ '--i': itemCount }"
+        :style="{ '--i': primaryItems.length }"
         :disabled="leaving"
         :aria-busy="leaving ? 'true' : 'false'"
         @click="logout"
       >
         <span
-          v-if="ripple"
+          v-if="ripple && rippleIn === 'strip'"
           class="logout-ripple"
           :style="rippleStyle"
           aria-hidden="true"
           @animationend="ripple = null"
         ></span>
-        <span class="dock-tile">
-          <span class="material-symbols-outlined" aria-hidden="true">{{ leaving ? 'sync' : 'logout' }}</span>
-        </span>
+        <span class="material-symbols-outlined" aria-hidden="true">{{ leaving ? 'sync' : 'logout' }}</span>
         <span class="dock-label">{{ leaving ? 'กำลังออก...' : 'ออกจากระบบ' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="dock-open"
+        :aria-expanded="sheetOpen ? 'true' : 'false'"
+        aria-haspopup="dialog"
+        @click="openSheet"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+        <span>เมนู</span>
+        <span v-if="hiddenBadge > 0" class="dock-badge dock-open-badge">{{ hiddenBadge }}</span>
       </button>
     </div>
   </header>
@@ -284,11 +290,10 @@ const logout = createLogoutFlow({
     >
       <span class="material-symbols-outlined dock-tab-icon" aria-hidden="true">{{ item.icon }}</span>
       <span class="dock-tab-label">{{ item.label }}</span>
-      <span v-if="item.badge > 0" class="dock-tab-badge">{{ item.badge }}</span>
+      <span v-if="item.badge > 0" class="dock-badge dock-tab-badge">{{ item.badge }}</span>
     </RouterLink>
 
     <button
-      ref="menuTab"
       type="button"
       class="dock-tab dock-tab-menu"
       :aria-expanded="sheetOpen ? 'true' : 'false'"
@@ -297,6 +302,7 @@ const logout = createLogoutFlow({
     >
       <span class="material-symbols-outlined dock-tab-icon" aria-hidden="true">menu</span>
       <span class="dock-tab-label">เมนู</span>
+      <span v-if="hiddenBadge > 0" class="dock-badge dock-tab-badge">{{ hiddenBadge }}</span>
     </button>
   </nav>
 
@@ -305,6 +311,7 @@ const logout = createLogoutFlow({
       <div class="dock-sheet-backdrop" aria-hidden="true" @click="closeSheet"></div>
 
       <div
+        ref="sheet"
         class="dock-sheet"
         role="dialog"
         aria-modal="true"
@@ -312,12 +319,7 @@ const logout = createLogoutFlow({
         tabindex="-1"
       >
         <div class="dock-sheet-head">
-          <div class="dock-sheet-brand">
-            <span class="dock-brand-tile">
-              <span class="material-symbols-outlined" aria-hidden="true">{{ brandIcon }}</span>
-            </span>
-            <span class="dock-sheet-title">{{ brandTitle }}</span>
-          </div>
+          <span class="dock-sheet-title">{{ brandTitle }}</span>
           <button
             ref="sheetClose"
             type="button"
@@ -333,21 +335,25 @@ const logout = createLogoutFlow({
           <section v-for="section in sections" :key="section.id" class="dock-sheet-section">
             <h2 class="dock-sheet-label">{{ section.label }}</h2>
 
-            <RouterLink
-              v-for="item in section.items"
-              :key="item.to"
-              :to="item.to"
-              class="dock-sheet-link"
-              active-class="dock-sheet-link-active"
-              :aria-label="item.ariaLabel"
-              @click="closeSheet"
-            >
-              <span class="material-symbols-outlined dock-sheet-icon" aria-hidden="true">{{
-                item.icon
-              }}</span>
-              <span class="dock-sheet-text">{{ item.label }}</span>
-              <span v-if="item.badge > 0" class="dock-badge dock-sheet-badge">{{ item.badge }}</span>
-            </RouterLink>
+            <div class="dock-sheet-items">
+              <template v-for="item in section.items" :key="item.to ?? item.label">
+                <RouterLink
+                  v-if="!item.disabled"
+                  :to="item.to"
+                  class="dock-sheet-link"
+                  active-class="dock-sheet-link-active"
+                  :aria-label="item.ariaLabel"
+                  @click="closeSheet"
+                >
+                  <span class="dock-sheet-text">{{ item.label }}</span>
+                  <span v-if="item.badge > 0" class="dock-badge">{{ item.badge }}</span>
+                </RouterLink>
+                <span v-else class="dock-sheet-link dock-sheet-link-disabled" aria-disabled="true">
+                  <span class="dock-sheet-text">{{ item.label }}</span>
+                  <span class="dock-sheet-soon">เร็วๆ นี้</span>
+                </span>
+              </template>
+            </div>
           </section>
         </div>
 
@@ -360,6 +366,13 @@ const logout = createLogoutFlow({
             :aria-busy="leaving ? 'true' : 'false'"
             @click="logout"
           >
+            <span
+              v-if="ripple && rippleIn === 'sheet'"
+              class="logout-ripple"
+              :style="rippleStyle"
+              aria-hidden="true"
+              @animationend="ripple = null"
+            ></span>
             <span class="material-symbols-outlined" aria-hidden="true">{{ leaving ? 'sync' : 'logout' }}</span>
             <span>{{ leaving ? 'กำลังออก...' : 'ออกจากระบบ' }}</span>
           </button>
@@ -370,7 +383,6 @@ const logout = createLogoutFlow({
 </template>
 
 <style scoped>
-
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
@@ -386,202 +398,133 @@ const logout = createLogoutFlow({
   font-feature-settings: 'liga';
 }
 
-/* ---------- Dock shell: one glass card, 24px radius, inner highlight ---------- */
+/* ---------- The strip: one slim row, brand left, menu button right ---------- */
 .dock {
   position: relative;
   z-index: 40;
-  padding: 8px 10px;
-  border-radius: 24px;
-  /* Frosted like every other panel, and on the same tier-driven blur: the tint
-     floor (0.95 here) is what keeps the menu labels readable over the scene. */
-  background: var(--glass-tint-strong, rgba(255, 255, 255, 0.95));
+  padding: 8px 8px 8px 12px;
+  border-radius: 32px;
+  /* The paper tint (0.95) is what keeps the labels readable over the scene. */
+  background: var(--paper-glass-strong);
   -webkit-backdrop-filter: var(--glass-filter, blur(18px));
   backdrop-filter: var(--glass-filter, blur(18px));
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow:
-    0 18px 40px -24px rgba(16, 80, 78, 0.45),
-    0 2px 8px rgba(16, 80, 78, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--paper-edge);
 }
 
 /* The entrance runs only while the one-shot flag is true. */
 .dock.is-entering {
-  animation: dock-enter 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: dock-enter 0.55s var(--motion-ease) both;
 }
 
 .dock-inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
-/* ---------- Brand: icon, Thai name and the optional HR chip ---------- */
 .dock-brand {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1 1 auto;
-  order: 0;
   min-width: 0;
-  padding: 4px 8px 4px 4px;
 }
 
 .dock-brand-tile {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #10504e 0%, #176562 100%);
-  color: #85f8c4;
-  box-shadow:
-    0 8px 18px -8px rgba(16, 80, 78, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  color: var(--ink);
 }
 
 .dock-brand-tile .material-symbols-outlined {
-  font-size: 22px;
+  font-size: 26px;
 }
 
 .dock-title {
-  max-width: 150px;
+  max-width: 190px;
   font-size: 14px;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  color: #12343b;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
 .dock-subtitle {
   max-width: 130px;
   font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: #5c7176;
+  line-height: 1.35;
+  color: var(--ink-muted);
 }
 
 .dock-chip {
   flex: 0 0 auto;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: #e7f2f0;
-  color: #10504e;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--scene);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.04em;
 }
 
-/* ---------- Menu: labelled groups that wrap, never a sideways rail ---------- */
+/* ---------- Primary links: plain text over one moving ink line ---------- */
 .dock-menu {
   position: relative;
   display: flex;
-  flex: 1 1 100%;
-  order: 2;
   flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 0;
+  align-items: center;
+  gap: 0 24px;
   min-width: 0;
-  padding: 6px 14px;
-  box-sizing: border-box;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(16, 80, 78, 0.055), rgba(16, 80, 78, 0.025));
-  box-shadow:
-    inset 0 1px 2px rgba(16, 80, 78, 0.07),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+  margin-right: 16px;
 }
 
-/* ---------- Items: icon tile above a wrapping Thai label ---------- */
 .dock-item {
   position: relative;
-  display: flex;
-  flex-direction: row;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
   gap: 8px;
-  flex: 0 0 auto;
   min-height: 44px;
-  padding: 4px 14px 4px 5px;
+  padding: 4px 0;
   box-sizing: border-box;
   border: 0;
-  border-radius: 999px;
   background: transparent;
-  color: #48615e;
+  color: var(--ink-body);
   font-family: inherit;
-  text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition:
-    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background-color 0.2s ease,
-    color 0.2s ease;
 }
 
 /* Stagger belongs to the one-shot entrance, so it cannot replay on navigation. */
 .dock.is-entering .dock-item {
-  animation: dock-item-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: dock-item-in 0.4s var(--motion-ease) backwards;
   animation-delay: calc(var(--i, 0) * 40ms + 120ms);
 }
 
-.dock-item:active {
-  transform: translateY(-1px) scale(0.97);
-}
-
-.dock-item:focus-visible {
+.dock-item:focus-visible,
+.dock-open:focus-visible,
+.dock-tab:focus-visible,
+.dock-sheet-close:focus-visible,
+.dock-sheet-link:focus-visible,
+.dock-sheet-logout:focus-visible {
   outline: var(--motion-focus-width) solid var(--motion-focus);
   outline-offset: 2px;
-}
-
-.dock-tile {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  border: 1px solid rgba(16, 80, 78, 0.09);
-  background: rgba(255, 255, 255, 0.9);
-  color: #10504e;
-  box-shadow: 0 1px 2px rgba(16, 80, 78, 0.05);
-  transition:
-    background-color 0.22s ease,
-    border-color 0.22s ease,
-    color 0.22s ease,
-    box-shadow 0.28s ease;
-}
-
-.dock-tile .material-symbols-outlined {
-  font-size: 19px;
+  border-radius: 8px;
 }
 
 .dock-label {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.3;
   white-space: nowrap;
   color: inherit;
 }
 
-/* Active: filled gradient tile, white icon, bold label, glowing dot below. */
 .dock-item-active {
-  background: rgba(16, 80, 78, 0.1);
-  color: #0f3d3e;
-}
-
-.dock-item-active .dock-tile {
-  border-color: transparent;
-  background: linear-gradient(135deg, #10504e 0%, #1bb193 100%);
-  color: #ffffff;
-  box-shadow:
-    0 8px 18px -8px rgba(27, 177, 147, 0.85),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: var(--ink);
 }
 
 .dock-item-active .dock-label {
@@ -592,115 +535,82 @@ const logout = createLogoutFlow({
   position: absolute;
   left: 0;
   top: 0;
-  width: 26px;
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #10504e, #85f8c4);
-  box-shadow:
-    0 0 10px rgba(27, 177, 147, 0.8),
-    0 0 18px rgba(133, 248, 196, 0.5);
+  height: 2px;
+  background: var(--ink);
   opacity: 0;
   transform: translate(0, 0);
   transition:
-    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.4s var(--motion-ease),
     opacity 0.25s ease;
   pointer-events: none;
 }
 
-/* ---------- Sections: a small Thai heading above each group of items ---------- */
-.dock-section {
-  display: flex;
-  flex: 1 1 100%;
+/* The one solid control of the strip: it opens everything else. */
+.dock-open {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
-  min-width: 0;
-  padding: 4px 0;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font: 600 15px/1.3 'Prompt', 'Sarabun', sans-serif;
+  cursor: pointer;
 }
 
-.dock-section + .dock-section {
-  border-top: 1px solid rgba(16, 80, 78, 0.12);
+.dock-open:focus-visible {
+  border-radius: 999px;
 }
 
-.dock-section-label {
-  flex: 0 0 104px;
-  color: #3f5558;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.25;
+.dock-open .material-symbols-outlined {
+  font-size: 22px;
 }
 
-.dock-section-items {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 2px;
-  min-width: 0;
-}
-
-/* ---------- Badge: real pending count, absent at zero ---------- */
+/* Real pending count, absent at zero. */
 .dock-badge {
-  position: absolute;
-  top: -5px;
-  right: -7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
   box-sizing: border-box;
-  border: 2px solid #ffffff;
   border-radius: 999px;
-  background: #e11d48;
+  background: #be123c;
   color: #ffffff;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.45);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Logout: red accent, fills red on hover, pressed on click ---------- */
-/* Logout sits in the brand row, top right, as a labelled pill. */
+/* Out of the flow, so a count that arrives late cannot push the links. */
+.dock-open-badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+}
+
+/* ---------- Logout: quiet until it is used, then red ---------- */
 .dock-logout {
-  flex: 0 0 auto;
-  flex-direction: row;
-  align-items: center;
-  align-self: center;
-  order: 1;
-  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
   color: #be123c;
 }
 
-.dock-logout .dock-label {
-  font-weight: 700;
-}
-
-.dock-logout .dock-tile {
-  border-color: rgba(190, 18, 60, 0.14);
-  background: #fff1f2;
-  color: #be123c;
+.dock-logout .material-symbols-outlined {
+  font-size: 20px;
 }
 
 .dock-logout:active {
-  transform: scale(0.92);
+  transform: scale(0.96);
 }
 
-/* The icon leans into the press; the ripple starts at the pointer. */
-.dock-logout:active .dock-tile {
-  transform: translateX(3px);
-}
-
-/* Pending: red tile, spinning sync icon, Thai loading label. */
 .dock-logout.is-leaving {
   opacity: 0.9;
-}
-
-.dock-logout.is-leaving .dock-tile {
-  border-color: #e11d48;
-  background: #e11d48;
-  color: #ffffff;
 }
 
 .dock-logout.is-leaving .material-symbols-outlined {
@@ -723,8 +633,9 @@ const logout = createLogoutFlow({
   animation: logout-ripple 600ms ease-out forwards;
 }
 
-/* Dock danger flash, on a pseudo-element so it never fights the entrance. */
-.dock::after {
+/* Danger flash, on a pseudo-element so it never fights the entrance. */
+.dock::after,
+.dock-sheet::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -733,29 +644,29 @@ const logout = createLogoutFlow({
   opacity: 0;
 }
 
-.dock.is-alerting::after {
+.dock.is-alerting::after,
+.dock-sheet.is-alerting::after {
   animation: dock-danger 900ms ease-out;
 }
 
-/* ---------- Phone tab bar: hidden until the wide bar is gone ---------- */
+/* ---------- Phone capsule: hidden until the strip is gone ---------- */
 .dock-tabs {
   display: none;
 }
 
-/* ---------- Phone sheet: every section, then logout ---------- */
+/* ---------- The panel: every section and item, then logout ---------- */
 .dock-sheet-layer {
   position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
-  flex-direction: column;
   justify-content: flex-end;
 }
 
 .dock-sheet-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(11, 28, 24, 0.45);
+  background: rgba(61, 40, 35, 0.32);
 }
 
 .dock-sheet {
@@ -764,37 +675,27 @@ const logout = createLogoutFlow({
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 100%;
+  width: min(100%, 656px);
   height: 100%;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-radius: 20px 20px 0 0;
-  background: #ffffff;
-  box-shadow: 0 -18px 40px -20px rgba(11, 28, 24, 0.5);
+  padding: 16px 48px calc(16px + env(safe-area-inset-bottom));
+  background: var(--paper-raised);
   outline: none;
 }
 
 .dock-sheet-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid rgba(16, 80, 78, 0.1);
-}
-
-.dock-sheet-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1 1 auto;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
 }
 
 .dock-sheet-title {
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: #12343b;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
@@ -802,114 +703,109 @@ const logout = createLogoutFlow({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   flex: 0 0 auto;
-  border: 1px solid rgba(16, 80, 78, 0.12);
-  border-radius: 12px;
-  background: #f3f8f6;
-  color: #10504e;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
   cursor: pointer;
 }
 
-.dock-sheet-close .material-symbols-outlined {
-  font-size: 22px;
+.dock-sheet-close:focus-visible {
+  border-radius: 50%;
 }
 
-.dock-sheet-close:focus-visible,
-.dock-sheet-link:focus-visible,
-.dock-sheet-logout:focus-visible,
-.dock-tab:focus-visible {
-  outline: var(--motion-focus-width) solid var(--motion-focus);
-  outline-offset: 2px;
+.dock-sheet-close .material-symbols-outlined {
+  font-size: 24px;
 }
 
 .dock-sheet-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px 14px 20px;
+  margin: 0 -8px;
+  padding: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+/* The section name sits beside its items, so the names read as one column. */
+.dock-sheet-section {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 16px 0;
+}
+
 .dock-sheet-section + .dock-sheet-section {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(16, 80, 78, 0.1);
+  border-top: 1px solid var(--line);
 }
 
 .dock-sheet-label {
-  margin: 0 0 6px;
-  padding: 0 4px;
-  color: #5c7176;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  margin: 0;
+  padding-top: 15px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .dock-sheet-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  color: #18564a;
-  font-size: 14px;
-  font-weight: 600;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: 600 24px/1.4 var(--font-title);
   text-decoration: none;
 }
 
-.dock-sheet-link + .dock-sheet-link {
-  margin-top: 2px;
-}
-
-.dock-sheet-link:active {
-  background: #eef6f2;
-}
-
-.dock-sheet-link-active {
-  background: #10504e;
-  color: #ffffff;
-}
-
-.dock-sheet-icon {
-  font-size: 21px;
-  flex: 0 0 auto;
-}
-
 .dock-sheet-text {
-  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.dock-sheet-badge {
-  position: static;
-  border-color: transparent;
-  flex: 0 0 auto;
+/* The page you are on: underlined, never colour alone. */
+.dock-sheet-link-active .dock-sheet-text {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 8px;
+}
+
+.dock-sheet-link-disabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.dock-sheet-soon {
+  padding: 2px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  font: 600 13px/1.5 'Sarabun', sans-serif;
+  white-space: nowrap;
 }
 
 .dock-sheet-foot {
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  border-top: 1px solid rgba(16, 80, 78, 0.1);
-  background: #ffffff;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .dock-sheet-logout {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
   min-height: 48px;
-  border: 1px solid rgba(190, 18, 60, 0.2);
-  border-radius: 12px;
-  background: #fff1f2;
+  padding: 0 24px;
+  border: 1px solid #be123c;
+  border-radius: 999px;
+  background: transparent;
   color: #be123c;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font: 600 15px/1.3 'Prompt', 'Sarabun', sans-serif;
   cursor: pointer;
 }
 
@@ -926,35 +822,15 @@ const logout = createLogoutFlow({
   animation: logout-spin 0.8s linear infinite;
 }
 
-.dock-tab-badge {
-  position: absolute;
-  top: 4px;
-  right: calc(50% - 18px);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
-  box-sizing: border-box;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  background: #e11d48;
-  color: #ffffff;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-}
-
 /* ---------- Motion ---------- */
 .dock-sheet-enter-active,
 .dock-sheet-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.4s ease;
 }
 
 .dock-sheet-enter-active .dock-sheet,
 .dock-sheet-leave-active .dock-sheet {
-  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dock-sheet-enter-from,
@@ -964,13 +840,13 @@ const logout = createLogoutFlow({
 
 .dock-sheet-enter-from .dock-sheet,
 .dock-sheet-leave-to .dock-sheet {
-  transform: translateY(100%);
+  transform: translateX(100%);
 }
 
 @keyframes dock-enter {
   from {
     opacity: 0;
-    transform: translateY(-16px) scale(0.98);
+    transform: translateY(-16px);
   }
   to {
     opacity: 1;
@@ -981,7 +857,7 @@ const logout = createLogoutFlow({
 @keyframes dock-item-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.9);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -1023,63 +899,69 @@ const logout = createLogoutFlow({
   }
 }
 
-/* ---------- Phones: bottom tab bar plus sheet, no top menu ---------- */
 /* Hover feedback only where a precise pointer exists; touch never needs it. */
 @media (hover: hover) and (pointer: fine) {
-  .dock-brand:hover .dock-brand-tile {
-    transform: translateY(-2px) scale(1.05);
-  }
-
   .dock-item:hover {
-    transform: translateY(-3px);
-    background: rgba(255, 255, 255, 0.78);
+    color: var(--ink);
   }
 
-  .dock-item-active:hover {
-    background: rgba(16, 80, 78, 0.14);
+  .dock-menu .dock-item:hover .dock-label {
+    text-decoration: underline;
+    text-underline-offset: 6px;
   }
 
-  .dock-item:hover .dock-tile {
-    border-color: #10504e;
-    background: #10504e;
-    color: #85f8c4;
-    box-shadow: 0 8px 18px -8px rgba(16, 80, 78, 0.7);
+  .dock-open:hover,
+  .dock-sheet-close:hover {
+    background: var(--ink-body);
   }
 
-  .dock-logout:hover {
-    background: rgba(255, 241, 242, 0.9);
-  }
-
-  .dock-logout:hover .dock-tile {
-    border-color: #e11d48;
-    background: #e11d48;
+  .dock-logout:hover,
+  .dock-sheet-logout:hover {
+    background: #be123c;
     color: #ffffff;
-    box-shadow: 0 8px 18px -8px rgba(225, 29, 72, 0.75);
+  }
+
+  .dock-sheet-link .dock-sheet-text {
+    transition: transform 0.25s var(--motion-ease);
+  }
+
+  a.dock-sheet-link:hover .dock-sheet-text {
+    transform: translateX(8px);
   }
 }
 
+/* Too narrow for one row: the links take their own row under the brand. */
+@media (max-width: 1023px) {
+  .dock-menu {
+    order: 2;
+    flex: 1 1 100%;
+    margin-right: 0;
+    padding: 0 8px;
+  }
+}
+
+/* ---------- Phones: a floating ink capsule, no top strip ---------- */
 @media (max-width: 720px) {
   .dock {
     display: none;
   }
 
   .dock-tabs {
+    --motion-focus: var(--on-ink);
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
     z-index: 50;
     display: flex;
     align-items: stretch;
+    gap: 2px;
     box-sizing: border-box;
-    height: calc(64px + env(safe-area-inset-bottom));
-    padding: 0 4px env(safe-area-inset-bottom);
-    /* Frosted on the same tier-driven blur as the dock. */
-    background: var(--glass-tint-strong, rgba(255, 255, 255, 0.95));
-    -webkit-backdrop-filter: var(--glass-filter, blur(18px));
-    backdrop-filter: var(--glass-filter, blur(18px));
-    border-top: 1px solid rgba(16, 80, 78, 0.12);
-    box-shadow: 0 -10px 26px -20px rgba(16, 80, 78, 0.6);
+    min-height: 64px;
+    padding: 4px;
+    border-radius: 24px;
+    background: var(--ink);
+    box-shadow: var(--paper-shadow);
   }
 
   .dock-tab {
@@ -1092,54 +974,64 @@ const logout = createLogoutFlow({
     gap: 2px;
     min-width: 0;
     min-height: 44px;
-    padding: 6px 2px;
+    padding: 4px 2px;
     box-sizing: border-box;
     border: 0;
-    border-radius: 12px;
+    border-radius: 20px;
     background: transparent;
-    color: #48615e;
+    color: #e4dbd7;
     font-family: inherit;
     text-decoration: none;
     cursor: pointer;
   }
 
+  .dock-tab:focus-visible {
+    outline-offset: -3px;
+    border-radius: 20px;
+  }
+
   .dock-tab-icon {
-    font-size: 22px;
+    font-size: 21px;
   }
 
   .dock-tab-label {
-    font-size: 10.5px;
+    font-size: 13px;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1.25;
     text-align: center;
     overflow-wrap: anywhere;
   }
 
   .dock-tab-active {
-    color: #0d423f;
+    --motion-focus: var(--ink);
+    background: var(--paper-raised);
+    color: var(--ink);
   }
 
-  .dock-tab-active .dock-tab-icon {
-    color: #10504e;
-  }
-
-  /* The same mint indicator as the wide menu, kept above the active tab. */
-  .dock-tab-active::before {
-    content: '';
+  .dock-tab-badge {
     position: absolute;
     top: 2px;
-    left: 50%;
-    width: 26px;
-    height: 4px;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #10504e, #85f8c4);
-    box-shadow: 0 0 10px rgba(27, 177, 147, 0.8);
-    transform: translateX(-50%);
+    left: calc(50% + 4px);
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
   }
 
-  .dock-tab-menu[aria-expanded='true'] {
-    color: #0d423f;
-    background: rgba(16, 80, 78, 0.08);
+  .dock-sheet {
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .dock-sheet-section {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 0;
+  }
+
+  .dock-sheet-label {
+    padding-top: 0;
+  }
+
+  .dock-sheet-link {
+    font-size: 22px;
   }
 }
 
@@ -1148,14 +1040,13 @@ const logout = createLogoutFlow({
   .dock.is-entering,
   .dock.is-entering .dock-item,
   .dock-indicator,
-  .dock-brand-tile,
   .dock-tab,
-  .dock-tab-active::before {
+  .dock-sheet-text {
     animation: none !important;
     transition: none !important;
   }
 
-  /* No sheet slide, no indicator slide: the change is instant. */
+  /* No panel slide, no indicator slide: the change is instant. */
   .dock-sheet-layer,
   .dock-sheet,
   .dock-sheet-enter-active,
@@ -1166,12 +1057,8 @@ const logout = createLogoutFlow({
     animation: none !important;
   }
 
-  .dock-item:hover,
-  .dock-item:active,
   .dock-logout:active,
-  .dock-logout:active .dock-tile,
-  .dock-logout.is-leaving,
-  .dock-brand:hover .dock-brand-tile {
+  a.dock-sheet-link:hover .dock-sheet-text {
     transform: none !important;
   }
 
@@ -1182,16 +1069,9 @@ const logout = createLogoutFlow({
 
   .dock-logout.is-leaving .material-symbols-outlined,
   .dock-sheet-logout.is-leaving .material-symbols-outlined,
-  .dock.is-alerting::after {
+  .dock.is-alerting::after,
+  .dock-sheet.is-alerting::after {
     animation: none !important;
-  }
-
-  .dock.is-entering .dock-item {
-    animation-delay: 0s !important;
-  }
-
-  .dock-indicator {
-    transition: opacity 0.2s ease !important;
   }
 }
 </style>

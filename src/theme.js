@@ -4,8 +4,8 @@ export const theme = {
     light: {
       dark: false,
       colors: {
-        primary: '#4f46e5',
-        'primary-dark': '#4338ca',
+        primary: '#212121',
+        'primary-dark': '#3d3937',
         'brand-panel': '#17479c',
         background: '#f8f9ff',
         surface: '#ffffff',

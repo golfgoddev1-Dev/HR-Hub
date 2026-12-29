@@ -12,7 +12,7 @@ import { readSource } from './helpers/read-source.js'
 
 const FONTS = readSource('src/fonts.css')
 const MAIN = readSource('src/main.js')
-const ADMIN_NAV = readSource('src/components/AdminNav.vue')
+const DOCK = readSource('src/components/AppDock.vue')
 const REGISTER = readSource('src/pages/RegisterPage.vue')
 
 /** The declaration block that follows `selector`, up to its closing brace. */
@@ -61,12 +61,9 @@ describe('preloaded 600 weights on the fixed surfaces', () => {
     }
   })
 
-  it('sets admin nav links to Sarabun 600', () => {
-    const link = blockOf(ADMIN_NAV, '.nav-link')
-    expect(valueOf(link, 'font-weight')).toBe('600')
-    // The active rule must not swap to a different weight.
-    const active = valueOf(blockOf(ADMIN_NAV, '.nav-link-active'), 'font-weight')
-    expect(active === null || active === '600').toBe(true)
+  it('sets the menu links to Sarabun 600', () => {
+    expect(valueOf(blockOf(DOCK, '.dock-label'), 'font-weight')).toBe('600')
+    expect(valueOf(blockOf(DOCK, '.dock-label'), 'font-family')).toBeNull()
   })
 
   it('sets registration card titles to Prompt 600', () => {

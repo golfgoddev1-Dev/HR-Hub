@@ -32,8 +32,8 @@
 
 .page-loading__head,
 .page-loading__panel {
-  background-color: var(--glass-tint-strong);
-  border: 1px solid var(--glass-border);
+  background-color: var(--paper-glass-strong);
+  border: 1px solid var(--paper-edge);
   border-radius: 20px;
 }
 

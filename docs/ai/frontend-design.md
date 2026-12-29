@@ -21,8 +21,8 @@ to an admin panel.
   One clear page title, then sections that read in order.
 - **Be generous with spacing.** A calm page has room around its groups; a dense
   one earns its density with alignment, not with smaller type.
-- **One strong accent colour:** indigo `#4F46E5`. Violet `#8B5CF6` is
-  decoration only — glows, focus rings, gradients — never text.
+- **Ink is the accent:** `#212121` carries actions and selected state on paper
+  `#F1EDEB`. Dusty pink `#F0DEDB` is the room, never text.
 - The glass is part of the look: panels are frosted so the field stays visible
   around and through them. A solid white page on top of a 3D background is a
   bug, not a style.
@@ -31,7 +31,8 @@ to an admin panel.
 
 Use the font stack already loaded once in `index.html`:
 
-- `Prompt` — headings and buttons (500/600/700);
+- `Trirong` — the page title and the menu panel's item names only (600), one whole line, never one accented word;
+- `Prompt` — other headings and buttons (500/600/700);
 - `Sarabun` — Thai body copy (400/500/600/700);
 - `IBM Plex Sans` / `IBM Plex Sans Thai` — figures, codes and dense tables;
 - `Material Symbols Outlined` — icons, only names in the `icon_names` allowlist
@@ -48,25 +49,25 @@ Scale — one size per role, and no more than three heading sizes on a page:
 
 - Body copy never goes below 16px on phones, and no text in the product goes
   below 13px.
-- Headings use line-height ~1.15, body ~1.55; a text column stops around 68
+- The Trirong page title uses line-height 1.3; other headings use ~1.15, body ~1.55; a text column stops around 68
   characters.
-- Never set body text in a colour that fails section C, and never in violet.
+- Never set body text in a colour that fails section C.
 
 ## C. Colour tokens and contrast
 
-Put the page's palette on its own root as CSS custom properties, so the glass
-tier can change the surface underneath without touching every rule:
+The palette is declared once on `:root` in `src/styles.css`. A page uses these
+tokens and declares only what is truly its own:
 
 ```css
 .page {
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-ink: #ffffff;
-  --focus: #8b5cf6;
-  --surface: rgba(255, 255, 255, 0.95);
-  --line: rgba(30, 27, 75, 0.16);
+  --ink: #212121;
+  --ink-body: #3d3937;
+  --ink-muted: #5f5a58;
+  --on-ink: #faf6f4;
+  --paper: #f1edeb;
+  --paper-raised: #faf6f4;
+  --edge: #8a8380;
+  --line: rgba(33, 33, 33, 0.14);
 }
 ```
 
@@ -80,10 +81,8 @@ tier can change the surface underneath without touching every rule:
   - pending — amber fill `#FFF2DF`, ink `#8A4B06`;
   - rejected — red fill `#FDECEC`, ink `#A01B1B`;
   - cancelled — grey fill `#F1F1F1`, ink `#6A6A6A` (4.79:1; do not lighten it).
-- **Never use violet for text.** `#8B5CF6` is about 4.23:1 on white, so it is a
-  focus ring and a glow, not an ink.
-- Indigo carries primary actions and selected state. Status colours are never
-  reused for branding, and indigo is never used to mean "approved".
+- Ink carries primary actions and selected state. Status colours are never
+  reused for branding, and ink is never used to mean "approved".
 - Borders and control outlines need 3:1 against what is behind them; the
   Vuetify field border is a real boundary, not decoration.
 
@@ -172,12 +171,13 @@ report, and specific enough that it could not belong to another page.
 
 **Write the plan first.** Four parts, a handful of lines:
 
-- **Palette.** 4 to 6 named colours from the approved palette (indigo-600
-  `#4F46E5`, indigo-700 `#4338CA`, indigo-900 `#1E1B4B`, slate-600 `#475569`,
-  slate-700 `#334155`, violet `#8B5CF6` for focus and glow only) and the job each
+- **Palette.** 4 to 6 named colours from the approved palette (ink `#212121`,
+  muted ink `#5F5A58`, paper `#F1EDEB`, raised paper `#FAF6F4`, edge `#8A8380`,
+  scene pink `#F0DEDB`) and the job each
   one does on this page — which colour carries the page title, which one the
   actions, which one the quiet metadata.
-- **Type.** The faces and their roles: `Prompt` for headings and buttons,
+- **Type.** The faces and their roles: `Trirong` for the page title, `Prompt` for
+  other headings and buttons,
   `Sarabun` for body copy, `IBM Plex Sans Thai` for figures, codes and dense
   table text.
 - **Layout.** One sentence describing the composition, plus an ASCII wireframe of
@@ -195,7 +195,7 @@ quiet. If every section is decorated, nothing is. Cut any decoration that does
 not serve the page's job.
 
 **Build to a quality floor.** Responsive down to 360 px, visible keyboard focus
-(2px `#8B5CF6`), reduced motion respected, and every ink at 4.5:1 against its
+(2px ink `#212121`), reduced motion respected, and every ink at 4.5:1 against its
 worst-case background (section C).
 
 **Critique after building.** Take screenshots at 390 and 1280, list one thing to
