@@ -185,28 +185,28 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 
 <template>
 
-    <main class="content">
+    <main class="content paper-page">
       <div class="page-head">
         <span class="head-mark material-symbols-outlined" aria-hidden="true">upload_file</span>
         <div class="head-copy">
-          <h1 class="page-title">นำเข้าข้อมูลพนักงาน</h1>
+          <h1 class="form-title">นำเข้าข้อมูลพนักงาน</h1>
           <p class="page-sub">
             อัปโหลดไฟล์ .xlsx หรือ .csv เพื่อเพิ่มรายชื่อพนักงานเข้าสู่ระบบ
             ใช้หน้านี้ได้ทั้งการนำเข้าครั้งแรกและครั้งถัดไป
           </p>
         </div>
-        <a class="template-link" href="/api/hr/employees/import/template">
+        <a class="form-btn template-link" href="/api/hr/employees/import/template">
           <span class="material-symbols-outlined" aria-hidden="true">download</span>
           ดาวน์โหลดเทมเพลต .xlsx
         </a>
       </div>
 
-      <v-alert v-if="errorMessage" type="error" variant="tonal" class="alert-error mb-4">
+      <p v-if="errorMessage" class="form-alert" role="alert">
         {{ errorMessage }}
-      </v-alert>
-      <v-alert v-if="fileError" type="warning" variant="tonal" class="alert-warn mb-4">
+      </p>
+      <p v-if="fileError" class="form-alert alert-warn" role="status">
         {{ fileError }}
-      </v-alert>
+      </p>
 
       <section class="card">
         <h2 class="card-title">1. เลือกไฟล์</h2>
@@ -224,7 +224,7 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
         </ul>
 
         <div class="file-row">
-          <label class="file-pick">
+          <label class="form-btn form-btn--primary file-pick">
             <input
               type="file"
               accept=".xlsx,.csv"
@@ -251,15 +251,10 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
           <div class="stat"><span class="stat-value">{{ summary.rejected }}</span><span class="stat-label">ปฏิเสธ</span></div>
         </div>
 
-        <v-alert
-          v-if="summary.needsChoice > 0"
-          type="warning"
-          variant="tonal"
-          class="alert-warn mb-4"
-        >
+        <p v-if="summary.needsChoice > 0" class="form-alert alert-warn" role="status">
           มี {{ summary.needsChoice }} แถวที่รหัสพนักงานมีอยู่แล้วแต่เลขบัตรไม่ตรงกัน
           กรุณาเลือกทีละแถวว่าใช้ค่าจากไฟล์หรือคงค่าเดิม (ค่าเริ่มต้นคือคงค่าเดิม)
-        </v-alert>
+        </p>
 
         <div v-if="choices.length" class="group">
           <h3 class="group-title">แถวที่ต้องเลือก</h3>
@@ -340,17 +335,17 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
         </p>
 
         <div class="actions">
-          <v-btn
-            color="primary"
+          <button
+            type="button"
+            class="form-btn form-btn--primary"
             :disabled="stage === 'saving'"
-            :loading="stage === 'saving'"
             @click="confirmImport"
           >
-            ยืนยันการบันทึก
-          </v-btn>
-          <v-btn variant="text" :disabled="stage === 'saving'" @click="restart">
+            {{ stage === 'saving' ? 'กำลังบันทึก…' : 'ยืนยันการบันทึก' }}
+          </button>
+          <button type="button" class="form-btn" :disabled="stage === 'saving'" @click="restart">
             เลือกไฟล์ใหม่
-          </v-btn>
+          </button>
         </div>
       </section>
 
@@ -404,10 +399,8 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
         </div>
 
         <div class="actions">
-          <v-btn variant="outlined" @click="restart">นำเข้าไฟล์อื่น</v-btn>
-          <RouterLink to="/hr/employees/import">
-            <v-btn variant="text">กลับไปหน้าเริ่มต้น</v-btn>
-          </RouterLink>
+          <button type="button" class="form-btn form-btn--primary" @click="restart">นำเข้าไฟล์อื่น</button>
+          <RouterLink to="/hr/employees/import" class="form-btn">กลับไปหน้าเริ่มต้น</RouterLink>
         </div>
       </section>
     </main>
@@ -425,20 +418,19 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   flex-wrap: wrap;
   gap: 16px;
   align-items: flex-start;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .head-mark {
   display: grid;
   flex: none;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: linear-gradient(150deg, #4f46e5, #4338ca);
-  box-shadow: 0 10px 22px rgba(67, 56, 202, 0.28);
-  color: #ffffff;
-  font-size: 30px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 28px;
 }
 
 .head-copy {
@@ -446,39 +438,20 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   min-width: 0;
 }
 
-.page-title {
-  font-family: 'Prompt', sans-serif;
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: #1e1b4b;
-  margin: 0 0 6px;
-}
-
 .page-sub {
-  margin: 0;
   max-width: 62ch;
-  color: #334155;
+  margin: 8px 0 0;
   font-size: 16px;
-  line-height: 1.55;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .template-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: #ffffff;
-  /* 3.5:1 on white; the old #cfdcda edge was 1.41:1. */
-  border: 1px solid #6f9085;
-  color: #4338ca;
-  font-family: 'Prompt', sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
+  min-height: 48px;
+}
+
+.file-pick {
+  min-height: 48px;
 }
 
 .template-link .material-symbols-outlined,
@@ -487,26 +460,22 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 }
 
 .card {
-  background: #ffffff;
-  border-radius: 22px;
-  border: 1px solid #e2e8f0;
-  padding: 22px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+  padding: 20px;
+  border-radius: 20px;
 }
 
 .card-title {
-  font-family: 'Prompt', sans-serif;
-  font-size: 20px;
-  font-weight: 600;
-  color: #1e1b4b;
   margin: 0 0 12px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
 }
 
 .note {
-  color: #475569;
+  margin: 8px 0;
   font-size: 14px;
   line-height: 1.7;
-  margin: 8px 0;
+  color: var(--ink-muted);
 }
 
 /* The header row of the spreadsheet the person is about to upload. */
@@ -516,35 +485,32 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   gap: 1px;
   margin: 0;
   padding: 1px;
-  list-style: none;
-  border-radius: 12px;
-  background: #c7d2fe;
   overflow: hidden;
+  border-radius: 12px;
+  background: var(--edge);
+  list-style: none;
 }
 
 .column {
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--paper-raised);
+  text-align: center;
 }
 
 .column-letter {
   padding: 4px 12px;
-  background: #eef2ff;
-  color: #4338ca;
-  font-family: 'IBM Plex Sans', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
+  background: var(--scene);
+  color: var(--ink);
+  font: 600 13px/1.5 'IBM Plex Sans', sans-serif;
 }
 
 .column-name {
   padding: 10px 12px;
-  color: #1e1b4b;
-  font-size: 14px;
+  color: var(--ink);
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.5;
-  text-align: center;
   overflow-wrap: anywhere;
 }
 
@@ -554,9 +520,9 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   gap: 4px 28px;
   margin: 12px 0 0;
   padding-left: 18px;
-  color: #475569;
   font-size: 14px;
   line-height: 1.7;
+  color: var(--ink-muted);
 }
 
 .file-row {
@@ -564,24 +530,11 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .file-pick {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 20px;
-  border-radius: 12px;
-  background: #4f46e5;
-  color: #ffffff;
-  font-family: 'Prompt', sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* Invisible but still focusable: display: none took it out of the tab order. */
@@ -598,24 +551,150 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
 }
 
 .file-pick:has(input:disabled) {
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
   cursor: progress;
-  opacity: 0.7;
+}
+
+/* A label is never :disabled, so the shared hover has to be undone here. */
+@media (hover: hover) and (pointer: fine) {
+  .file-pick.form-btn--primary:has(input:disabled):hover {
+    background: #ddd5d2;
+    color: var(--ink-muted);
+  }
 }
 
 .file-name {
-  font-size: 14px;
-  color: #1e1b4b;
+  font-size: 15px;
+  color: var(--ink);
   word-break: break-all;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .template-link:hover {
-    background: #eef2ff;
-  }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
 
-  .file-pick:hover {
-    background: #4338ca;
-  }
+.stat {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
+}
+
+.stat-value {
+  font: 600 26px/1.2 'IBM Plex Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stat-label {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.group {
+  margin: 20px 0;
+}
+
+.group-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink-body);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border-radius: 14px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
+}
+
+.choice-main {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.choice-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+.choice-actions,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.actions {
+  margin-top: 20px;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.radio input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
 }
 
 @media (max-width: 900px) {
@@ -624,171 +703,21 @@ const choiceLabel = (value) => (value === 'file' ? 'ใช้ค่าจาก�
   }
 }
 
-@media (max-width: 480px) {
-  .columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 640px) {
-  .head-mark {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    font-size: 24px;
-  }
-
   .head-copy {
     flex-basis: 200px;
   }
 
-  .page-title {
-    font-size: 28px;
-  }
-
   .template-link,
-  .file-pick {
+  .file-pick,
+  .actions .form-btn {
     width: 100%;
   }
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.stat {
-  background: #f1f5f9;
-  border-radius: 10px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.stat-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: #312e81;
-}
-
-.stat-label {
-  font-size: 12px;
-  color: #475569;
-}
-
-/* Vuetify's tonal alert is a 12% tint, so on the page it showed the 3D field
-   through its text. These are the semantic pairs on an opaque fill. */
-.alert-warn,
-.alert-error {
-  border-radius: 14px;
-}
-
-.alert-warn {
-  background-color: #fff2df !important;
-  color: #8a4b06 !important;
-}
-
-.alert-error {
-  background-color: #fdecec !important;
-  color: #a01b1b !important;
-}
-
-.alert-warn :deep(.v-alert__underlay),
-.alert-error :deep(.v-alert__underlay) {
-  display: none;
-}
-
-.group {
-  margin: 18px 0;
-}
-
-.group-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1e1b4b;
-  margin: 0 0 8px;
-}
-
-.plain-list {
-  margin: 0;
-  padding-left: 20px;
-  font-size: 14px;
-  line-height: 1.8;
-  color: #334155;
-}
-
-.table-wrap {
-  overflow-x: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.table th,
-.table td {
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #e2e8f0;
-  vertical-align: top;
-}
-
-.table th {
-  background: #f1f5f9;
-  font-weight: 700;
-  color: #1e1b4b;
-}
-
-.choice-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: space-between;
-  align-items: center;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px;
-  margin-bottom: 8px;
-}
-
-.choice-main {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1e1b4b;
-}
-
-.choice-sub {
-  font-size: 12px;
-  color: #475569;
-  margin-top: 4px;
-  line-height: 1.6;
-}
-
-.choice-actions {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.radio {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  font-size: 14px;
-  color: #334155;
-  cursor: pointer;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+@media (max-width: 480px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

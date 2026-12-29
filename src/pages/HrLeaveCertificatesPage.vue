@@ -63,9 +63,9 @@ function selectEmployee(value) {
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <div class="head">
-      <h1 class="title">ใบรับรองแพทย์</h1>
+      <h1 class="form-title">ใบรับรองแพทย์</h1>
       <p class="sub">
         เลือกพนักงานเพื่อดูใบรับรองแพทย์ของการลาป่วย · ไฟล์เปิดในแท็บใหม่และถูกส่งผ่านระบบ
         โดยตรวจสิทธิ์ทุกครั้ง
@@ -85,8 +85,8 @@ function selectEmployee(value) {
       <h2 class="card-title">รายการที่พบ</h2>
 
       <AppLoader v-if="loading" label="กำลังโหลด…" />
-      <p v-else-if="errorMessage" class="hint error">{{ errorMessage }}</p>
-      <p v-else-if="results.length === 0" class="hint">{{ EMPTY }}</p>
+      <p v-else-if="errorMessage" class="form-alert" role="alert">{{ errorMessage }}</p>
+      <p v-else-if="results.length === 0" class="form-hint">{{ EMPTY }}</p>
 
       <ul v-else class="list">
         <li v-for="item in results" :key="item.id" class="row">
@@ -95,10 +95,10 @@ function selectEmployee(value) {
             <span class="row-dates">
               {{ formatThaiDateRange(item.startDate, item.endDate) }}
             </span>
-            <span class="status-chip">{{ statusLabel(item.status) }}</span>
+            <span class="status-chip" :class="item.status">{{ statusLabel(item.status) }}</span>
           </div>
           <a
-            class="open-btn"
+            class="form-btn open-btn"
             :href="certificateUrl(item.id)"
             target="_blank"
             rel="noopener noreferrer"
@@ -118,97 +118,95 @@ function selectEmployee(value) {
   padding: 28px 0 64px;
 }
 
-.head { margin-bottom: 16px; }
-.title { margin: 0 0 6px; font-size: 24px; font-weight: 700; color: #12343b; }
+.head {
+  margin-bottom: 16px;
+}
 
 .sub {
-  margin: 0;
-  max-width: 680px;
-  font-size: 13px;
-  color: #5c7176;
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .card {
   margin-bottom: 16px;
-  padding: 18px 20px;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  background: #ffffff;
+  padding: 20px;
+  border-radius: 20px;
 }
 
-.card-title { margin: 0 0 12px; font-size: 17px; font-weight: 700; color: #12343b; }
+.card-title {
+  margin: 0 0 16px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+}
 
-.hint { margin: 6px 0; font-size: 13px; color: #5c7176; }
-.hint.error { color: #a01b1b; }
+.card > .picker:last-child {
+  margin-bottom: 0;
+}
 
-.list { margin: 0; padding: 0; list-style: none; }
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   padding: 12px 0;
-  border-bottom: 1px solid #eef3f2;
 }
 
-.row:last-child { border-bottom: none; }
+.row + .row {
+  border-top: 1px solid var(--line);
+}
 
 .row-main {
   display: flex;
   flex: 1 1 220px;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 12px;
   align-items: center;
   min-width: 0;
 }
 
 .row-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  font-weight: 600;
-  color: #12343b;
+  font: 600 14px/1.5 'IBM Plex Sans Thai', sans-serif;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-.row-dates { font-size: 13px; color: #48615e; overflow-wrap: anywhere; }
+.row-dates {
+  font-size: 15px;
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
 
 .status-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 1px 10px;
-  border: 1px solid #d9e2e0;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #f2f7f5;
-  font-size: 12px;
+  background: #f1f1f1;
+  color: #5f5f5f;
+  font-size: 13px;
   font-weight: 600;
-  color: #10504e;
   white-space: nowrap;
 }
 
-.open-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 10px;
-  background: #10504e;
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.open-btn:focus-visible { outline: var(--motion-focus-width) solid var(--motion-focus); outline-offset: 2px; }
+.status-chip.pending { background: #fff2df; color: #8a4b06; }
+.status-chip.approved { background: #e6f4ec; color: #1c6b3f; }
+.status-chip.rejected { background: #fdecec; color: #a01b1b; }
 
 @media (max-width: 480px) {
-  .content { padding: 18px 0 56px; }
-  .row { align-items: stretch; }
-  .row-main { flex-basis: 100%; }
-  .open-btn { width: 100%; }
+  .row-main {
+    flex-basis: 100%;
+  }
+
+  .open-btn {
+    width: 100%;
+  }
 }
 </style>

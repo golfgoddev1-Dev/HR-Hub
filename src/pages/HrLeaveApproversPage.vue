@@ -36,6 +36,7 @@ const departmentsError = ref('')
 const departmentFilter = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
+const addError = ref('')
 const notice = ref('')
 const saving = ref(false)
 const busyId = ref(null)
@@ -108,6 +109,7 @@ async function load(options) {
 async function switchScope(next) {
   scope.value = next
   notice.value = ''
+  addError.value = ''
   approver.value = null
   applicant.value = null
   await load()
@@ -117,7 +119,7 @@ async function add() {
   if (!canAdd.value) return
   saving.value = true
   notice.value = ''
-  errorMessage.value = ''
+  addError.value = ''
 
   const body = {
     scope: scope.value,
@@ -130,7 +132,7 @@ async function add() {
   try {
     const { status, data } = await postJson('/api/leave/hr/approvers', body)
     if (status !== 201 || data.ok !== true) {
-      errorMessage.value = typeof data.message === 'string' ? data.message : SAVE_ERROR
+      addError.value = typeof data.message === 'string' ? data.message : SAVE_ERROR
       return
     }
     notice.value = 'เพิ่มผู้อนุมัติแล้ว'
@@ -140,7 +142,7 @@ async function add() {
     invalidateApprovals()
     await load()
   } catch {
-    errorMessage.value = SAVE_ERROR
+    addError.value = SAVE_ERROR
   } finally {
     saving.value = false
   }
@@ -187,10 +189,10 @@ onMounted(async () => {
 
 <template>
 
-    <main class="content">
+    <main class="content paper-page">
       <div class="head">
         <div>
-          <h1 class="title">ตั้งค่าผู้อนุมัติ</h1>
+          <h1 class="form-title">ตั้งค่าผู้อนุมัติ</h1>
           <p class="sub">
             รายบุคคลจะถูกใช้ก่อนระดับแผนก · เลข priority น้อยกว่าถูกเลือกก่อน ·
             สลับเปิด/ปิดใช้งานได้ (ไม่ลบแถว) เพื่อไม่ให้ใบลาค้างอ้างถึงแถวที่หายไป
@@ -198,11 +200,12 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="tabs">
+      <div class="tabs" role="group" aria-label="ขอบเขตผู้อนุมัติ">
         <button
           type="button"
           class="tab"
           :class="{ 'tab-active': scope === 'department' }"
+          :aria-pressed="scope === 'department'"
           @click="switchScope('department')"
         >
           ระดับแผนก
@@ -211,6 +214,7 @@ onMounted(async () => {
           type="button"
           class="tab"
           :class="{ 'tab-active': scope === 'employee' }"
+          :aria-pressed="scope === 'employee'"
           @click="switchScope('employee')"
         >
           รายบุคคล
@@ -221,14 +225,16 @@ onMounted(async () => {
         <h2 class="card-title">เพิ่มผู้อนุมัติ</h2>
 
         <div v-if="!isEmployeeScope" class="field">
-          <label class="label">แผนก</label>
-          <p v-if="departmentsError" class="hint error departments-error">
+          <label class="form-label" for="approver-department">แผนก</label>
+          <p v-if="departmentsError" class="form-error departments-error" role="alert">
             {{ departmentsError }}
-            <button type="button" class="retry-btn" @click="loadDepartments">ลองใหม่</button>
+            <button type="button" class="form-btn" @click="loadDepartments">ลองใหม่</button>
           </p>
           <v-select
             v-else
+            id="approver-department"
             v-model="departmentId"
+            :menu-props="{ contentClass: 'paper-menu' }"
             :items="departments"
             item-title="name"
             item-value="id"
@@ -244,15 +250,16 @@ onMounted(async () => {
         <EmployeePicker v-model="approver" label="ผู้อนุมัติ" active-only />
 
         <div class="field">
-          <label class="label">ลำดับความสำคัญ (1–999, น้อยก่อน)</label>
-          <input v-model.number="priority" class="input" type="number" min="1" max="999" />
+          <label class="form-label" for="approver-priority">ลำดับความสำคัญ (1–999, น้อยก่อน)</label>
+          <input id="approver-priority" v-model.number="priority" class="form-control" type="number" min="1" max="999" />
         </div>
 
-        <p v-if="isEmployeeScope && applicant && approver && applicant.id === approver.id" class="hint error">
+        <p v-if="isEmployeeScope && applicant && approver && applicant.id === approver.id" class="form-error same-person" role="alert">
           ผู้อนุมัติต้องไม่ใช่พนักงานคนเดียวกัน
         </p>
 
-        <button type="button" class="primary-btn" :disabled="!canAdd" @click="add">
+        <p v-if="addError" class="form-alert" role="alert">{{ addError }}</p>
+        <button type="button" class="form-btn form-btn--primary add-btn" :disabled="!canAdd" @click="add">
           {{ saving ? 'กำลังบันทึก…' : 'เพิ่มผู้อนุมัติ' }}
         </button>
       </section>
@@ -275,6 +282,8 @@ onMounted(async () => {
           <div v-if="!isEmployeeScope" class="filter">
             <v-select
               v-model="departmentFilter"
+              aria-label="กรองตามแผนก"
+              :menu-props="{ contentClass: 'paper-menu' }"
               :items="departments"
               item-title="name"
               item-value="id"
@@ -288,11 +297,11 @@ onMounted(async () => {
           </div>
         </div>
 
-        <p v-if="notice" class="hint success">{{ notice }}</p>
-        <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-3">{{ errorMessage }}</v-alert>
+        <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+        <p v-if="errorMessage" class="form-alert" role="alert">{{ errorMessage }}</p>
 
         <AppLoader v-if="loading" label="กำลังโหลด…" />
-        <p v-else-if="rows.length === 0" class="hint">ยังไม่มีรายการในขอบเขตนี้</p>
+        <p v-else-if="rows.length === 0" class="form-hint">ยังไม่มีรายการในขอบเขตนี้</p>
 
         <div v-else class="list">
           <div v-for="item in rows" :key="item.id" class="row" :class="{ 'row-off': !item.isActive }">
@@ -314,8 +323,8 @@ onMounted(async () => {
             </div>
             <button
               type="button"
-              class="toggle-btn"
-              :class="item.isActive ? 'toggle-btn-off' : 'toggle-btn-on'"
+              class="form-btn toggle-btn"
+              :class="{ 'form-btn--danger': item.isActive }"
               :disabled="busyId === item.id"
               @click="toggle(item)"
             >
@@ -364,30 +373,53 @@ onMounted(async () => {
   padding: 28px 0 64px;
 }
 
-.head { margin-bottom: 16px; }
-.title { font-size: 24px; font-weight: 700; color: #12343b; margin: 0 0 6px; }
-
-.sub {
-  margin: 0;
-  max-width: 680px;
-  font-size: 13px;
-  color: #5c7176;
-  line-height: 1.6;
+.head {
+  margin-bottom: 16px;
 }
 
-.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-body);
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0 0 16px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin-bottom: 16px;
+  padding: 4px !important;
+  border-radius: 999px;
+}
 
 .tab {
   min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid #cfdcda;
+  padding: 0 22px;
+  border: 0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px/1.3 'Prompt', sans-serif;
   cursor: pointer;
+}
+
+.tab-active {
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 /* A Vuetify field's inner input is a focus proxy: the 44px hit area belongs to
@@ -396,163 +428,143 @@ onMounted(async () => {
   min-height: 44px;
 }
 
-.tab-active { background: #10504e; border-color: #10504e; color: #ffffff; }
+.field {
+  margin-bottom: 20px;
+}
 
-.card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  padding: 18px 20px;
-  margin-bottom: 16px;
+.same-person {
+  margin: 0 0 16px;
+}
+
+.departments-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .card-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 16px;
 }
 
-.card-title { margin: 0 0 12px; font-size: 17px; font-weight: 700; color: #12343b; }
-.card-head .card-title { margin: 0; }
-
-.filter { min-width: 220px; }
-.field { margin-bottom: 16px; }
-
-.label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #12343b;
+.card-head .card-title {
+  margin: 0;
 }
 
-.input {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14.5px;
+.filter {
+  flex: 0 1 260px;
+  min-width: 200px;
 }
 
-.primary-btn {
-  width: 100%;
-  min-height: 46px;
-  border: 0;
+.notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid #1c6b3f;
   border-radius: 12px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14.5px;
-  font-weight: 600;
-  cursor: pointer;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
+  line-height: 1.6;
 }
-
-.primary-btn:disabled { background: #d7e0de; color: #7b8b8e; cursor: not-allowed; }
-
-.departments-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-
-.retry-btn {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid #e2b6b6;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #a01b1b;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.retry-btn:focus-visible { outline: var(--motion-focus-width) solid var(--motion-focus); outline-offset: 2px; }
-
-.hint { font-size: 13px; color: #5c7176; margin: 6px 0; }
-.hint.success { color: #1c6b3f; }
-.hint.error { color: #a01b1b; }
-
-.list { display: flex; flex-direction: column; }
 
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 4px;
-  border-bottom: 1px solid #eef3f2;
+  padding: 12px 0;
 }
 
-.row:last-child { border-bottom: none; }
+.row + .row {
+  border-top: 1px solid var(--line);
+}
 
-/* A switched-off approver keeps normal text; only a faint tint marks the row. */
-.row-off { background: #fafbfb; }
+.row-main {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 4px;
+  min-width: 0;
+}
 
-.row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 220px; }
-.row-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.row-name { font-size: 14px; font-weight: 600; color: #12343b; overflow-wrap: anywhere; }
-.row-meta { font-size: 12.5px; color: #5c7176; }
+.row-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* A switched-off approver stays readable: muted, never faded. */
+.row-off .row-name {
+  color: var(--ink-muted);
+}
+
+.row-meta {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
 
 .status-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 1px 10px;
-  border: 1px solid transparent;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1;
   white-space: nowrap;
 }
 
-.chip-on { background: #e3f1ec; border-color: #b9d9cf; color: #10504e; }
-.chip-off { background: #edf1f1; border-color: #d9e2e0; color: #5c7176; }
+.chip-on { background: #e6f4ec; color: #1c6b3f; }
+.chip-off { background: #f1f1f1; color: #5f5f5f; }
 
-.toggle-btn {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 0 15px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+.btn-icon {
+  flex: none;
 }
-
-.toggle-btn-on { background: #10504e; border-color: #10504e; color: #ffffff; }
-.toggle-btn-on:active { background: #08302f; }
-
-.toggle-btn-off { background: #ffffff; border-color: #e2b6b6; color: #a01b1b; }
-.toggle-btn-off:active { background: #fbe6e6; }
-
-.toggle-btn:focus-visible { outline: var(--motion-focus-width) solid var(--motion-focus); outline-offset: 2px; }
-.toggle-btn:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
-
-.btn-icon { flex: 0 0 auto; }
 
 @media (max-width: 520px) {
-  .row { align-items: flex-start; }
-  .row-main { flex-basis: 100%; }
-  .toggle-btn { width: 100%; }
+  .tabs {
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 0 12px;
+  }
+
+  .filter {
+    flex-basis: 100%;
+  }
+
+  .row-main {
+    flex-basis: 100%;
+  }
+
+  .toggle-btn,
+  .add-btn {
+    width: 100%;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .toggle-btn-on:hover { background: #0b3f3d; border-color: #0b3f3d; box-shadow: 0 3px 10px rgba(16, 80, 78, 0.3); }
+  .tab:not(.tab-active):hover {
+    background: var(--scene);
+  }
+}
 
-  .toggle-btn-off:hover { background: #fdf1f1; border-color: #c48181; box-shadow: 0 3px 10px rgba(160, 27, 27, 0.14); }
+@media (prefers-reduced-motion: no-preference) {
+  .tab,
+  .status-chip {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
 }
 </style>

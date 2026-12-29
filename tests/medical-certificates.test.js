@@ -106,7 +106,8 @@ describe('the HR certificate page', () => {
   })
 
   it('is mobile first: 44px targets, 16px inputs, stacked on phones', () => {
-    expect(CSS).toContain('min-height: 44px')
+    // The row button is the shared .form-btn, 48px in src/styles.css.
+    expect(PAGE).toContain('form-btn open-btn')
     expect(CSS).toContain('@media (max-width: 480px)')
     expect(CSS).toMatch(/@media \(max-width: 480px\)[\s\S]*width:\s*100%/)
     const widths = [...CSS.matchAll(/(?:^|[;{\s])(?:width|min-width)\s*:\s*(\d+)px/g)].map(

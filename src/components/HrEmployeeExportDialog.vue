@@ -153,6 +153,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
+    <Transition name="layer" appear>
     <div v-if="open" class="export-scrim" @click.self="onScrimClick">
       <div
         ref="dialogPanel"
@@ -203,19 +204,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
-<!-- Unscoped so the scrim and the card sit on :root tokens; the card tint 0.97
-     is the top of the 0.86-0.97 glass band, which is what stops the results
-     table behind the dialog from reading through the columns a person is
-     ticking. Every ink is measured in tests/hr-employee-export.test.js against
-     that tint over the darkest scene pixel. -->
 <style>
 :root {
-  --export-card: rgba(255, 255, 255, 0.97);
-  --export-edge: rgba(30, 27, 75, 0.16);
-  --export-shadow: 0 24px 60px rgba(23, 32, 84, 0.24);
+  --export-edge: rgba(33, 33, 33, 0.14);
+  --export-shadow: var(--paper-shadow);
 }
 
 .export-scrim {
@@ -225,7 +221,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(30, 27, 75, 0.4);
+  background: rgba(33, 33, 33, 0.45);
   overflow-y: auto;
 }
 </style>
@@ -238,9 +234,9 @@ onBeforeUnmount(() => {
   padding: 24px;
   border: 1px solid var(--export-edge);
   border-radius: 20px;
-  background-color: var(--export-card);
+  background-color: var(--paper);
   box-shadow: var(--export-shadow);
-  color: #1e1b4b;
+  color: var(--ink);
   font-family: 'Sarabun', sans-serif;
 }
 
@@ -250,18 +246,18 @@ onBeforeUnmount(() => {
 
 .export-title {
   margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
+  font-family: var(--font-title);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .export-scope {
   margin: 0 0 4px;
   font-size: 15px;
   line-height: 1.55;
-  color: #334155;
+  color: var(--ink-body);
   overflow-wrap: anywhere;
 }
 
@@ -270,7 +266,7 @@ onBeforeUnmount(() => {
   font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
   font-size: 13px;
   line-height: 1.5;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 .export-group {
@@ -287,7 +283,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: 0.02em;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 .fixed-list {
@@ -307,11 +303,11 @@ onBeforeUnmount(() => {
   padding: 4px 12px;
   border: 1px solid var(--export-edge);
   border-radius: 999px;
-  background: rgba(238, 242, 255, 0.9);
+  background: var(--paper-raised);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .fixed-mark {
@@ -336,19 +332,19 @@ onBeforeUnmount(() => {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: #4f46e5;
+  accent-color: var(--ink);
   cursor: pointer;
 }
 
 .choice input:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
 .choice-label {
   font-size: 15px;
   line-height: 1.5;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .export-error {
@@ -358,7 +354,7 @@ onBeforeUnmount(() => {
   background: #fdecec;
   font-size: 14px;
   line-height: 1.5;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .export-actions {
@@ -371,52 +367,54 @@ onBeforeUnmount(() => {
 .export-btn {
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: 999px;
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--motion-release) ease,
-    border-color var(--motion-release) ease;
-}
-
-.export-btn:disabled {
-  cursor: default;
-  opacity: 0.72;
+    color var(--motion-release) ease;
 }
 
 .export-btn.ghost {
-  border: 1px solid rgba(30, 27, 75, 0.52);
+  border: 1px solid var(--ink);
   background: transparent;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .export-btn.primary {
-  border: 1px solid #4338ca;
-  background: #4338ca;
-  color: #ffffff;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.export-btn:disabled {
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
+  cursor: not-allowed;
 }
 
 .export-btn:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
 /* Hover and press are for a real mouse only: a finger gets no hover state. */
 @media (hover: hover) and (pointer: fine) {
-  .export-btn.ghost:hover {
-    background: rgba(79, 70, 229, 0.08);
-    border-color: rgba(67, 56, 202, 0.6);
+  .export-btn.ghost:not(:disabled):hover {
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
-  .export-btn.primary:hover {
-    background: #3730a3;
-    border-color: #3730a3;
+  .export-btn.primary:not(:disabled):hover {
+    background: var(--ink-body);
+    border-color: var(--ink-body);
   }
 
   .choice:hover {
-    background: rgba(79, 70, 229, 0.06);
+    background: var(--paper-raised);
   }
 }
 

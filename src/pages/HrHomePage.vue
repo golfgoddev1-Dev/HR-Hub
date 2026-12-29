@@ -157,14 +157,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page paper-page">
     <!-- The desk: who the page is for, in one breath. The pinned menus sit in
          this same panel — the deck beside the copy on a wide screen, under it on
          a phone. -->
     <section class="hero" aria-labelledby="home-title">
       <div class="hero-copy">
         <p class="eyebrow">ฝ่ายบุคคล</p>
-        <h1 id="home-title" class="title">หน้าหลัก</h1>
+        <h1 id="home-title" class="form-title">หน้าหลัก</h1>
         <p class="lead">เลือกงานที่ต้องการทำ — แต่ละหน้าแสดงเฉพาะข้อมูลที่จำเป็น</p>
         <p class="note">ไม่แสดงเลขบัตรประชาชน ยกเว้นหน้าที่ขอเปิดดูรายคน</p>
         <p class="state">
@@ -268,11 +268,11 @@ onBeforeUnmount(() => {
      medium and low, none at static. -->
 <style>
 :root {
-  --home-glass: rgba(255, 255, 255, 0.88);
+  --home-glass: rgba(241, 237, 235, 0.88);
   --home-glass-blur: 18px;
   --home-glass-filter: blur(var(--home-glass-blur)) saturate(1.1);
-  --home-edge: rgba(255, 255, 255, 0.66);
-  --home-shadow: 0 16px 38px rgba(23, 32, 84, 0.13);
+  --home-edge: var(--paper-edge);
+  --home-shadow: var(--paper-shadow);
 }
 
 :root[data-bg-tier='medium'],
@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
 :root[data-bg-tier='static'] {
   --home-glass-blur: 0px;
   --home-glass-filter: none;
-  --home-glass: rgba(255, 255, 255, 0.9);
+  --home-glass: rgba(241, 237, 235, 0.9);
 }
 </style>
 
@@ -306,24 +306,9 @@ onBeforeUnmount(() => {
 }
 
 .page {
-  /* The page palette, declared once. Contrast (WCAG AA, normal text) is asserted
-     in tests/hr-home-page.test.js and re-measured for the deck in
-     tests/hr-menu-shortcuts.test.js, against the frosted backdrop over the
-     darkest scene pixel and against every opaque fill:
-       indigo-900 on glass 13.4, slate-700 8.4, slate-600 6.2
-       indigo-600 on indigo-50 5.60, white on indigo-600 6.29
-       indigo-700 on glass 6.4, violet-500 is a focus ring only (3:1 rule)
-       deck action #4338ca 7.51-7.84, deck and pager border 3.32-3.39
-       (0.52 indigo-900 over the glass), counter and hint #475569 6.86-7.34 */
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-deep: #4338ca;
-  --focus: #8b5cf6;
-  --tile: #eef2ff;
-  --line: rgba(30, 27, 75, 0.12);
-  --deck-line: rgba(30, 27, 75, 0.52);
+  /* Ink, paper and edge come from src/styles.css. Contrast is asserted in
+     tests/hr-home-page.test.js against the paper glass over the darkest scene
+     pixel. */
   --tap: 44px;
   --radius-panel: 22px;
   --radius-row: 14px;
@@ -356,7 +341,6 @@ onBeforeUnmount(() => {
 .menu {
   position: relative;
   background-color: var(--home-glass);
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 60%);
   border: 1px solid var(--home-edge);
   border-radius: var(--radius-panel);
   box-shadow: var(--home-shadow);
@@ -369,24 +353,6 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
   padding: 28px;
-}
-
-/* Decoration only: a soft violet glow in the empty corner of the desk. */
-.hero::after {
-  content: '';
-  position: absolute;
-  right: -60px;
-  bottom: -70px;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(139, 92, 246, 0.22) 0%,
-    rgba(79, 70, 229, 0.1) 45%,
-    rgba(255, 255, 255, 0) 70%
-  );
-  pointer-events: none;
 }
 
 /* The pager, the hint and the deck are one block on a phone and three grid
@@ -442,14 +408,8 @@ onBeforeUnmount(() => {
   color: var(--ink-muted);
 }
 
-.title {
-  margin: 0 0 12px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  color: var(--ink);
+.hero .form-title {
+  margin-bottom: 12px;
 }
 
 .lead {
@@ -483,8 +443,7 @@ onBeforeUnmount(() => {
   height: 8px;
   flex: 0 0 8px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+  background: #1c6b3f;
 }
 
 /* --- the pager ----------------------------------------------------------- */
@@ -502,10 +461,10 @@ onBeforeUnmount(() => {
   width: var(--tap);
   height: var(--tap);
   padding: 0;
-  border: 1px solid var(--deck-line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.7);
-  color: var(--accent-deep);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: 'Prompt', sans-serif;
   font-size: 18px;
   line-height: 1;
@@ -522,7 +481,7 @@ onBeforeUnmount(() => {
 
 .step:focus-visible,
 .deck-card:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
@@ -564,13 +523,13 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-height: 100%;
   padding: 18px;
-  border: 1px solid var(--deck-line);
+  border: 1px solid var(--edge);
   border-radius: 18px;
   /* A hair lighter than the hero so the card reads as a card on the glass. */
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--paper-raised);
   color: inherit;
   text-decoration: none;
-  box-shadow: 0 10px 26px rgba(23, 32, 84, 0.1);
+  box-shadow: 0 8px 20px rgba(92, 58, 51, 0.1);
 }
 
 .deck-name {
@@ -598,8 +557,8 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin-top: 4px;
   padding-top: 12px;
-  border-top: 2px solid var(--accent-deep);
-  color: var(--accent-deep);
+  border-top: 2px solid var(--ink);
+  color: var(--ink);
   font-family: 'Prompt', sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -657,8 +616,8 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .step:hover:not(:disabled) {
-    background: var(--tile);
-    border-color: var(--accent-deep);
+    background: var(--scene);
+    border-color: var(--ink);
   }
 
   .deck-card:hover .deck-arrow {
@@ -731,8 +690,8 @@ onBeforeUnmount(() => {
   width: var(--tap);
   height: var(--tap);
   border-radius: 12px;
-  background: var(--tile);
-  color: var(--accent);
+  background: var(--scene);
+  color: var(--ink);
   transition:
     background-color var(--motion-release) ease,
     color var(--motion-release) ease;
@@ -773,7 +732,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-  color: var(--accent-deep);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -784,7 +743,7 @@ onBeforeUnmount(() => {
 
 /* Full-width rows take the focus ring inside their own box. */
 .task:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--motion-focus);
   outline-offset: -2px;
 }
 
@@ -798,14 +757,14 @@ onBeforeUnmount(() => {
   }
 
   .task:hover {
-    background-color: rgba(79, 70, 229, 0.055);
+    background-color: var(--paper-raised);
     transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(23, 32, 84, 0.1);
+    box-shadow: 0 8px 20px rgba(92, 58, 51, 0.1);
   }
 
   .task:hover .task-icon {
-    background: var(--accent);
-    color: #ffffff;
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
   .task:hover .go-arrow {
@@ -828,10 +787,6 @@ onBeforeUnmount(() => {
   .hero {
     padding: 20px;
     border-radius: 18px;
-  }
-
-  .title {
-    font-size: 28px;
   }
 
   .menu {

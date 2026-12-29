@@ -594,8 +594,8 @@ describe('scene redesign', () => {
     expect(threeMock.state.materialColors).toContain(0x34d399) // approved green
     expect(threeMock.state.materialColors).toContain(0xfbbf24) // pending amber
     expect(threeMock.state.materialColors).toContain(0xf87171) // rejected red
-    expect(threeMock.state.materialColors).toContain(0x4f46e5) // indigo calendar
-    expect(threeMock.state.materialColors).toContain(0x8b5cf6) // violet accent
+    expect(threeMock.state.materialColors).toContain(0x3d3937) // ink calendar
+    expect(threeMock.state.materialColors).toContain(0xc4766a) // rose header
 
     // Eight orbiting cards, plus the calendar tile, its header, six day cells,
     // its shadow and the orbit path.
@@ -637,9 +637,9 @@ describe('scene redesign', () => {
     wrapper.unmount()
   })
 
-  it('draws the indigo-to-violet gradient in lite mode, never an empty box', () => {
+  it('draws the paper-to-rose gradient in lite mode, never an empty box', () => {
     expect(SCENE_SOURCE).toContain(
-      'linear-gradient(135deg, #eef2ff 0%, #e4e9ff 46%, #ede9fe 100%)'
+      'linear-gradient(135deg, var(--paper-raised) 0%, var(--scene) 60%, #e6c9c4 100%)'
     )
     expect(SCENE_SOURCE).toMatch(/\.scene-canvas\s*\{[^}]*width: 100%[^}]*height: 100%/)
   })
@@ -749,34 +749,25 @@ describe('responsive contract', () => {
 
 describe('page palette', () => {
   const TEXT_PAIRS = [
-    ['#1e1b4b', '#ffffff'],
-    ['#1e1b4b', '#f8fafc'],
-    ['#1e1b4b', '#f1f5f9'],
-    ['#475569', '#ffffff'],
-    ['#475569', '#f8fafc'],
-    ['#475569', '#f1f5f9'],
-    ['#ffffff', '#4f46e5'],
-    ['#ffffff', '#4338ca'],
-    ['#4f46e5', '#ffffff'],
-    ['#4f46e5', '#f8fafc'],
-    ['#4338ca', '#eef2ff'],
+    ['#212121', '#f1edeb'],
+    ['#212121', '#faf6f4'],
+    ['#212121', '#f0dedb'],
+    ['#5f5a58', '#f1edeb'],
+    ['#5f5a58', '#faf6f4'],
+    ['#5f5a58', '#f0dedb'],
+    ['#faf6f4', '#212121'],
     ['#8a4b06', '#fff2df'],
     ['#1c6b3f', '#e6f4ec'],
     ['#a01b1b', '#fdecec'],
     ['#5f5f5f', '#f1f1f1'],
-    ['#92400e', '#f8fafc'],
-    ['#b91c1c', '#ffffff'],
+    ['#8a4b06', '#f1edeb'],
+    ['#a01b1b', '#f1edeb'],
   ]
 
-  it('declares the approved tokens on the page root', () => {
-    expect(PAGE_SOURCE).toContain('--indigo-600: #4f46e5')
-    expect(PAGE_SOURCE).toContain('--indigo-900: #1e1b4b')
-    expect(PAGE_SOURCE).toContain('--violet-500: #8b5cf6')
-    expect(PAGE_SOURCE).toContain('--slate-50: #f8fafc')
-    expect(PAGE_SOURCE).toContain('--slate-200: #e2e8f0')
-    // Violet never carries text: at 4.23 on white it would miss AA.
-    expect(PAGE_SOURCE).not.toContain('color: var(--violet-500)')
-    // Vuetify's 38%-opacity placeholder (about 2.4:1) is replaced by slate-600.
+  it('takes its colours from the shared tokens', () => {
+    expect(PAGE_SOURCE).not.toMatch(/--(?:indigo|violet|slate)-/)
+    expect(PAGE_SOURCE).toContain('color: var(--ink)')
+    // Vuetify's 38%-opacity placeholder (about 2.4:1) is replaced by the muted ink.
     expect(PAGE_SOURCE).toContain('input::placeholder')
   })
 

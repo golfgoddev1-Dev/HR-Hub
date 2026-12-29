@@ -72,16 +72,16 @@ function over(top, bottom) {
 // The darkest object the app background can draw: the indigo-800 card in
 // src/lib/background-scene.js CARD_TINTS. A glass tint leaves the rest of it
 // showing, so this is the worst pixel a panel can put behind its text.
-const SCENE_DARKEST = parseColor('#3730a3')
+const SCENE_DARKEST = parseColor('#8c4e45')
 
 function tintAlpha(token) {
-  const match = new RegExp(`${token}:\\s*rgba\\(255,\\s*255,\\s*255,\\s*([\\d.]+)\\)`).exec(PAGE_STYLES)
-  if (!match) throw new Error(`${token} is not declared as a translucent white tint`)
+  const match = new RegExp(`${token}:\\s*rgba\\(241,\\s*237,\\s*235,\\s*([\\d.]+)\\)`).exec(PAGE_STYLES)
+  if (!match) throw new Error(`${token} is not declared as a translucent paper tint`)
   return Number(match[1])
 }
 
 function panelBackdrop(token) {
-  return over({ ...parseColor('#ffffff'), a: tintAlpha(token) }, SCENE_DARKEST)
+  return over({ ...parseColor('#f1edeb'), a: tintAlpha(token) }, SCENE_DARKEST)
 }
 
 // --- CSS helpers -----------------------------------------------------------
@@ -154,20 +154,20 @@ const TARGETS = ['/hr/employees/manage', '/hr/employees/import']
 // Every ink the page puts on glass or on an opaque fill, against the worst-case
 // backdrop. Large text could pass at 3:1, but every pair here is held to 4.5:1.
 const TEXT_PAIRS = [
-  ['หัวข้อหน้า #1e1b4b', parseColor('#1e1b4b'), panelBackdrop('--home-glass')],
-  ['ข้อความนำ #334155', parseColor('#334155'), panelBackdrop('--home-glass')],
-  ['คำอธิบายการ์ด #334155', parseColor('#334155'), panelBackdrop('--home-glass')],
-  ['คำโปรย #475569', parseColor('#475569'), panelBackdrop('--home-glass')],
-  ['สถานะ #475569', parseColor('#475569'), panelBackdrop('--home-glass')],
-  ['ลิงก์เปิดหน้า #4338ca', parseColor('#4338ca'), panelBackdrop('--home-glass')],
-  ['ไอคอนบนป้าย #4f46e5', parseColor('#4f46e5'), parseColor('#eef2ff')],
-  ['ไอคอนตอน hover #ffffff', parseColor('#ffffff'), parseColor('#4f46e5')],
+  ['หัวข้อหน้า #212121', parseColor('#212121'), panelBackdrop('--home-glass')],
+  ['ข้อความนำ #3d3937', parseColor('#3d3937'), panelBackdrop('--home-glass')],
+  ['คำอธิบายการ์ด #3d3937', parseColor('#3d3937'), panelBackdrop('--home-glass')],
+  ['คำโปรย #5f5a58', parseColor('#5f5a58'), panelBackdrop('--home-glass')],
+  ['สถานะ #5f5a58', parseColor('#5f5a58'), panelBackdrop('--home-glass')],
+  ['ลิงก์เปิดหน้า #212121', parseColor('#212121'), panelBackdrop('--home-glass')],
+  ['ไอคอนบนป้าย #212121', parseColor('#212121'), parseColor('#f0dedb')],
+  ['ไอคอนตอน hover #faf6f4', parseColor('#faf6f4'), parseColor('#212121')],
 ]
 
 describe('HR home page', () => {
   it('composes a desk beside a task menu', () => {
     expect(PAGE_SOURCE).toContain('<section class="hero" aria-labelledby="home-title">')
-    expect(PAGE_SOURCE).toContain('<h1 id="home-title" class="title">')
+    expect(PAGE_SOURCE).toContain('<h1 id="home-title" class="form-title">')
     expect(PAGE_SOURCE).toContain('<nav class="menu" aria-label="งานของฝ่ายบุคคล">')
     expect(PAGE_SOURCE).toContain('<ul class="tasks">')
     expect(PAGE_SOURCE).toContain('v-for="(card, index) in cards"')
@@ -203,7 +203,7 @@ describe('HR home page', () => {
     // The same band on the static tier, which has no scene to frost.
     const staticBlock = blockFor(":root[data-bg-tier='static']")
     expect(staticBlock).toContain('--home-glass-filter: none')
-    const staticTint = /--home-glass:\s*rgba\(255,\s*255,\s*255,\s*([\d.]+)\)/.exec(staticBlock)
+    const staticTint = /--home-glass:\s*rgba\(241,\s*237,\s*235,\s*([\d.]+)\)/.exec(staticBlock)
     expect(staticTint).not.toBeNull()
     expect(Number(staticTint[1])).toBeGreaterThanOrEqual(0.86)
     expect(Number(staticTint[1])).toBeLessThanOrEqual(0.9)

@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 // Shared employee search for the HR leave forms. It reads the existing
 // /api/hr/directory/employees search route, which already re-checks the hr role
@@ -18,6 +18,9 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
+const inputId = useId()
+const input = ref(null)
+const changeButton = ref(null)
 const query = ref('')
 const results = ref([])
 const loading = ref(false)
@@ -68,14 +71,20 @@ watch(query, () => {
   timer = setTimeout(search, 300)
 })
 
-function select(item) {
+// Picking and clearing swap the field for the chosen name and back, so focus is
+// handed to whichever control took its place.
+async function select(item) {
   emit('update:modelValue', item)
   query.value = ''
   results.value = []
+  await nextTick()
+  changeButton.value?.focus()
 }
 
-function clear() {
+async function clear() {
   emit('update:modelValue', null)
+  await nextTick()
+  input.value?.focus()
 }
 
 function display(item) {
@@ -92,23 +101,33 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="picker">
-    <label class="label">{{ label }}</label>
+    <label class="form-label" :for="modelValue ? undefined : inputId">{{ label }}</label>
 
     <div v-if="props.modelValue" class="selected">
       <span class="selected-name">{{ display(props.modelValue) }}</span>
-      <button type="button" class="clear" @click="clear">เปลี่ยน</button>
+      <button
+        ref="changeButton"
+        type="button"
+        class="clear"
+        :aria-label="`เปลี่ยน${label}`"
+        @click="clear"
+      >
+        เปลี่ยน
+      </button>
     </div>
 
     <template v-else>
       <input
+        :id="inputId"
+        ref="input"
         v-model="query"
-        class="input"
+        class="form-control input"
         type="search"
         :placeholder="placeholder"
         autocomplete="off"
       />
-      <p v-if="message" class="hint">{{ message }}</p>
-      <p v-else-if="loading" class="hint">กำลังค้นหา…</p>
+      <p v-if="message" class="form-hint" role="status">{{ message }}</p>
+      <p v-else-if="loading" class="form-hint" role="status">กำลังค้นหา…</p>
       <ul v-if="results.length" class="results">
         <li v-for="item in results" :key="item.id">
           <button type="button" class="result" @click="select(item)">
@@ -123,104 +142,107 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .picker {
-  margin-bottom: 16px;
-}
-
-.label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #12343b;
-}
-
-.input {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14.5px;
-}
-
-.hint {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  color: #5c7176;
+  margin-bottom: 20px;
 }
 
 .selected {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f2f7f5;
+  gap: 12px;
+  min-height: 48px;
+  padding: 2px 2px 2px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-raised);
 }
 
 .selected-name {
-  font-size: 14px;
+  min-width: 0;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .clear {
-  border: none;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
   background: none;
-  padding: 0;
-  color: #10504e;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--ink);
+  font: 600 14px/1.3 'Prompt', sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .results {
-  list-style: none;
   margin: 8px 0 0;
   padding: 0;
-  border: 1px solid #e0e8e6;
-  border-radius: 10px;
   overflow: hidden;
-  background: #ffffff;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  list-style: none;
 }
 
 .results li + li {
-  border-top: 1px solid #eef3f2;
+  border-top: 1px solid var(--line);
 }
 
 .result {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 2px;
   width: 100%;
-  padding: 10px 12px;
-  border: none;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
   background: none;
-  text-align: left;
   font-family: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.result:hover,
+/* The list clips its corners, so the ring is drawn inside the row. */
 .result:focus-visible {
-  background: #f4f8f7;
-  outline: none;
+  outline-offset: -2px;
 }
 
 .result-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .result-meta {
-  font-size: 12.5px;
-  color: #5c7176;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .result:hover {
+    background: var(--scene);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .result {
+    transition: background-color var(--motion-release) ease;
+  }
+
+  .results {
+    animation: results-in var(--motion-hover) var(--motion-ease);
+  }
+
+  @keyframes results-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -8px, 0);
+    }
+  }
 }
 </style>

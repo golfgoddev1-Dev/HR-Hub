@@ -1,6 +1,6 @@
 <script setup>
 import AppLoader from '../components/AppLoader.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import EmployeePicker from '../components/EmployeePicker.vue'
 import { formatThaiDate } from '../lib/thai-date.js'
 import { postJson } from '../api.js'
@@ -27,6 +27,7 @@ const loadError = ref('')
 const submitting = ref(false)
 const submitError = ref('')
 const receipt = ref(null)
+const receiptTitle = ref(null)
 
 const types = ref([])
 const shifts = ref([])
@@ -135,6 +136,10 @@ async function submit() {
       return
     }
     receipt.value = data.request ?? {}
+    // The form is replaced by its receipt, so focus and the view go to it.
+    await nextTick()
+    window.scrollTo({ top: 0 })
+    receiptTitle.value?.focus({ preventScroll: true })
     // A backdated row appears in the HR list and the admin counts.
     invalidateLeaveRequests()
   } catch {
@@ -162,10 +167,10 @@ onMounted(load)
 
 <template>
 
-    <main class="content">
+    <main class="content paper-page">
       <div class="head">
         <div>
-          <h1 class="title">คีย์ใบลาย้อนหลัง</h1>
+          <h1 class="form-title">คีย์ใบลาย้อนหลัง</h1>
           <p class="sub">
             บันทึกแทนพนักงานเมื่อเลยกำหนด · ใบลาที่คีย์ย้อนหลังเป็น “อนุมัติแล้ว” ทันที
             และใช้กติกาคำนวณวันเดียวกับที่พนักงานยื่นเอง
@@ -175,10 +180,10 @@ onMounted(load)
       </div>
 
       <AppLoader v-if="loading" label="กำลังโหลด…" />
-      <v-alert v-else-if="loadError" type="error" variant="tonal">{{ loadError }}</v-alert>
+      <p v-else-if="loadError" class="form-alert" role="alert">{{ loadError }}</p>
 
       <section v-else-if="receipt" class="card">
-        <h2 class="receipt-title">บันทึกใบลาเรียบร้อย</h2>
+        <h2 ref="receiptTitle" class="card-title" tabindex="-1">บันทึกใบลาเรียบร้อย</h2>
         <p class="receipt-code">รหัสใบลา: {{ receipt.requestCode || '—' }}</p>
         <dl class="facts">
           <div class="fact"><dt>สถานะ</dt><dd>อนุมัติแล้ว (คีย์ย้อนหลัง)</dd></div>
@@ -190,8 +195,8 @@ onMounted(load)
           <div class="fact"><dt>เวลาเลิกงาน</dt><dd>{{ receipt.shiftEndOverride || '—' }}</dd></div>
         </dl>
         <div class="actions">
-          <RouterLink to="/hr/leave" class="primary-link">ดูรายการใบลา</RouterLink>
-          <button type="button" class="ghost-btn" @click="startOver">คีย์อีกใบ</button>
+          <RouterLink to="/hr/leave" class="form-btn form-btn--primary">ดูรายการใบลา</RouterLink>
+          <button type="button" class="form-btn" @click="startOver">คีย์อีกใบ</button>
         </div>
       </section>
 
@@ -199,13 +204,15 @@ onMounted(load)
         <EmployeePicker v-model="employee" label="พนักงานที่ลา" />
         <EmployeePicker v-model="approver" label="ผู้อนุมัติ (ต้องไม่ใช่ผู้ลา)" active-only />
 
-        <p v-if="employee && approver && employee.id === approver.id" class="hint error">
+        <p v-if="employee && approver && employee.id === approver.id" class="form-error same-person" role="alert">
           ผู้อนุมัติต้องไม่ใช่ผู้ลาด้วยตนเอง
         </p>
 
         <div class="field">
-          <label class="label">ประเภทการลา</label>
+          <label class="form-label" for="backdated-type">ประเภทการลา</label>
           <v-select
+            id="backdated-type"
+            :menu-props="{ contentClass: 'paper-menu' }"
             v-model="leaveTypeId"
             :items="types"
             item-title="name"
@@ -218,13 +225,15 @@ onMounted(load)
         </div>
 
         <div v-if="isOther" class="field">
-          <label class="label">ระบุประเภทการลาอื่น ๆ</label>
-          <input v-model="otherDetail" class="input" type="text" maxlength="100" placeholder="เช่น ลาศึกษาต่อ" />
+          <label class="form-label" for="backdated-other">ระบุประเภทการลาอื่น ๆ</label>
+          <input id="backdated-other" v-model="otherDetail" class="form-control" type="text" maxlength="100" placeholder="เช่น ลาศึกษาต่อ" />
         </div>
 
         <div class="field">
-          <label class="label">กะการทำงาน</label>
+          <label class="form-label" for="backdated-shift">กะการทำงาน</label>
           <v-select
+            id="backdated-shift"
+            :menu-props="{ contentClass: 'paper-menu' }"
             v-model="shiftCode"
             :items="shifts"
             item-title="label"
@@ -238,14 +247,15 @@ onMounted(load)
 
         <div class="row">
           <div class="field">
-            <label class="label">วันที่เริ่มลา</label>
-            <input v-model="startDate" class="input" type="date" />
+            <label class="form-label" for="backdated-start">วันที่เริ่มลา</label>
+            <input id="backdated-start" v-model="startDate" class="form-control" type="date" />
           </div>
           <div class="field">
-            <label class="label">วันที่สิ้นสุด</label>
+            <label class="form-label" for="backdated-end">วันที่สิ้นสุด</label>
             <input
+              id="backdated-end"
               v-model="endDate"
-              class="input"
+              class="form-control"
               type="date"
               :disabled="isHalf"
               :min="startDate || undefined"
@@ -254,7 +264,7 @@ onMounted(load)
         </div>
 
         <fieldset v-if="isHalf" class="field">
-          <legend class="label">ใช้ OT หรือไม่</legend>
+          <legend class="form-label">ใช้ OT หรือไม่</legend>
           <div class="chips">
             <label
               v-for="option in OT_VALUES"
@@ -269,21 +279,21 @@ onMounted(load)
         </fieldset>
 
         <div class="field">
-          <label class="label">เหตุผล (ไม่บังคับ)</label>
-          <textarea v-model="reason" class="input textarea" rows="3" maxlength="1000" placeholder="ระบุเหตุผลสั้น ๆ"></textarea>
+          <label class="form-label" for="backdated-reason">เหตุผล (ไม่บังคับ)</label>
+          <textarea id="backdated-reason" v-model="reason" class="form-control textarea" rows="3" maxlength="1000" placeholder="ระบุเหตุผลสั้น ๆ"></textarea>
         </div>
 
         <div class="field">
-          <label class="label checkbox">
+          <label class="checkbox">
             <input v-model="hasMedicalCertificate" type="checkbox" />
             <span>มีใบรับรองแพทย์</span>
           </label>
-          <p class="hint-small">
+          <p class="form-hint">
             ใบลาที่ย้อนหลังไม่ต้องแนบไฟล์ ระบบจะบันทึกเฉพาะว่ามีใบรับรองแพทย์
           </p>
         </div>
 
-        <div class="preview">
+        <div class="preview" aria-live="polite">
           <template v-if="preview?.ok === true">
             <div class="preview-item">
               <span class="preview-label">จำนวนวัน</span>
@@ -302,13 +312,13 @@ onMounted(load)
               <span class="preview-value">{{ preview.otOption }}</span>
             </div>
           </template>
-          <p v-else-if="preview" class="preview-error">{{ preview.message }}</p>
-          <p v-else class="hint-small">เลือกพนักงาน ประเภทการลา และวันที่เพื่อดูผลคำนวณ</p>
+          <p v-else-if="preview" class="form-error preview-error">{{ preview.message }}</p>
+          <p v-else class="form-hint">เลือกพนักงาน ประเภทการลา และวันที่เพื่อดูผลคำนวณ</p>
         </div>
 
-        <p v-if="submitError" class="error-text" role="alert">{{ submitError }}</p>
+        <p v-if="submitError" class="form-alert" role="alert">{{ submitError }}</p>
 
-        <button type="button" class="primary-btn" :disabled="!canSubmit" @click="submit">
+        <button type="button" class="form-btn form-btn--primary submit" :disabled="!canSubmit" @click="submit">
           {{ submitting ? 'กำลังบันทึก…' : 'บันทึกใบลาย้อนหลัง' }}
         </button>
       </section>
@@ -325,177 +335,176 @@ onMounted(load)
 .head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 16px;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
-.title { font-size: 24px; font-weight: 700; color: #12343b; margin: 0 0 6px; }
-
 .sub {
-  margin: 0;
-  max-width: 600px;
-  font-size: 13px;
-  color: #5c7176;
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
+  color: var(--ink-body);
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0 0 16px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
 }
 
 .back-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #10504e;
-  text-decoration: none;
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
+  text-underline-offset: 4px;
 }
 
-.card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  padding: 20px;
+.field {
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
 }
 
-.field { margin-bottom: 16px; }
-.row { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-
-.label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #12343b;
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 16px;
 }
 
-.input {
-  width: 100%;
+.same-person {
+  margin: -8px 0 16px;
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14.5px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
 }
 
-.input:disabled { background: #f0f3f2; color: #6b7c80; }
-.textarea { resize: vertical; line-height: 1.6; }
+.checkbox input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ink);
+}
 
-.checkbox { display: flex; align-items: center; min-height: 44px; gap: 8px; cursor: pointer; }
-.checkbox input { width: 18px; height: 18px; accent-color: #10504e; }
-
-.hint, .hint-small { font-size: 13px; color: #5c7176; line-height: 1.6; }
-.hint-small { margin: 6px 0 0; }
-.hint.warning, .hint-small.warning { color: #8a4b06; }
-.hint.error { color: #a01b1b; }
-
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 .chip {
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
-  padding: 8px 16px;
-  border: 1.5px solid #cfdcda;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #f8fbfa;
-  font-size: 14px;
-  font-weight: 500;
-  color: #12343b;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: 16px;
   cursor: pointer;
 }
 
-.chip input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.chip-active { border-color: #10504e; background: #10504e; color: #ffffff; }
-
-.preview {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  margin-bottom: 16px;
-  padding: 14px;
-  border-radius: 12px;
-  background: #f6faf9;
+.chip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
-.preview-item { display: flex; flex-direction: column; gap: 2px; }
-.preview-label { font-size: 12px; color: #5c7176; }
-.preview-value { font-size: 14px; font-weight: 700; color: #12343b; }
-.preview-error { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #a01b1b; }
-
-.error-text {
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #fdecec;
-  border: 1px solid #f3c6c6;
-  color: #a01b1b;
-  font-size: 13px;
+.chip:has(input:focus-visible) {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
 }
 
-.primary-btn {
-  width: 100%;
-  min-height: 48px;
-  border: 0;
-  border-radius: 12px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
+.chip-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
-.primary-btn:disabled { background: #d7e0de; color: #7b8b8e; cursor: not-allowed; }
-
-.primary-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 10px;
-  background: #10504e;
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.ghost-btn {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.receipt-title { margin: 0; font-size: 19px; font-weight: 700; color: #12343b; }
-.receipt-code {
-  margin: 6px 0 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  color: #5c7176;
-}
-
+.preview,
 .facts {
   display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  margin: 16px 0 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f6faf9;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
 }
 
-.fact dt { font-size: 12px; color: #5c7176; }
-.fact dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: #12343b; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.preview-item {
+  display: grid;
+  gap: 2px;
+}
+
+.preview-label,
+.fact dt {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.preview-value,
+.fact dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.preview-error,
+.preview > .form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.submit {
+  width: 100%;
+}
+
+.card-title:focus {
+  outline: none;
+}
+
+.receipt-code {
+  margin: -8px 0 16px;
+  font: 600 15px/1.5 'IBM Plex Sans Thai', sans-serif;
+  color: var(--ink-body);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chip {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+}
 </style>

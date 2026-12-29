@@ -371,7 +371,14 @@ function renderPhoneWeekday(arg) {
 
 /** The cells read the month's refs directly, so redraw after the data lands. */
 function refreshGrid() {
-  nextTick(() => calendarRef.value?.getApi()?.render())
+  nextTick(() => {
+    const api = calendarRef.value?.getApi()
+    api?.render()
+    // Cells mount before the data lands, so their spoken counts are set again here.
+    calendarRef.value?.$el?.querySelectorAll?.('.fc-daygrid-day[data-date]').forEach((cell) => {
+      labelDayCell(cell, cell.dataset.date)
+    })
+  })
 }
 
 let selectedDayCell = null
@@ -454,6 +461,16 @@ function moveRange(action) {
 }
 
 /** Every day cell is a button: tap/click or Enter/Space opens the day panel. */
+function labelDayCell(cell, date) {
+  cell.setAttribute(
+    'aria-label',
+    dayAriaLabel(date, {
+      approved: Number(dayCounts.value[date] ?? 0),
+      pending: pendingCountOn(date),
+    })
+  )
+}
+
 function decorateDayCell(info) {
   const date = isoDayOf(info.date)
   if (!date) return
@@ -466,13 +483,7 @@ function decorateDayCell(info) {
   }
   el.setAttribute('tabindex', '0')
   el.setAttribute('role', 'button')
-  el.setAttribute(
-    'aria-label',
-    dayAriaLabel(date, {
-      approved: Number(dayCounts.value[date] ?? 0),
-      pending: pendingCountOn(date),
-    })
-  )
+  labelDayCell(el, date)
 
   el.addEventListener('click', open)
   el.addEventListener('keydown', (keyEvent) => {
@@ -538,7 +549,7 @@ onBeforeUnmount(() => {
               ? 'ใบลาที่อนุมัติแล้วและรออนุมัติของทุกแผนก'
               : 'ใบลาที่อนุมัติแล้วและรออนุมัติที่คุณมีสิทธิ์เห็น'
           }}
-          · เลือกรายการเพื่อดูรายละเอียด
+          <template v-if="view === VIEW_CALENDAR">· เลือกรายการเพื่อดูรายละเอียด</template>
         </p>
       </div>
 
@@ -1370,7 +1381,7 @@ onBeforeUnmount(() => {
     background: var(--edge);
   }
 
-  :deep(.fc .fc-day-other .day-cell-number) {
+  :deep(.fc .fc-day-other:not(.fc-day-today) .day-cell-number) {
     color: var(--ink-muted);
   }
 

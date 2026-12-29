@@ -23,11 +23,10 @@ const PILLS = [
 ].map((path) => ({ path, css: styles(readSource(path)) }))
 
 // The two links the first pass left out: the export on the backfill page and the
-// template download on both import pages.
+// template download on the meeting import page. The HR one is a shared .form-btn.
 const LINK_FILES = [
   { path: 'src/pages/MeetingBackfillHistoryPage.vue', selector: '.export-link' },
   { path: 'src/pages/MeetingBackfillImportPage.vue', selector: '.template-link' },
-  { path: 'src/pages/HrEmployeeImportPage.vue', selector: '.template-link' },
 ].map(({ path, selector }) => ({ path, selector, css: styles(readSource(path)) }))
 
 const BORDER = '#6f9085'
@@ -90,6 +89,26 @@ describe('the colour maths', () => {
   })
 })
 
+describe('the shared tokens', () => {
+  // The contrast suites compare hex values, so a token change has to land here first.
+  it('still hold the values those suites measure', () => {
+    const css = readSource('src/styles.css')
+    for (const token of [
+      '--ink: #212121',
+      '--ink-body: #3d3937',
+      '--ink-muted: #5f5a58',
+      '--on-ink: #faf6f4',
+      '--paper: #f1edeb',
+      '--paper-raised: #faf6f4',
+      '--scene: #f0dedb',
+      '--edge: #8a8380',
+      '--danger: #a01b1b',
+    ]) {
+      expect(css).toContain(`  ${token};`)
+    }
+  })
+})
+
 describe('the placeholder ink', () => {
   it('reaches 4.5:1 on the fill it sits on', () => {
     expect(contrast(PLACEHOLDER, '#f8fbfa')).toBeGreaterThanOrEqual(4.5)
@@ -100,7 +119,10 @@ describe('the placeholder ink', () => {
     // /hr/employees/manage and /meeting/controller/employees render
     // EmployeeDirectoryManager, so one rule covers both.
     const body = ruleBody(styles(SEARCH), '.search input::placeholder')
-    expect(body).toContain(PLACEHOLDER)
+    // The shared muted ink for HR; the controller's own scope keeps #475569.
+    expect(body).toContain('var(--ink-muted)')
+    expect(styles(SEARCH)).toContain(`--ink-muted: ${PLACEHOLDER}`)
+    expect(contrast('#5f5a58', '#faf6f4')).toBeGreaterThanOrEqual(4.5)
     expect(body).toContain('opacity: 1')
   })
 
@@ -169,25 +191,23 @@ describe('the employee import file picker', () => {
 })
 
 describe('the employee directory palettes', () => {
-  // The control line rgba(30,27,75,0.52) composited over white is #8a899b.
   it('keeps the HR and meeting controller inks and borders above the floor', () => {
     const css = styles(SEARCH)
-    for (const token of ['--accent-deep: #4338ca', '--wash: #eef2ff', '--control-line: rgba(30, 27, 75, 0.52)']) {
+    for (const token of ['--accent-deep: var(--ink)', '--wash: var(--scene)', '--control-line: var(--edge)', '--accent-deep: #115447']) {
       expect(css).toContain(token)
     }
     for (const [ink, fill] of [
-      ['#1e1b4b', '#eef2ff'],
-      ['#4338ca', '#eef2ff'],
-      ['#4338ca', '#ffffff'],
-      ['#ffffff', '#4f46e5'],
+      ['#212121', '#f0dedb'],
+      ['#5f5a58', '#f0dedb'],
+      ['#faf6f4', '#212121'],
       ['#12343b', '#f0f7f6'],
       ['#115447', '#f0f7f6'],
       ['#ffffff', '#176c5b'],
     ]) {
       expect(contrast(ink, fill), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5)
     }
-    for (const border of ['#8a899b', BORDER]) {
-      expect(contrast(border, '#ffffff'), border).toBeGreaterThanOrEqual(3)
+    for (const border of ['#8a8380', BORDER]) {
+      expect(contrast(border, '#faf6f4'), border).toBeGreaterThanOrEqual(3)
     }
   })
 })

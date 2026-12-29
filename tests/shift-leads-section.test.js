@@ -190,10 +190,11 @@ describe('labels and layout', () => {
   })
 
   it('stacks on phones with 44px targets and 16px input text', () => {
-    expect(CSS).toContain('min-height: 44px')
-    expect(CSS).toContain('font-size: 16px')
+    // Fields and buttons are the shared controls: 48px and 16px in src/styles.css.
+    expect(COMPONENT).toContain('form-control label-input')
+    expect(COMPONENT).not.toMatch(/<button(?![^>]*form-btn)/)
     expect(CSS).toContain('@media (max-width: 480px)')
-    expect(CSS).toMatch(/@media \(max-width: 480px\)\s*{[^}]*grid-template-columns:\s*1fr/)
+    expect(CSS).toMatch(/@media \(max-width: 480px\)\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/)
     expect(CSS).not.toContain('position: fixed')
     // The picker is limited to the section's department.
     expect(COMPONENT).toContain(':department-id="departmentId"')

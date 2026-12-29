@@ -52,26 +52,9 @@ function contrast(foreground, background) {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-function over(top, bottom) {
-  const alpha = top.a
-  return {
-    r: top.r * alpha + bottom.r * (1 - alpha),
-    g: top.g * alpha + bottom.g * (1 - alpha),
-    b: top.b * alpha + bottom.b * (1 - alpha),
-    a: 1,
-  }
-}
-
-const SCENE_DARKEST = parseColor('#3730a3')
-
-function tintAlpha(token) {
-  const match = new RegExp(`${token}:\\s*rgba\\(255,\\s*255,\\s*255,\\s*([\\d.]+)\\)`).exec(STYLES)
-  if (!match) throw new Error(`${token} is not declared as a translucent white tint`)
-  return Number(match[1])
-}
-
-const CARD_BACKDROP = over({ ...parseColor('#ffffff'), a: tintAlpha('--export-card') }, SCENE_DARKEST)
-const CHIP_BACKDROP = over({ ...parseColor('#eef2ff'), a: 0.9 }, CARD_BACKDROP)
+// The card is an opaque sheet of paper (--paper), so nothing behind it counts.
+const CARD_BACKDROP = parseColor('#f1edeb')
+const CHIP_BACKDROP = parseColor('#faf6f4')
 
 function blockFor(selector) {
   const start = CSS.indexOf(selector)
@@ -89,15 +72,15 @@ function blockFor(selector) {
 }
 
 const TEXT_PAIRS = [
-  ['หัวข้อหน้าต่าง #1e1b4b', parseColor('#1e1b4b'), CARD_BACKDROP],
-  ['ขอบเขต #334155', parseColor('#334155'), CARD_BACKDROP],
-  ['คำอธิบาย #475569', parseColor('#475569'), CARD_BACKDROP],
-  ['หัวข้อกลุ่ม #475569', parseColor('#475569'), CARD_BACKDROP],
-  ['ชิปคอลัมน์บังคับ #1e1b4b', parseColor('#1e1b4b'), CHIP_BACKDROP],
+  ['หัวข้อหน้าต่าง #212121', parseColor('#212121'), CARD_BACKDROP],
+  ['ขอบเขต #3d3937', parseColor('#3d3937'), CARD_BACKDROP],
+  ['คำอธิบาย #5f5a58', parseColor('#5f5a58'), CARD_BACKDROP],
+  ['หัวข้อกลุ่ม #5f5a58', parseColor('#5f5a58'), CARD_BACKDROP],
+  ['ชิปคอลัมน์บังคับ #212121', parseColor('#212121'), CHIP_BACKDROP],
   ['เครื่องหมายถูก #1c6b3f', parseColor('#1c6b3f'), CHIP_BACKDROP],
-  ['ชื่อคอลัมน์เลือก #1e1b4b', parseColor('#1e1b4b'), CARD_BACKDROP],
-  ['ปุ่มยกเลิก #1e1b4b', parseColor('#1e1b4b'), CARD_BACKDROP],
-  ['ปุ่มส่งออก #ffffff', parseColor('#ffffff'), parseColor('#4338ca')],
+  ['ชื่อคอลัมน์เลือก #212121', parseColor('#212121'), CARD_BACKDROP],
+  ['ปุ่มยกเลิก #212121', parseColor('#212121'), CARD_BACKDROP],
+  ['ปุ่มส่งออก #faf6f4', parseColor('#faf6f4'), parseColor('#212121')],
   ['ข้อความผิดพลาด #a01b1b', parseColor('#a01b1b'), parseColor('#fdecec')],
 ]
 
@@ -250,11 +233,8 @@ describe('HR employee export dialog', () => {
     wrapper.unmount()
   })
 
-  it('keeps the card inside the glass band', () => {
-    const alpha = tintAlpha('--export-card')
-    expect(alpha).toBeGreaterThanOrEqual(0.86)
-    expect(alpha).toBeLessThanOrEqual(0.97)
-    expect(blockFor('.export-card {')).toContain('background-color: var(--export-card)')
+  it('draws the card on opaque paper', () => {
+    expect(blockFor('.export-card {')).toContain('background-color: var(--paper)')
   })
 
   it('passes the sampler self-check before measuring the card', () => {

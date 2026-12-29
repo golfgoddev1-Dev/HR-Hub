@@ -1,6 +1,6 @@
 <script setup>
 import AppLoader from '../components/AppLoader.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { getCached } from '../lib/data-cache.js'
 import {
   DATA_KEYS,
@@ -21,6 +21,8 @@ const PURGE_SAVE_ERROR = 'บันทึกจำนวนวันเก็บ
 const loading = ref(true)
 const errorMessage = ref('')
 const notice = ref('')
+// Which card the last action belongs to, so its answer shows beside its button.
+const feedbackAt = ref('certificate')
 const saving = ref(false)
 const configured = ref(false)
 const limits = ref({ min: 30, max: 365, default: 90 })
@@ -228,6 +230,7 @@ async function putSettings(payload) {
 async function save() {
   if (!valid.value || saving.value) return
   saving.value = true
+  feedbackAt.value = 'certificate'
   notice.value = ''
   errorMessage.value = ''
   try {
@@ -256,6 +259,7 @@ async function save() {
 
 async function saveLeaveRetention(payload, successText) {
   if (leaveSaving.value) return false
+  feedbackAt.value = 'leave'
   leaveSaving.value = true
   notice.value = ''
   errorMessage.value = ''
@@ -277,6 +281,9 @@ async function saveLeaveRetention(payload, successText) {
 }
 
 async function openConfirmation(mode) {
+  feedbackAt.value = 'leave'
+  notice.value = ''
+  errorMessage.value = ''
   if (!leaveDaysValid.value) {
     errorMessage.value = LEAVE_DAYS_ERROR
     return
@@ -326,6 +333,9 @@ async function onLeaveToggle(event) {
 }
 
 async function saveLeaveDays() {
+  feedbackAt.value = 'leave'
+  notice.value = ''
+  errorMessage.value = ''
   if (!leaveDaysValid.value) {
     errorMessage.value = LEAVE_DAYS_ERROR
     return
@@ -361,6 +371,8 @@ async function confirmLeaveChange() {
 function cancelLeaveChange() {
   if (leaveSaving.value) return
   dialogOpen.value = false
+  // The switch the person pressed is behind the dialog, so focus goes back to it.
+  nextTick(() => document.getElementById('leave-retention-enabled')?.focus())
 }
 
 onMounted(() => {
@@ -371,16 +383,17 @@ onMounted(() => {
 
 <template>
 
-    <main class="content">
+    <main class="content paper-page">
       <div class="head">
-        <h1 class="title">ตั้งค่าใบลา</h1>
+        <h1 class="form-title">ตั้งค่าใบลา</h1>
         <p class="sub">
           จำนวนวันเก็บไฟล์ใบรับรองแพทย์ · งานลบไฟล์อัตโนมัติรันวันละครั้ง (09:00 น.)
           และลบเฉพาะไฟล์ที่เกินกำหนด
         </p>
       </div>
 
-      <v-alert v-if="!loading && !configured" type="warning" variant="tonal" class="mb-4">
+      <!-- Stays a v-alert: without one here the bundler folds Vuetify's icon module into the entry JS (+4.7 kB). -->
+      <v-alert v-if="!loading && !configured" variant="text" class="form-alert alert-warn" role="status">
         ยังไม่มีตาราง <code>leave_settings</code> — กรุณารันไฟล์
         <code>worker/sql/leave-retention-settings.sql</code> ก่อนบันทึกค่า
       </v-alert>
@@ -389,24 +402,24 @@ onMounted(() => {
         <AppLoader v-if="loading" label="กำลังโหลด…" />
 
         <template v-else>
-          <label class="label" for="retention">เก็บใบรับรองแพทย์ (วัน)</label>
+          <label class="form-label" for="retention">เก็บใบรับรองแพทย์ (วัน)</label>
           <input
             id="retention"
             v-model.number="days"
-            class="input"
+            class="form-control"
             type="number"
             :min="limits.min"
             :max="limits.max"
           />
-          <p class="hint">
+          <p class="form-hint">
             อนุญาต {{ limits.min }}–{{ limits.max }} วัน · ค่าเริ่มต้น {{ limits.default }} วัน
           </p>
-          <p v-if="!valid" class="hint error">ค่าที่กรอกอยู่นอกช่วงที่อนุญาต</p>
+          <p v-if="!valid" class="form-error">ค่าที่กรอกอยู่นอกช่วงที่อนุญาต</p>
 
-          <p v-if="notice" class="hint success">{{ notice }}</p>
-          <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-3">{{ errorMessage }}</v-alert>
+          <p v-if="notice && feedbackAt === 'certificate'" class="notice" role="status">{{ notice }}</p>
+          <p v-if="errorMessage && feedbackAt === 'certificate'" class="form-alert" role="alert">{{ errorMessage }}</p>
 
-          <button type="button" class="primary-btn" :disabled="!valid || saving" @click="save">
+          <button type="button" class="form-btn form-btn--primary primary-btn" :disabled="!valid || saving" @click="save">
             {{ saving ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่า' }}
           </button>
 
@@ -418,8 +431,8 @@ onMounted(() => {
       </section>
 
       <section v-if="!loading" class="card retention-card">
-        <h2 class="section-title">เก็บข้อมูลใบลา</h2>
-        <p class="hint">
+        <h2 class="card-title">เก็บข้อมูลใบลา</h2>
+        <p class="form-hint">
           ลบใบลาที่อนุมัติแล้ว ปฏิเสธแล้ว หรือยกเลิกแล้ว เมื่อสิ้นสุดเกินจำนวนวันที่กำหนด
           ใบลาที่ยังรออนุมัติจะไม่ถูกลบ · ค่าเริ่มต้นปิดไว้
         </p>
@@ -434,26 +447,28 @@ onMounted(() => {
           />
           <span>เปิดการลบข้อมูลใบลาอัตโนมัติ</span>
         </label>
-        <p class="hint" :class="leaveEnabled ? 'hint success' : ''">
+        <p class="form-hint" :class="{ on: leaveEnabled }">
           สถานะ: {{ leaveEnabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
         </p>
 
-        <label class="label" for="leave-retention-days">เก็บข้อมูลใบลา (วัน)</label>
+        <label class="form-label" for="leave-retention-days">เก็บข้อมูลใบลา (วัน)</label>
         <input
           id="leave-retention-days"
           v-model.number="leaveDays"
-          class="input"
+          class="form-control"
           type="number"
           :min="leaveLimits.min"
           :max="leaveLimits.max"
         />
-        <p class="hint">
+        <p class="form-hint">
           อนุญาต {{ leaveLimits.min }}–{{ leaveLimits.max }} วัน · ค่าเริ่มต้น
           {{ leaveLimits.default }} วัน (5 ปี)
         </p>
-        <p v-if="!leaveDaysValid" class="hint error leave-days-error">{{ leaveDaysError }}</p>
+        <p v-if="!leaveDaysValid" class="form-error leave-days-error">{{ leaveDaysError }}</p>
 
-        <button type="button" class="primary-btn" :disabled="leaveSaving" @click="saveLeaveDays">
+        <p v-if="notice && feedbackAt === 'leave'" class="notice" role="status">{{ notice }}</p>
+        <p v-if="errorMessage && feedbackAt === 'leave'" class="form-alert" role="alert">{{ errorMessage }}</p>
+        <button type="button" class="form-btn form-btn--primary primary-btn" :disabled="leaveSaving" @click="saveLeaveDays">
           {{ leaveSaving ? 'กำลังบันทึก…' : 'บันทึกจำนวนวันเก็บข้อมูล' }}
         </button>
 
@@ -465,8 +480,8 @@ onMounted(() => {
       </section>
 
       <section class="card retention-card purge-card" aria-labelledby="purge-title">
-        <h2 id="purge-title" class="section-title">เก็บข้อมูลพนักงานที่ลาออก</h2>
-        <p class="hint">
+        <h2 id="purge-title" class="card-title">เก็บข้อมูลพนักงานที่ลาออก</h2>
+        <p class="form-hint">
           พนักงานที่ถูกปิดการใช้งาน (ลาออก) จะถูกลบข้อมูลทั้งหมดถาวร รวมประวัติการลา การประชุม
           และไฟล์ใบรับรองแพทย์ · กู้คืนไม่ได้ · ระบบรอจนครบทั้งจำนวนวันนี้และระยะเก็บข้อมูลใบลา
           (ใช้ค่าที่นานกว่า)
@@ -475,16 +490,16 @@ onMounted(() => {
         <AppLoader v-if="purge.loading" label="กำลังโหลด…" />
 
         <template v-else>
-          <v-alert v-if="!purge.installed" type="warning" variant="tonal" class="mb-3">
+          <p v-if="!purge.installed" class="form-alert alert-warn" role="status">
             ยังไม่ได้ติดตั้งการตั้งค่านี้ — กรุณารันไฟล์
             <code>worker/sql/employee-deactivation-purge.sql</code> ก่อน (ระหว่างนี้ระบบยังไม่ลบใคร)
-          </v-alert>
+          </p>
 
-          <label class="label" for="employee-purge-days">เก็บข้อมูลพนักงานที่ลาออกกี่วันก่อนลบถาวร</label>
+          <label class="form-label" for="employee-purge-days">เก็บข้อมูลพนักงานที่ลาออกกี่วันก่อนลบถาวร</label>
           <input
             id="employee-purge-days"
             v-model.number="purge.days"
-            class="input"
+            class="form-control"
             type="number"
             inputmode="numeric"
             :min="purge.limits.min"
@@ -493,21 +508,21 @@ onMounted(() => {
             :aria-invalid="purgeValid ? 'false' : 'true'"
             aria-describedby="employee-purge-range"
           />
-          <p id="employee-purge-range" class="hint">
+          <p id="employee-purge-range" class="form-hint">
             อนุญาต {{ purge.limits.min }}–{{ purge.limits.max }} วัน · ค่าเริ่มต้น
             {{ purge.limits.default }} วัน (1 ปี)
           </p>
-          <p class="hint purge-wait">
+          <p class="form-hint purge-wait">
             ตอนนี้ระบบลบจริงหลังปิดการใช้งาน {{ purgeWait }} วัน
             (ค่านี้ {{ purge.saved }} วัน · เก็บข้อมูลใบลา {{ savedLeaveDays }} วัน)
           </p>
-          <p v-if="!purgeValid" class="hint error purge-days-error">{{ purgeDaysError }}</p>
-          <p v-if="purge.notice" class="hint success" role="status">{{ purge.notice }}</p>
-          <p v-if="purge.error" class="hint error" role="alert">{{ purge.error }}</p>
+          <p v-if="!purgeValid" class="form-error purge-days-error">{{ purgeDaysError }}</p>
+          <p v-if="purge.notice" class="notice" role="status">{{ purge.notice }}</p>
+          <p v-if="purge.error" class="form-error" role="alert">{{ purge.error }}</p>
 
           <button
             type="button"
-            class="primary-btn purge-save"
+            class="form-btn form-btn--primary primary-btn purge-save"
             :disabled="!purge.installed || purge.saving"
             @click="askPurgeSave"
           >
@@ -530,20 +545,20 @@ onMounted(() => {
             จะถูกลบข้อมูลทั้งหมดถาวรในรอบประจำวันเวลา 02:00 UTC ครั้งถัดไป
             (ค่านี้ {{ purge.days }} วัน หรือระยะเก็บข้อมูลใบลา แล้วแต่อย่างไหนนานกว่า)
           </p>
-          <p v-if="purgePreview.loading" class="hint">กำลังตรวจสอบข้อมูล…</p>
+          <p v-if="purgePreview.loading" class="form-hint">กำลังตรวจสอบข้อมูล…</p>
           <ul v-else class="dialog-list purge-preview-counts">
             <li>พนักงานที่ครบกำหนดลบตอนนี้: {{ purgePreview.due }} คน</li>
             <li>พนักงานที่ปิดการใช้งานทั้งหมด: {{ purgePreview.inactive }} คน</li>
           </ul>
-          <p v-if="purgePreview.error" class="hint error">{{ purgePreview.error }}</p>
+          <p v-if="purgePreview.error" class="form-error">{{ purgePreview.error }}</p>
 
           <div class="dialog-actions">
-            <button type="button" class="dialog-btn cancel" :disabled="purge.saving" @click="cancelPurgeSave">
+            <button type="button" class="form-btn cancel" :disabled="purge.saving" @click="cancelPurgeSave">
               ยกเลิก
             </button>
             <button
               type="button"
-              class="dialog-btn confirm confirm-purge-btn"
+              class="form-btn confirm confirm-purge-btn"
               :disabled="purgePreview.loading || purge.saving"
               @click="confirmPurgeSave"
             >
@@ -568,17 +583,18 @@ onMounted(() => {
             และไฟล์ใบรับรองแพทย์ที่เกี่ยวข้องจะถูกลบด้วย
           </p>
 
-          <p v-if="previewLoading" class="hint">กำลังตรวจสอบข้อมูล…</p>
+          <p v-if="previewLoading" class="form-hint">กำลังตรวจสอบข้อมูล…</p>
           <ul v-else class="dialog-list leave-preview-counts">
             <li>ใบลาที่จะถูกลบตอนนี้: {{ preview.leaveRequests }} รายการ</li>
             <li>ไฟล์ใบรับรองแพทย์ที่จะถูกลบตอนนี้: {{ preview.certificateFiles }} ไฟล์</li>
           </ul>
-          <p v-if="previewError" class="hint error">{{ previewError }}</p>
+          <p v-if="previewError" class="form-error">{{ previewError }}</p>
+          <p v-if="errorMessage" class="form-alert dialog-alert" role="alert">{{ errorMessage }}</p>
 
           <div class="dialog-actions">
             <button
               type="button"
-              class="dialog-btn cancel"
+              class="form-btn cancel"
               :disabled="leaveSaving"
               @click="cancelLeaveChange"
             >
@@ -586,7 +602,7 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="dialog-btn confirm confirm-leave-btn"
+              class="form-btn confirm confirm-leave-btn"
               :disabled="previewLoading || leaveSaving"
               @click="confirmLeaveChange"
             >
@@ -605,131 +621,142 @@ onMounted(() => {
   padding: 28px 0 64px;
 }
 
-.head { margin-bottom: 16px; }
-.title { font-size: 24px; font-weight: 700; color: #12343b; margin: 0 0 6px; }
+.head {
+  margin-bottom: 16px;
+}
 
 .sub {
-  margin: 0;
-  font-size: 13px;
-  color: #5c7176;
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
+  margin-bottom: 16px;
   padding: 20px;
+  border-radius: 20px;
 }
 
-.retention-card { margin-top: 16px; }
-.section-title { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: #12343b; }
-
-.label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #12343b;
-}
-
-.input {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
-  font-family: inherit;
-  font-size: 14.5px;
+.card-title {
+  margin: 0 0 16px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
 }
 
 .primary-btn {
   width: 100%;
-  min-height: 46px;
-  margin-top: 10px;
-  border: 0;
-  border-radius: 12px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14.5px;
-  font-weight: 600;
-  cursor: pointer;
+  margin-top: 16px;
 }
 
-.primary-btn:disabled { background: #d7e0de; color: #7b8b8e; cursor: not-allowed; }
-
-.hint { font-size: 13px; color: #5c7176; margin: 8px 0; }
-.hint.error { color: #a01b1b; }
-.hint.success { color: #1c6b3f; }
+.on {
+  font-weight: 600;
+  color: #1c6b3f;
+}
 
 .toggle-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 44px;
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
   cursor: pointer;
 }
 
-.input:disabled { background: #eef3f2; color: #5c7176; }
-
 .toggle-row input {
-  width: 20px;
-  height: 20px;
-  accent-color: #10504e;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ink);
+}
+
+.toggle-row + .form-hint {
+  margin-bottom: 16px;
+}
+
+.purge-card .card-title + .form-hint {
+  margin-bottom: 16px;
+}
+
+.notice {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border: 1px solid #1c6b3f;
+  border-radius: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.form-alert {
+  margin: 16px 0 0;
+}
+
+.form-alert.alert-warn {
+  margin: 0 0 16px;
 }
 
 .note {
-  margin: 16px 0 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f6faf9;
-  font-size: 12.5px;
-  color: #5c7176;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
   line-height: 1.7;
+  color: var(--ink-muted);
 }
 
+/* These dialogs erase records, so the confirm button is the danger colour. */
 .dialog-card {
-  background: #ffffff;
-  border-radius: 14px;
-  padding: 20px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
 }
 
-.dialog-title { margin: 0 0 10px; font-size: 18px; font-weight: 700; color: #12343b; }
-.dialog-text { margin: 0 0 10px; font-size: 14px; color: #35575b; line-height: 1.7; }
-.dialog-list { margin: 0; padding-left: 20px; font-size: 14px; color: #12343b; line-height: 1.8; }
+.dialog-title {
+  margin: 0 0 12px;
+  font: 600 20px/1.4 var(--font-title);
+}
+
+.dialog-text,
+.dialog-list {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink-body);
+}
+
+.dialog-list {
+  padding-left: 20px;
+  color: var(--ink);
+}
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
+  gap: 12px;
+  margin-top: 20px;
 }
 
-.dialog-btn {
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 10px;
-  border: 0;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+.confirm:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-ink);
 }
 
-.dialog-btn.cancel { background: #eef3f2; color: #35575b; }
-.dialog-btn.confirm { background: #a01b1b; color: #ffffff; }
-.dialog-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .confirm:not(:disabled):hover {
+    background: #861616;
+  }
+}
 
 @media (max-width: 480px) {
-  .content { padding: 20px 12px 48px; }
-  .dialog-actions { flex-direction: column-reverse; }
-  .dialog-btn { width: 100%; }
+  .dialog-actions {
+    flex-direction: column-reverse;
+  }
 }
 </style>

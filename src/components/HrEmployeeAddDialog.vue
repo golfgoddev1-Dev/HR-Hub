@@ -211,6 +211,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
+    <Transition name="layer" appear>
     <div v-if="open" class="add-scrim" @click.self="close">
       <div
         ref="dialogPanel"
@@ -394,11 +395,10 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
-<!-- Same layer and tokens as the export dialog: card tint 0.97 (top of the
-     0.86-0.97 glass band) so the list behind never reads through the form. -->
 <style>
 .add-scrim {
   position: fixed;
@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(30, 27, 75, 0.4);
+  background: rgba(33, 33, 33, 0.45);
   overflow-y: auto;
 }
 </style>
@@ -418,11 +418,11 @@ onBeforeUnmount(() => {
   max-height: calc(100vh - 32px);
   overflow-y: auto;
   padding: 24px;
-  border: 1px solid rgba(30, 27, 75, 0.16);
+  border: 1px solid var(--paper-edge);
   border-radius: 20px;
-  background-color: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 24px 60px rgba(23, 32, 84, 0.24);
-  color: #1e1b4b;
+  background-color: var(--paper);
+  box-shadow: var(--paper-shadow);
+  color: var(--ink);
   font-family: 'Sarabun', sans-serif;
 }
 
@@ -432,18 +432,18 @@ onBeforeUnmount(() => {
 
 .add-title {
   margin: 0 0 6px;
-  font-family: 'Prompt', sans-serif;
+  font-family: var(--font-title);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .add-sub {
   margin: 0 0 16px;
   font-size: 15px;
   line-height: 1.55;
-  color: #334155;
+  color: var(--ink-body);
   overflow-wrap: anywhere;
 }
 
@@ -475,13 +475,13 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .add-optional {
   font-family: 'Sarabun', sans-serif;
   font-weight: 400;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 .add-field input,
@@ -489,40 +489,40 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid rgba(30, 27, 75, 0.42);
+  border: 1px solid var(--edge);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--paper-raised);
   font-family: 'Sarabun', sans-serif;
   font-size: 16px;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .add-field input:focus-visible,
 .add-field select:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
 .add-field input[aria-invalid='true'],
 .add-field select[aria-invalid='true'] {
-  border-color: #a01b1b;
+  border-color: var(--danger);
 }
 
 .add-field input:disabled,
 .add-field select:disabled {
-  background: #f1f5f9;
+  background: var(--paper);
 }
 
 .add-hint {
   font-size: 13px;
   line-height: 1.5;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 .add-field-error {
   font-size: 13px;
   line-height: 1.5;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .add-note {
@@ -532,15 +532,15 @@ onBeforeUnmount(() => {
   margin: 0 0 16px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #eef2ff;
+  background: var(--paper-raised);
   font-size: 14px;
   line-height: 1.55;
-  color: #312e81;
+  color: var(--ink);
 }
 
 .add-note .material-symbols-outlined {
   font-size: 20px;
-  color: #4338ca;
+  color: var(--ink);
 }
 
 .add-next {
@@ -549,14 +549,14 @@ onBeforeUnmount(() => {
   gap: 12px;
   margin: 0 0 20px;
   padding: 14px 16px;
-  border: 1px solid rgba(67, 56, 202, 0.24);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: #eef2ff;
+  background: var(--paper-raised);
 }
 
 .add-next .material-symbols-outlined {
   font-size: 24px;
-  color: #4338ca;
+  color: var(--ink);
 }
 
 .add-next-title {
@@ -564,14 +564,14 @@ onBeforeUnmount(() => {
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .add-next-text {
   margin: 0 0 8px;
   font-size: 14px;
   line-height: 1.55;
-  color: #334155;
+  color: var(--ink-body);
 }
 
 .add-link {
@@ -581,13 +581,13 @@ onBeforeUnmount(() => {
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
-  color: #4338ca;
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .add-link:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
   background: #fdecec;
   font-size: 14px;
   line-height: 1.5;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .add-actions {
@@ -612,47 +612,49 @@ onBeforeUnmount(() => {
 .add-btn {
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: 999px;
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--motion-release) ease,
-    border-color var(--motion-release) ease;
-}
-
-.add-btn:disabled {
-  cursor: default;
-  opacity: 0.72;
+    color var(--motion-release) ease;
 }
 
 .add-btn.ghost {
-  border: 1px solid rgba(30, 27, 75, 0.52);
+  border: 1px solid var(--ink);
   background: transparent;
-  color: #1e1b4b;
+  color: var(--ink);
 }
 
 .add-btn.primary {
-  border: 1px solid #4338ca;
-  background: #4338ca;
-  color: #ffffff;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.add-btn:disabled {
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
+  cursor: not-allowed;
 }
 
 .add-btn:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .add-btn.ghost:hover {
-    background: rgba(79, 70, 229, 0.08);
-    border-color: rgba(67, 56, 202, 0.6);
+  .add-btn.ghost:not(:disabled):hover {
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
-  .add-btn.primary:hover {
-    background: #3730a3;
-    border-color: #3730a3;
+  .add-btn.primary:not(:disabled):hover {
+    background: var(--ink-body);
+    border-color: var(--ink-body);
   }
 }
 

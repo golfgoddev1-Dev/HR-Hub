@@ -47,15 +47,15 @@ onMounted(load)
   <div class="print-page">
     <div class="toolbar no-print">
       <RouterLink to="/hr/leave" class="back-link">← กลับไปหน้าใบลา</RouterLink>
-      <button type="button" class="print-btn" :disabled="loading || Boolean(errorMessage)" @click="printPage">
+      <button type="button" class="form-btn form-btn--primary" :disabled="loading || Boolean(errorMessage)" @click="printPage">
         พิมพ์ / บันทึกเป็น PDF
       </button>
     </div>
 
     <AppLoader v-if="loading" class="no-print" />
-    <v-alert v-else-if="errorMessage" type="error" variant="tonal" class="no-print">
+    <p v-else-if="errorMessage" class="form-alert no-print" role="alert">
       {{ errorMessage }}
-    </v-alert>
+    </p>
 
     <article v-else class="sheet">
       <header class="sheet-head">
@@ -215,7 +215,7 @@ onMounted(load)
 .print-page {
   min-height: 100vh;
   padding: 24px 16px 64px;
-  background: #f3f6f5;
+  background: var(--scene);
   font-family: 'Sarabun', 'Noto Sans Thai', system-ui, sans-serif;
 }
 
@@ -233,28 +233,10 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #10504e;
-  text-decoration: none;
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
+  text-underline-offset: 4px;
 }
-
-.print-btn {
-  min-height: 42px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 10px;
-  background: #10504e;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.print-btn:disabled { background: #d7e0de; color: #7b8b8e; cursor: not-allowed; }
-
-.status { max-width: 210mm; margin: 0 auto; font-size: 14px; color: #5c7176; }
 
 .sheet {
   max-width: 210mm;

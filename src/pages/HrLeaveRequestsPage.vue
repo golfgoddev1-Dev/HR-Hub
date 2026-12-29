@@ -114,6 +114,7 @@ function onBandChange(event) {
 const detailPanel = ref(null)
 const detailClose = ref(null)
 let detailOpener = null
+let detailCall = 0
 const detailLoading = ref(false)
 const resendBusy = ref(false)
 const resendMessage = ref('')
@@ -236,6 +237,7 @@ async function loadOptions() {
 }
 
 async function openDetail(item, event) {
+  const call = ++detailCall
   const opener = event?.currentTarget
   detailOpener = opener && typeof opener.focus === 'function' ? opener : null
   detailLoading.value = true
@@ -249,20 +251,22 @@ async function openDetail(item, event) {
       credentials: 'same-origin',
     })
     const data = await response.json().catch(() => ({}))
+    if (call !== detailCall) return
     if (!response.ok || data.ok !== true) {
       detail.value = { id: item.id, error: typeof data.message === 'string' ? data.message : LOAD_ERROR }
       return
     }
     detail.value = data.request
   } catch {
-    detail.value = { id: item.id, error: LOAD_ERROR }
+    if (call === detailCall) detail.value = { id: item.id, error: LOAD_ERROR }
   } finally {
-    detailLoading.value = false
+    if (call === detailCall) detailLoading.value = false
   }
 }
 
 function closeDetail() {
   if (!detail.value) return
+  detailCall += 1
   const opener = detailOpener
   detailOpener = null
   detail.value = null
@@ -391,11 +395,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <header class="masthead">
       <div class="masthead-copy">
         <p class="eyebrow">งานบุคคล · ใบลา</p>
-        <h1 class="title">จัดการใบลา</h1>
+        <h1 class="form-title">จัดการใบลา</h1>
         <p class="sub">
           ดูใบลาทั้งหมดของทุกแผนก · หน้านี้ไม่เปลี่ยนสถานะใบลา ใช้ได้เฉพาะการดูและคีย์ย้อนหลัง
         </p>
@@ -453,6 +457,7 @@ onBeforeUnmount(() => {
                 density="compact"
                 hide-details
                 clearable
+                :menu-props="{ contentClass: 'paper-menu' }"
                 placeholder="ทุกแผนก"
               />
             </label>
@@ -471,6 +476,7 @@ onBeforeUnmount(() => {
                 density="compact"
                 hide-details
                 clearable
+                :menu-props="{ contentClass: 'paper-menu' }"
                 placeholder="ทุกสถานะ"
               />
             </label>
@@ -486,6 +492,7 @@ onBeforeUnmount(() => {
                 density="compact"
                 hide-details
                 clearable
+                :menu-props="{ contentClass: 'paper-menu' }"
                 placeholder="ทุกประเภท"
               />
             </label>
@@ -538,7 +545,7 @@ onBeforeUnmount(() => {
 
         <SkeletonList v-if="loading" :rows="5" />
 
-        <v-alert v-else-if="errorMessage" type="error" variant="tonal">{{ errorMessage }}</v-alert>
+        <p v-else-if="errorMessage" class="form-alert" role="alert">{{ errorMessage }}</p>
 
         <template v-else>
           <p v-if="scanCapped" class="state-note warning">
@@ -611,7 +618,7 @@ onBeforeUnmount(() => {
 
     <Transition name="leave-detail">
       <div v-if="detail" class="detail-layer">
-        <div class="detail-scrim" @click="closeDetail"></div>
+        <div class="detail-scrim" @click="closeDetail" @wheel.prevent @touchmove.prevent></div>
 
         <section
           ref="detailPanel"
@@ -697,12 +704,12 @@ onBeforeUnmount(() => {
                 :disabled="resendBusy"
                 @click="resendApprovalLink(detail.id)"
               >
-                ส่งลิงก์อนุมัติใหม่
+                {{ resendBusy ? 'กำลังส่ง…' : 'ส่งลิงก์อนุมัติใหม่' }}
               </button>
             </div>
 
-            <p v-if="resendError" class="state-note error">{{ resendError }}</p>
-            <p v-if="resendMessage" class="state-note">{{ resendMessage }}</p>
+            <p v-if="resendError" class="state-note error" role="alert">{{ resendError }}</p>
+            <p v-if="resendMessage" class="state-note" role="status">{{ resendMessage }}</p>
           </template>
         </section>
       </div>
@@ -710,69 +717,19 @@ onBeforeUnmount(() => {
   </main>
 </template>
 
-<!-- Glass tiers. Unscoped so the tokens can live on :root, next to the tier flag
-     that AppBackground3D.vue publishes (data-bg-tier). Tint 0.86 on the panels and
-     0.90 on the detail dialog: low enough that the field reads through the glass,
-     high enough that slate-600 ink keeps 4.5:1 over the darkest scene pixel
-     (measured values are in tests/hr-leave-pilot.test.js). Blur follows the tier:
-     16px at high, 8px at medium and low, none at static. -->
-<style>
-:root {
-  --leave-glass: rgba(255, 255, 255, 0.86);
-  --leave-glass-strong: rgba(255, 255, 255, 0.9);
-  --leave-glass-blur: 16px;
-  --leave-glass-filter: blur(var(--leave-glass-blur)) saturate(1.12);
-  --leave-edge: rgba(255, 255, 255, 0.62);
-  --leave-hairline: rgba(30, 27, 75, 0.1);
-  --leave-line: rgba(30, 27, 75, 0.58);
-  --leave-shadow: 0 18px 40px rgba(23, 32, 84, 0.12);
-}
-
-:root[data-bg-tier='medium'],
-:root[data-bg-tier='low'] {
-  --leave-glass-blur: 8px;
-}
-
-/* The static tier has no scene to frost, so it keeps the same contrast floor
-   with a slightly stronger tint and no backdrop filter at all. */
-:root[data-bg-tier='static'] {
-  --leave-glass-blur: 0px;
-  --leave-glass-filter: none;
-  --leave-glass: rgba(255, 255, 255, 0.9);
-  --leave-glass-strong: rgba(255, 255, 255, 0.9);
-}
-</style>
-
 <style scoped>
 .content {
-  /* Approved palette, declared once on the page root. Contrast (WCAG AA, normal
-     text) is asserted in tests/hr-leave-3d.test.js and, against the frosted
-     backdrop, in tests/hr-leave-pilot.test.js:
-       indigo-900 on white 15.99, on slate-50 15.28, on slate-100 14.59
-       slate-600 on white 7.58, on slate-50 7.24, on slate-100 6.92
-       white on indigo-600 6.29, white on indigo-700 7.90
-       indigo-600 on white 6.29, on slate-50 6.01
-       indigo-700 on indigo-50 7.07
-       violet-500 is decorative only (4.23 on white): never used for text.
-     Status colours stay semantic and unchanged. */
-  --indigo-600: #4f46e5;
-  --indigo-700: #4338ca;
-  --indigo-900: #1e1b4b;
-  --indigo-50: #eef2ff;
-  --violet-500: #8b5cf6;
-  --slate-50: #f8fafc;
-  --slate-100: #f1f5f9;
-  --slate-200: #e2e8f0;
-  --slate-600: #475569;
-  --slate-700: #334155;
+  /* Ink, paper and edge come from src/styles.css; the panels use its stronger
+     paper tint because this page is dense. Contrast is asserted in
+     tests/hr-leave-pilot.test.js. */
   --tap-target: 44px;
   --radius-panel: 20px;
   --radius-card: 14px;
   --radius-control: 12px;
 
   position: relative;
-  padding: 6px 0 56px;
-  color: var(--indigo-900);
+  padding: 28px 0 56px;
+  color: var(--ink);
   /* No page background: the 3D field is the backdrop, and every block of text
      below sits on its own frosted panel. */
   background: transparent;
@@ -784,17 +741,12 @@ onBeforeUnmount(() => {
 .filter-deck,
 .results,
 .detail {
-  background-color: var(--leave-glass);
-  background-image: linear-gradient(
-    152deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0) 58%
-  );
-  border: 1px solid var(--leave-edge);
+  background-color: var(--paper-glass-strong);
+  border: 1px solid var(--paper-edge);
   border-radius: var(--radius-panel);
-  -webkit-backdrop-filter: var(--leave-glass-filter);
-  backdrop-filter: var(--leave-glass-filter);
-  box-shadow: var(--leave-shadow);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--paper-shadow);
 }
 
 /* ---- Masthead: title on the left, the page's own numbers on the right ---- */
@@ -809,27 +761,18 @@ onBeforeUnmount(() => {
 
 .eyebrow {
   margin: 0 0 6px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--slate-600);
-}
-
-.title {
-  margin: 0;
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--indigo-900);
+  color: var(--ink-muted);
 }
 
 .sub {
   margin: 8px 0 0;
   max-width: 48ch;
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.65;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .masthead-actions {
@@ -845,10 +788,10 @@ onBeforeUnmount(() => {
 
 .stat-caption {
   margin: 0 0 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .stat-strip {
@@ -863,10 +806,9 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--leave-hairline);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.46);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  background: var(--paper-raised);
   transition:
     transform 220ms cubic-bezier(0.22, 0.75, 0.35, 1),
     box-shadow 220ms ease,
@@ -876,15 +818,15 @@ onBeforeUnmount(() => {
 .stat-count {
   font: 700 24px/1 'Prompt', sans-serif;
   font-variant-numeric: tabular-nums;
-  color: var(--indigo-900);
+  color: var(--ink);
 }
 
 .stat-label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--slate-600);
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .stat-dot {
@@ -892,19 +834,19 @@ onBeforeUnmount(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--edge);
 }
 
 .stat--pending .stat-dot {
-  background: #d97706;
+  background: #b4690e;
 }
 
 .stat--approved .stat-dot {
-  background: #16a34a;
+  background: #1c6b3f;
 }
 
 .stat--rejected .stat-dot {
-  background: #dc2626;
+  background: var(--danger);
 }
 
 /* ---- The decorative band keeps its own place under the masthead. It is not
@@ -945,14 +887,14 @@ onBeforeUnmount(() => {
 .deck-title {
   margin: 0;
   font: 600 18px/1.3 'Prompt', sans-serif;
-  color: var(--indigo-900);
+  color: var(--ink);
 }
 
 .deck-count {
   padding: 2px 10px;
   border-radius: 999px;
-  background: var(--indigo-600);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: 13px;
   font-weight: 600;
 }
@@ -961,7 +903,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .filter-grid {
@@ -990,7 +932,7 @@ onBeforeUnmount(() => {
 
 .range-label {
   font-size: 13px;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .field {
@@ -1003,32 +945,32 @@ onBeforeUnmount(() => {
 .label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--indigo-900);
+  color: var(--ink);
 }
 
 .input {
   width: 100%;
   min-height: var(--tap-target);
   padding: 8px 12px;
-  border: 1px solid var(--leave-line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.74);
-  color: var(--indigo-900);
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: inherit;
   font-size: 15px;
 }
 
 /* Vuetify paints placeholders at 38% opacity (about 2.4:1 on white). The page
-   sets them to slate-600 instead, which is 7.58:1. */
+   sets them to --ink-muted instead. */
 .input::placeholder,
 .field :deep(input::placeholder) {
-  color: var(--slate-600);
+  color: var(--ink-muted);
   opacity: 1;
 }
 
 .input:focus-visible {
-  border-color: var(--indigo-600);
-  outline: 2px solid var(--violet-500);
+  border-color: var(--ink);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
@@ -1036,14 +978,14 @@ onBeforeUnmount(() => {
 .field :deep(.v-field) {
   min-height: var(--tap-target);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--paper-raised);
 }
 
 .field :deep(.v-field__input) {
   min-height: var(--tap-target);
   padding-top: 0;
   padding-bottom: 0;
-  color: var(--indigo-900);
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -1056,16 +998,16 @@ onBeforeUnmount(() => {
   align-self: center;
 }
 
-/* 0.58 of indigo-900 stays above 3:1 against the input fill, which is what a
+/* --edge stays above 3:1 against the input fill, which is what a
    control boundary needs (WCAG 1.4.11). Vuetify paints the outlined border in
    currentColor at 38% opacity, so the opacity is raised to 1 here. */
 .field :deep(.v-field__outline) {
-  color: var(--leave-line);
+  color: var(--edge);
   --v-field-border-opacity: 1;
 }
 
 .field :deep(.v-field--focused .v-field__outline) {
-  color: var(--indigo-600);
+  color: var(--ink);
 }
 
 .filter-actions {
@@ -1073,7 +1015,7 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding-top: 16px;
-  border-top: 1px solid var(--leave-hairline);
+  border-top: 1px solid var(--line);
 }
 
 .primary-btn,
@@ -1085,9 +1027,9 @@ onBeforeUnmount(() => {
   gap: 6px;
   min-height: var(--tap-target);
   padding: 0 18px;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -1101,16 +1043,15 @@ onBeforeUnmount(() => {
 
 .primary-btn,
 .primary-link {
-  background: var(--indigo-600);
-  border: 1px solid var(--indigo-600);
-  color: #ffffff;
-  box-shadow: 0 10px 22px rgba(79, 70, 229, 0.24);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  color: var(--on-ink);
 }
 
 .ghost-btn {
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid var(--leave-line);
-  color: var(--indigo-900);
+  background: var(--paper-raised);
+  border: 1px solid var(--edge);
+  color: var(--ink);
 }
 
 .icon-btn {
@@ -1121,10 +1062,10 @@ onBeforeUnmount(() => {
   width: var(--tap-target);
   height: var(--tap-target);
   min-height: var(--tap-target);
-  border: 1px solid var(--leave-line);
-  border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--indigo-900);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -1137,39 +1078,41 @@ onBeforeUnmount(() => {
 .ghost-btn:focus-visible,
 .primary-link:focus-visible,
 .icon-btn:focus-visible {
-  outline: 2px solid var(--violet-500);
+  outline: 2px solid var(--motion-focus);
   outline-offset: 2px;
 }
 
 .primary-btn:disabled,
 .ghost-btn:disabled {
-  opacity: 0.5;
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 /* Hover is a bonus for precise pointers only; every action is a real button, so
    a touch device loses nothing. */
 @media (hover: hover) and (pointer: fine) {
-  .primary-btn:hover,
+  .primary-btn:not(:disabled):hover,
   .primary-link:hover {
-    background: var(--indigo-700);
-    border-color: var(--indigo-700);
+    background: var(--ink-body);
+    border-color: var(--ink-body);
   }
 
-  .ghost-btn:hover,
+  .ghost-btn:not(:disabled):hover,
   .icon-btn:hover {
-    background: rgba(255, 255, 255, 0.92);
-    border-color: rgba(30, 27, 75, 0.72);
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
   }
 
   .summary-item:hover {
-    background: rgba(255, 255, 255, 0.76);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 10px 22px rgba(23, 32, 84, 0.1);
+    background: var(--paper-raised);
+    box-shadow: 0 8px 20px rgba(92, 58, 51, 0.1);
   }
 
   .list-row:hover {
-    background: rgba(79, 70, 229, 0.07);
+    background: var(--paper-raised);
   }
 
   /* A small follow of the pointer, only where lite mode left the tilt on. */
@@ -1178,8 +1121,8 @@ onBeforeUnmount(() => {
     transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
       translate3d(0, -2px, 6px);
     box-shadow:
-      0 2px 4px rgba(30, 27, 75, 0.08),
-      0 12px 24px rgba(30, 27, 75, 0.1);
+      0 2px 4px rgba(92, 58, 51, 0.08),
+      0 12px 24px rgba(92, 58, 51, 0.1);
   }
 
   .note a:hover {
@@ -1202,19 +1145,19 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 2px;
-  border-bottom: 1px solid var(--leave-hairline);
+  border-bottom: 1px solid var(--line);
 }
 
 .results-title {
   margin: 0;
   font: 700 17px/1.3 'Prompt', sans-serif;
-  color: var(--indigo-900);
+  color: var(--ink);
 }
 
 .results-sub {
   margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--slate-600);
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .results-tools {
@@ -1228,35 +1171,34 @@ onBeforeUnmount(() => {
 .page-chip {
   flex: 0 0 auto;
   padding: 5px 12px;
-  border: 1px solid var(--leave-hairline);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  font-size: 12px;
+  background: var(--paper-raised);
+  font-size: 13px;
   font-weight: 600;
-  color: var(--indigo-700);
+  color: var(--ink);
 }
 
 .state-note {
   margin: 12px 2px 2px;
   padding: 10px 12px;
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--paper-raised);
   font-size: 13px;
   line-height: 1.6;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .state-note.warning {
-  color: #92400e;
+  color: #8a4b06;
 }
 
 .state-note.error {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
-.results :deep(.v-alert) {
+.results .form-alert {
   margin: 12px 0;
-  border-radius: var(--radius-control);
 }
 
 .list-head,
@@ -1269,10 +1211,10 @@ onBeforeUnmount(() => {
 
 .list-head {
   padding: 10px 12px 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .list-body {
@@ -1291,14 +1233,14 @@ onBeforeUnmount(() => {
   background: none;
   text-align: left;
   font-family: inherit;
-  font-size: 13.5px;
-  color: var(--indigo-900);
+  font-size: 15px;
+  color: var(--ink);
   cursor: pointer;
   transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transform-style: preserve-3d;
   /* A hairline between rows keeps a five-column table scannable; the last row
      drops it, and the phone cards below replace it with their own surface. */
-  box-shadow: inset 0 -1px 0 var(--leave-hairline);
+  box-shadow: inset 0 -1px 0 var(--line);
   transition:
     transform 220ms cubic-bezier(0.22, 0.75, 0.35, 1),
     box-shadow 220ms ease,
@@ -1306,8 +1248,8 @@ onBeforeUnmount(() => {
 }
 
 .list-row:focus-visible {
-  background: rgba(79, 70, 229, 0.09);
-  outline: 2px solid var(--violet-500);
+  background: var(--paper-raised);
+  outline: 2px solid var(--motion-focus);
   outline-offset: -2px;
 }
 
@@ -1329,24 +1271,24 @@ onBeforeUnmount(() => {
 
 .code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: 13px;
   letter-spacing: 0.01em;
-  color: var(--slate-600);
+  color: var(--ink-muted);
 }
 
 .name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--indigo-900);
+  color: var(--ink);
 }
 
 .meta {
-  font-size: 11.5px;
-  color: var(--slate-600);
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .type {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1355,24 +1297,24 @@ onBeforeUnmount(() => {
 }
 
 .cell--dates .days {
-  font-size: 11.5px;
-  color: var(--slate-600);
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .tag {
   align-self: flex-start;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--indigo-50);
-  color: var(--indigo-700);
-  font-size: 11px;
+  background: var(--scene);
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 600;
 }
 
 .row-cue {
   justify-self: center;
   font-size: 18px;
-  color: var(--slate-600);
+  color: var(--ink-muted);
   opacity: 0.7;
 }
 
@@ -1380,7 +1322,7 @@ onBeforeUnmount(() => {
   display: inline-block;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   /* A status that changes after a refresh fades between its two paints. */
@@ -1424,10 +1366,10 @@ onBeforeUnmount(() => {
   margin: 14px 2px 6px;
   padding: 30px 12px;
   border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.42);
+  background: var(--paper-raised);
   text-align: center;
-  font-size: 13.5px;
-  color: var(--slate-600);
+  font-size: 15px;
+  color: var(--ink-muted);
 }
 
 .pager {
@@ -1437,17 +1379,19 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin-top: 8px;
   padding: 12px 2px 2px;
-  border-top: 1px solid var(--leave-hairline);
+  border-top: 1px solid var(--line);
 }
 
 .pager-note {
-  font-size: 12px;
-  color: var(--slate-600);
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 /* ---- Detail dialog ---- */
 .detail-layer {
   position: fixed;
+  /* A direct child of <main>: without this it waits for the page's staggered entrance. */
+  animation: none;
   inset: 0;
   z-index: 70;
   display: flex;
@@ -1459,7 +1403,7 @@ onBeforeUnmount(() => {
 .detail-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(23, 32, 84, 0.34);
+  background: rgba(33, 33, 33, 0.45);
 }
 
 .detail {
@@ -1469,7 +1413,7 @@ onBeforeUnmount(() => {
   padding: 22px 24px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background-color: var(--leave-glass-strong);
+  background-color: var(--paper);
 }
 
 .detail-head {
@@ -1479,7 +1423,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   margin-bottom: 16px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--leave-hairline);
+  border-bottom: 1px solid var(--line);
 }
 
 .detail-heading {
@@ -1488,16 +1432,16 @@ onBeforeUnmount(() => {
 
 .detail-title {
   margin: 0;
-  font: 700 21px/1.3 'Prompt', sans-serif;
+  font: 600 21px/1.4 var(--font-title);
   letter-spacing: -0.01em;
-  color: var(--indigo-900);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .detail-sub {
   margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--slate-600);
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .detail-tags {
@@ -1518,44 +1462,44 @@ onBeforeUnmount(() => {
 .fact {
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.52);
+  background: var(--paper-raised);
 }
 
 .fact dt {
-  font-size: 11.5px;
-  color: var(--slate-600);
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .fact dd {
   margin: 4px 0 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--indigo-900);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .note {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border-left: 3px solid rgba(79, 70, 229, 0.4);
+  border-left: 3px solid var(--edge);
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-  background: rgba(255, 255, 255, 0.42);
+  background: var(--paper-raised);
   font-size: 13px;
   line-height: 1.6;
-  color: var(--slate-600);
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
 .note-sub {
   margin: 10px 0 0;
-  font-size: 12.5px;
-  color: var(--slate-600);
+  font-size: 14px;
+  color: var(--ink-muted);
 }
 
 .note a {
-  color: var(--indigo-600);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -1565,7 +1509,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid var(--leave-hairline);
+  border-top: 1px solid var(--line);
 }
 
 /* The layer fades; the panel is what moves. */
@@ -1667,8 +1611,8 @@ onBeforeUnmount(() => {
     gap: 8px 10px;
     min-height: var(--tap-target);
     padding: 14px;
-    background: rgba(255, 255, 255, 0.42);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    background: var(--paper-raised);
+    box-shadow: none;
   }
 
   .cell--who {
@@ -1701,7 +1645,7 @@ onBeforeUnmount(() => {
   }
 
   .badge {
-    font-size: 12px;
+    font-size: 13px;
     padding: 5px 11px;
   }
 
@@ -1715,10 +1659,6 @@ onBeforeUnmount(() => {
 @media (max-width: 599px) {
   .masthead {
     padding: 18px 16px;
-  }
-
-  .title {
-    font-size: 26px;
   }
 
   .stat-strip {
@@ -1765,10 +1705,10 @@ onBeforeUnmount(() => {
     z-index: 1;
     margin-bottom: 14px;
     padding: 10px 0 12px;
-    background: var(--leave-glass-strong);
-    -webkit-backdrop-filter: var(--leave-glass-filter);
-    backdrop-filter: var(--leave-glass-filter);
-    border-bottom: 1px solid var(--leave-hairline);
+    background: var(--paper);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border-bottom: 1px solid var(--line);
   }
 
   .detail-title {

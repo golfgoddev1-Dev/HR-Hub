@@ -523,8 +523,11 @@ function displayName(item) {
   return `${prefix} ${name}`
 }
 
+let editorOpener = null
+
 async function openEmployee(item) {
   if (!item) return
+  editorOpener = document.activeElement
   const seq = ++detailSeq
   selected.value = { ...item }
   form.value = formFromEmployee(item)
@@ -581,6 +584,8 @@ function onDialogClosed() {
   saveErrors.value = {}
   detailError.value = ''
   detailLoading.value = false
+  if (editorOpener?.isConnected) editorOpener.focus()
+  editorOpener = null
 }
 
 // The dialog asks to close on the ×, Cancel, Esc and a scrim click. A save in
@@ -1329,28 +1334,28 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* HR (is-full) wears the indigo system; the meeting controller shares this
-   component and keeps its teal. The dialog is teleported, so it needs the
-   tokens too. */
+/* HR (is-full) takes the shared ink and paper; the meeting controller shares this
+   component and keeps its teal. The dialog is teleported, so it needs the tokens
+   too. */
 .manager,
 .editor-card {
+  --accent: var(--ink);
+  --accent-deep: var(--ink);
+  --accent-hover: var(--ink-body);
+  --wash: var(--scene);
+  --control-line: var(--edge);
+}
+
+.manager:not(.is-full),
+.editor-card:not(.is-full) {
   --ink: #12343b;
   --ink-muted: #475569;
   --accent: #176c5b;
   --accent-deep: #115447;
+  --accent-hover: #115447;
   --wash: #f0f7f6;
   --line: #e0e8e6;
   --control-line: #6f9085;
-}
-
-.manager.is-full,
-.editor-card.is-full {
-  --ink: #1e1b4b;
-  --accent: #4f46e5;
-  --accent-deep: #4338ca;
-  --wash: #eef2ff;
-  --line: #e2e8f0;
-  --control-line: rgba(30, 27, 75, 0.52);
 }
 
 .manager {
@@ -1360,7 +1365,7 @@ onBeforeUnmount(() => {
 }
 
 .card {
-  background: #ffffff;
+  background: var(--paper-raised);
   border: 1px solid var(--line);
   border-radius: 22px;
   padding: 22px;
@@ -1391,7 +1396,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--control-line);
   border-radius: 14px;
   padding: 0 14px;
-  background: #ffffff;
+  background: var(--paper-raised);
 }
 
 .search:focus-within {
@@ -1414,7 +1419,7 @@ onBeforeUnmount(() => {
 /* The browser's own placeholder grey is #757575, which is under 4.5:1 on a
    light fill. Slate-600 is the placeholder ink the rest of the app uses. */
 .search input::placeholder {
-  color: #475569;
+  color: var(--ink-muted);
   opacity: 1;
 }
 
@@ -1458,7 +1463,7 @@ onBeforeUnmount(() => {
 .inline-error {
   margin: 10px 0 0;
   font-size: 14px;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .inline-ok {
@@ -1517,7 +1522,7 @@ onBeforeUnmount(() => {
   max-width: 560px;
   max-height: calc(100vh - 32px);
   border-radius: 22px;
-  background: #ffffff;
+  background: var(--paper-raised);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1539,8 +1544,8 @@ onBeforeUnmount(() => {
 
 .dialog-title {
   margin: 0;
-  font-family: 'Prompt', sans-serif;
-  font-size: 18px;
+  font-family: var(--font-title);
+  font-size: 20px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -1556,9 +1561,9 @@ onBeforeUnmount(() => {
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 999px;
   border: 1px solid var(--control-line);
-  background: #ffffff;
+  background: var(--paper-raised);
   color: var(--ink);
   font-size: 22px;
   line-height: 1;
@@ -1645,7 +1650,7 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border: 1px solid var(--control-line);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--paper-raised);
   font-family: inherit;
   font-size: 16px;
   color: var(--ink);
@@ -1653,14 +1658,14 @@ onBeforeUnmount(() => {
 
 .field input:disabled,
 .field select:disabled {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--paper);
+  color: var(--ink-muted);
 }
 
 .field-error {
   font-size: 13px;
   font-weight: 600;
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .btn {
@@ -1671,24 +1676,27 @@ onBeforeUnmount(() => {
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
-  border-radius: 12px;
+  border-radius: 999px;
   padding: 8px 16px;
   cursor: pointer;
   border: 1px solid transparent;
+  transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
 }
 
 .btn:disabled {
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
   cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-ink);
 }
 
 .btn-ghost {
-  background: #ffffff;
+  background: var(--paper-raised);
   border-color: var(--control-line);
   color: var(--accent-deep);
 }
@@ -1743,12 +1751,12 @@ onBeforeUnmount(() => {
   margin-left: 6px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  font-size: 12px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
-  color: #334155;
+  color: var(--ink-body);
   white-space: nowrap;
 }
 
@@ -1757,12 +1765,12 @@ onBeforeUnmount(() => {
   padding: 14px 16px;
   border: 1px solid rgba(160, 27, 27, 0.28);
   border-radius: 14px;
-  background: #fffafa;
+  background: var(--paper-raised);
 }
 
 .lifecycle.is-off {
   border-color: var(--line);
-  background: #f8fafc;
+  background: var(--paper);
 }
 
 .lifecycle-title {
@@ -1777,19 +1785,19 @@ onBeforeUnmount(() => {
   margin: 0 0 10px;
   font-size: 14px;
   line-height: 1.55;
-  color: #334155;
+  color: var(--ink-body);
 }
 
 .btn-danger-ghost {
-  background: #ffffff;
+  background: var(--paper-raised);
   border-color: rgba(160, 27, 27, 0.55);
-  color: #a01b1b;
+  color: var(--danger);
 }
 
 .btn-danger {
-  background: #a01b1b;
-  border-color: #a01b1b;
-  color: #ffffff;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-ink);
 }
 
 .confirm-title {
@@ -1797,7 +1805,7 @@ onBeforeUnmount(() => {
   font-family: 'Prompt', sans-serif;
   font-size: 15px;
   font-weight: 600;
-  color: #7f1515;
+  color: var(--danger);
 }
 
 .confirm-points {
@@ -1805,14 +1813,14 @@ onBeforeUnmount(() => {
   padding-left: 20px;
   font-size: 14px;
   line-height: 1.6;
-  color: #1e293b;
+  color: var(--ink-body);
 }
 
 .confirm-fine {
   margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.5;
-  color: #475569;
+  color: var(--ink-muted);
 }
 
 .confirm-actions {
@@ -1824,7 +1832,8 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .btn-danger-ghost:hover:not(:disabled) {
-    background: #fdecec;
+    background: var(--danger);
+    color: var(--on-ink);
   }
 
   .btn-danger:hover:not(:disabled) {
@@ -1920,7 +1929,7 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   border: 1px solid var(--control-line);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--paper-raised);
   color: var(--ink);
   font-family: 'Prompt', sans-serif;
   font-size: 16px;
@@ -1956,7 +1965,7 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   border: 1px solid var(--control-line);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--paper-raised);
   color: var(--ink);
   font-family: 'IBM Plex Sans Thai', 'Sarabun', sans-serif;
   font-size: 16px;
@@ -1965,8 +1974,8 @@ onBeforeUnmount(() => {
 
 .quota-input:disabled,
 .quota-year:disabled {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--paper);
+  color: var(--ink-muted);
 }
 
 .quota-unit {
@@ -2074,11 +2083,13 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .btn-ghost:hover:not(:disabled) {
-    background: var(--wash);
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-ink);
   }
 
   .btn-primary:hover:not(:disabled) {
-    background: var(--accent-deep);
+    background: var(--accent-hover);
   }
 
   .quota-toggle:hover {
@@ -2089,7 +2100,8 @@ onBeforeUnmount(() => {
 /* Reduced motion: the chevron lands on its final angle with no turn. */
 @media (prefers-reduced-motion: reduce) {
   .quota-toggle,
-  .quota-chevron {
+  .quota-chevron,
+  .btn {
     transition: none;
   }
 }

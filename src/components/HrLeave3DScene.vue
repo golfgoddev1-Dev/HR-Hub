@@ -5,7 +5,7 @@
 // Three.js is pulled in with a dynamic import() inside this component, so the
 // library becomes its own chunk and is only fetched when the page decides the
 // device can afford it. In lite mode (see src/lib/lite-mode.js) the import never
-// runs and the component draws the same indigo-to-violet gradient without a
+// runs and the component draws the same paper-to-rose gradient without a
 // canvas, so a phone still shows the whole list and every button.
 //
 // The layer is aria-hidden: it carries no information. Text, buttons and leave
@@ -17,11 +17,11 @@ import { isLiteMode } from '../lib/lite-mode.js'
 const COLOR_APPROVED = 0x34d399
 const COLOR_PENDING = 0xfbbf24
 const COLOR_REJECTED = 0xf87171
-const COLOR_CALENDAR = 0x4f46e5
-const COLOR_CALENDAR_HEAD = 0x8b5cf6
-const COLOR_DOT = 0xffffff
-const COLOR_RING = 0x8b5cf6
-const COLOR_FILL = 0x8b5cf6
+const COLOR_CALENDAR = 0x3d3937
+const COLOR_CALENDAR_HEAD = 0xc4766a
+const COLOR_DOT = 0xfaf6f4
+const COLOR_RING = 0x8a8380
+const COLOR_FILL = 0xf0dedb
 
 const PIXEL_RATIO_CAP = 1.5
 const CARD_COUNT = 8
@@ -224,7 +224,7 @@ function buildCalendar(THREE) {
   // A soft contact shadow so the tile sits on the background, not in front of it.
   const shadowGeometry = new THREE.CircleGeometry(1.15, 40)
   const shadowMaterial = new THREE.MeshBasicMaterial({
-    color: 0x1e1b4b,
+    color: 0x212121,
     transparent: true,
     opacity: 0.08,
   })
@@ -387,15 +387,11 @@ onBeforeUnmount(dispose)
   width: 100%;
   height: 132px;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 18px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 20px;
   background:
-    radial-gradient(120% 160% at 8% 0%, rgba(139, 92, 246, 0.2) 0%, rgba(139, 92, 246, 0) 58%),
-    radial-gradient(110% 150% at 100% 110%, rgba(79, 70, 229, 0.16) 0%, rgba(79, 70, 229, 0) 60%),
-    linear-gradient(135deg, #eef2ff 0%, #e4e9ff 46%, #ede9fe 100%);
-  box-shadow:
-    0 1px 2px rgba(30, 27, 75, 0.05),
-    0 12px 28px rgba(30, 27, 75, 0.06);
+    linear-gradient(135deg, var(--paper-raised) 0%, var(--scene) 60%, #e6c9c4 100%);
+  box-shadow: var(--paper-shadow);
 }
 
 @media (min-width: 600px) {
@@ -420,6 +416,6 @@ onBeforeUnmount(dispose)
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(70% 90% at 84% 90%, rgba(139, 92, 246, 0.12), transparent 72%);
+  background: radial-gradient(70% 90% at 84% 90%, rgba(196, 118, 106, 0.14), transparent 72%);
 }
 </style>

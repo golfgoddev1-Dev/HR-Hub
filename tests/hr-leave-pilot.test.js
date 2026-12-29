@@ -18,6 +18,8 @@ const PAGE_SOURCE = readSource('src/pages/HrLeaveRequestsPage.vue')
 const PAGE_STYLES = [...PAGE_SOURCE.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
   .map((match) => match[1])
   .join('\n')
+// The page has no glass of its own: tint and blur are the shared tokens.
+const SHARED = readSource('src/styles.css')
 const CSS = PAGE_STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
 
 // --- colour maths ----------------------------------------------------------
@@ -64,19 +66,18 @@ function over(top, bottom) {
   }
 }
 
-// The darkest object the app background can draw: the indigo-800 card in
-// src/lib/background-scene.js CARD_TINTS. A glass tint leaves the rest of it
-// showing, so this is the worst pixel a panel can put behind its text.
-const SCENE_DARKEST = parseColor('#3730a3')
+// The darkest courtyard pixel measured in Chrome is rgb(168, 83, 73); this is
+// darker still, so a panel that passes here passes everywhere.
+const SCENE_DARKEST = parseColor('#8c4e45')
 
 function tintAlpha(token) {
-  const match = new RegExp(`${token}:\\s*rgba\\(255,\\s*255,\\s*255,\\s*([\\d.]+)\\)`).exec(PAGE_STYLES)
-  if (!match) throw new Error(`${token} is not declared as a translucent white tint`)
+  const match = new RegExp(`${token}:\\s*rgba\\(241,\\s*237,\\s*235,\\s*([\\d.]+)\\)`).exec(SHARED)
+  if (!match) throw new Error(`${token} is not declared as a translucent paper tint`)
   return Number(match[1])
 }
 
 function panelBackdrop(token) {
-  return over({ ...parseColor('#ffffff'), a: tintAlpha(token) }, SCENE_DARKEST)
+  return over({ ...parseColor('#f1edeb'), a: tintAlpha(token) }, SCENE_DARKEST)
 }
 
 function blockAfter(selector) {
@@ -94,25 +95,24 @@ function blockAfter(selector) {
   return ''
 }
 
-const GLASS = tintAlpha('--leave-glass')
-const GLASS_STRONG = tintAlpha('--leave-glass-strong')
-const PANEL = panelBackdrop('--leave-glass')
-const DIALOG = panelBackdrop('--leave-glass-strong')
+const PANEL = panelBackdrop('--paper-glass-strong')
+// The dialog is an opaque sheet of paper.
+const DIALOG = parseColor('#f1edeb')
 
 // Every ink the page puts on glass, against the worst-case backdrop. Large text
 // could pass at 3:1, but every pair here is held to 4.5:1.
 const TEXT_PAIRS = [
-  ['หัวข้อหน้า #1e1b4b', '#1e1b4b', PANEL],
-  ['ชื่อพนักงาน #1e1b4b', '#1e1b4b', PANEL],
-  ['ข้อความรอง #475569', '#475569', PANEL],
-  ['ตัวเลขสรุป #1e1b4b', '#1e1b4b', PANEL],
-  ['ลิงก์และไอคอนหลัก #4f46e5', '#4f46e5', PANEL],
-  ['แท็กคีย์ย้อนหลัง #4338ca', '#4338ca', PANEL],
-  ['ป้ายหน้า #4338ca', '#4338ca', PANEL],
-  ['คำเตือน #92400e', '#92400e', PANEL],
-  ['ข้อผิดพลาด #b91c1c', '#b91c1c', PANEL],
-  ['ไดอะล็อก #1e1b4b', '#1e1b4b', DIALOG],
-  ['ไดอะล็อกข้อความรอง #475569', '#475569', DIALOG],
+  ['หัวข้อหน้า #212121', '#212121', PANEL],
+  ['ชื่อพนักงาน #212121', '#212121', PANEL],
+  ['ข้อความรอง #5f5a58', '#5f5a58', PANEL],
+  ['ตัวเลขสรุป #212121', '#212121', PANEL],
+  ['ลิงก์และไอคอนหลัก #212121', '#212121', PANEL],
+  ['แท็กคีย์ย้อนหลัง #212121', '#212121', PANEL],
+  ['ป้ายหน้า #212121', '#212121', PANEL],
+  ['คำเตือน #8a4b06', '#8a4b06', PANEL],
+  ['ข้อผิดพลาด #a01b1b', '#a01b1b', PANEL],
+  ['ไดอะล็อก #212121', '#212121', DIALOG],
+  ['ไดอะล็อกข้อความรอง #5f5a58', '#5f5a58', DIALOG],
 ]
 
 // Status badges carry their own opaque background, so they are checked as they
@@ -271,43 +271,20 @@ describe('contrast maths', () => {
 })
 
 describe('glass budget', () => {
-  it('keeps every panel tint between 0.86 and 0.90', () => {
-    for (const alpha of [GLASS, GLASS_STRONG]) {
-      expect(alpha).toBeGreaterThanOrEqual(0.86)
-      expect(alpha).toBeLessThanOrEqual(0.9)
-    }
-
-    // The static tier raises the tint, but only inside the same band.
-    const staticBlock = blockAfter(":root[data-bg-tier='static']")
-    const staticTints = [...staticBlock.matchAll(/rgba\(255,\s*255,\s*255,\s*([\d.]+)\)/g)].map(
-      (match) => Number(match[1])
-    )
-    expect(staticTints.length).toBeGreaterThanOrEqual(2)
-    for (const alpha of staticTints) {
-      expect(alpha).toBeGreaterThanOrEqual(0.86)
-      expect(alpha).toBeLessThanOrEqual(0.9)
-    }
+  it('uses the stronger paper tint this dense page needs', () => {
+    expect(tintAlpha('--paper-glass-strong')).toBeGreaterThanOrEqual(0.95)
   })
 
-  it('follows the background tier: 14-18px at high, 8px at medium and low, none at static', () => {
-    const high = Number(/--leave-glass-blur:\s*(\d+)px/.exec(PAGE_STYLES)[1])
-    expect(high).toBeGreaterThanOrEqual(14)
-    expect(high).toBeLessThanOrEqual(18)
-
-    const reduced = blockAfter(":root[data-bg-tier='medium']")
-    expect(reduced).toContain('--leave-glass-blur: 8px')
-    expect(blockAfter(":root[data-bg-tier='low']").length).toBeGreaterThan(0)
-    expect(PAGE_SOURCE).toContain(":root[data-bg-tier='low'] {")
-    expect(PAGE_SOURCE.match(/--leave-glass-blur: 8px/g).length).toBe(1)
-    expect(blockAfter(":root[data-bg-tier='static']")).toContain('--leave-glass-filter: none')
+  it('declares no glass of its own, so the shared tier tokens drive it', () => {
+    expect(PAGE_SOURCE).not.toContain(':root')
+    expect(SHARED).toMatch(/:root\[data-bg-tier='static'\][^}]*--glass-filter: none/)
   })
 
   it('frosts every text panel with the shared recipe', () => {
     const recipe = blockAfter('.masthead,\n.filter-deck,\n.results,\n.detail')
-    expect(recipe).toContain('background-color: var(--leave-glass)')
-    expect(recipe).toContain('backdrop-filter: var(--leave-glass-filter)')
-    expect(recipe).toContain('-webkit-backdrop-filter: var(--leave-glass-filter)')
-    expect(PAGE_SOURCE).toContain('backdrop-filter: var(--leave-glass-filter)')
+    expect(recipe).toContain('background-color: var(--paper-glass-strong)')
+    expect(recipe).toContain('  backdrop-filter: var(--glass-filter)')
+    expect(recipe).toContain('-webkit-backdrop-filter: var(--glass-filter)')
   })
 })
 
@@ -355,16 +332,14 @@ describe('worst-case contrast on glass', () => {
     expect(PAGE_SOURCE).toContain('.badge-rejected { background: #fdecec; color: #a01b1b; }')
   })
 
-  it('holds the control boundary at 3:1 against the glass', () => {
-    // --leave-line is indigo-900 at 58%, painted over the glass panel.
-    const line = over(parseColor('rgba(30, 27, 75, 0.58)'), PANEL)
-    const ratio = contrast(line, PANEL)
+  it('holds the control boundary at 3:1 against the opaque field fill', () => {
+    const ratio = contrast(parseColor('#8a8380'), parseColor('#faf6f4'))
     expect(ratio, `control boundary: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
   })
 
   it('keeps the worst ink above 4.5:1 with margin at the measured tint', () => {
-    // Reported figure: slate-600 is the lightest ink on the panels.
-    const ratio = contrast(parseColor('#475569'), PANEL)
+    // Reported figure: --ink-muted is the lightest ink on the panels.
+    const ratio = contrast(parseColor('#5f5a58'), PANEL)
     expect(ratio).toBeGreaterThanOrEqual(5)
     expect(ratio).toBeLessThan(9)
   })
