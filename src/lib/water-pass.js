@@ -1,40 +1,33 @@
-// The water of the high tier: the courtyard is drawn a second time from under the
-// surface at half size, and the water shows that picture through moving ripples.
-// The pointer stirs it: a short trail of pushes curls the surface and dies away.
+// The water of the lit tiers: the courtyard is drawn a second time from under the
+// surface at half size, and the water shows that picture through fine wind ripples.
+// The pointer drags the surface itself along (src/lib/water-flow.js).
 import { HalfFloatType, Matrix4, PerspectiveCamera, Plane, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
-import { WATER_Y } from './background-scene.js'
+import { WATER_Y, follow } from './background-scene.js'
+import { FLOW_SIZE, createFlow } from './water-flow.js'
 
-const STIRS = 12
-
+// Three sizes of the same painted ripples drift over each other, so no pattern repeats.
+// They are long across and short in depth, the way wind leaves them.
 const RIPPLES = `
-float waterWave(vec2 p) {
-  return sin(p.x * 0.7 + uWaterTime * 0.55) * 0.5
-    + sin(p.y * 2.3 - uWaterTime * 0.8 + sin(p.x * 0.45) * 1.7) * 0.6
-    + sin(p.y * 5.1 + p.x * 1.1 + uWaterTime * 1.15) * 0.28
-    + sin(p.y * 9.7 - p.x * 2.3 - uWaterTime * 1.7) * 0.13;
+vec2 waterSlope(vec2 p) {
+  float t = uWaterTime;
+  return (texture2D(uRipples, p * vec2(0.021, 0.062) + t * vec2(0.0045, 0.0075)).xy - 0.5)
+    + (texture2D(uRipples, p * vec2(0.057, 0.173) + t * vec2(-0.0085, 0.013)).xy - 0.5) * 0.8
+    + (texture2D(uRipples, p * vec2(0.151, 0.447) + t * vec2(0.021, -0.027)).xy - 0.5) * 0.55;
 }
-// Each push drags the water along and leaves a curl on either side of its path.
-vec2 waterStir(vec2 p, float reach) {
-  vec2 drag = vec2(0.0);
-  float tight = 1.0 / (0.35 + reach * reach * 0.0075);
-  for (int i = 0; i < ${STIRS}; i++) {
-    vec2 d = p - uStir[i].xy;
-    vec2 v = uStir[i].zw;
-    float near = exp(-dot(d, d) * tight);
-    drag += (v + vec2(-d.y, d.x) * (v.x * d.y - v.y * d.x) * tight * 1.6) * near;
-  }
-  return drag;
+// How far the pointer has carried the water here, in world units.
+vec2 waterCarried(vec2 p) {
+  return texture2D(uFlow, (p - uFlowCorner) / ${FLOW_SIZE}.0).zw * uFlowAwake;
 }
 `
 
 /** Adds the reflection to a standard material, so shadows, light and fog still apply. */
-export function createWater(material) {
+export function createWater(material, ripples) {
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
-  // x and z of a push on the water, then its direction and force.
-  const stirs = Array.from({ length: STIRS }, () => new Vector4(0, 0, 0, 0))
+  const flow = createFlow()
   const uniforms = {
+    ...flow.uniforms,
     uWaterTime: { value: 0 },
-    uStir: { value: stirs },
+    uRipples: { value: ripples },
     uReflection: { value: target.texture },
     uReflectionMatrix: { value: new Matrix4() },
   }
@@ -43,41 +36,47 @@ export function createWater(material) {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform mat4 uReflectionMatrix;
-        varying vec4 vMirror;
         varying vec3 vPool;`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
-        vPool = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vMirror = uReflectionMatrix * vec4(vPool, 1.0);`)
+        vPool = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uWaterTime;
+        uniform sampler2D uRipples;
         uniform sampler2D uReflection;
-        uniform vec4 uStir[${STIRS}];
-        varying vec4 vMirror;
+        uniform mat4 uReflectionMatrix;
+        uniform sampler2D uFlow;
+        uniform vec2 uFlowCorner;
+        uniform float uFlowAwake;
         varying vec3 vPool;
         ${RIPPLES}`)
       .replace('#include <opaque_fragment>', `
         vec3 toEye = cameraPosition - vPool;
         float reach = length(toEye);
-        vec2 drag = waterStir(vPool.xz, reach);
-        vec2 pool = vPool.xz - drag * 1.5;
-        float wave = waterWave(pool);
-        vec2 slope = vec2(waterWave(pool + vec2(0.12, 0.0)), waterWave(pool + vec2(0.0, 0.12))) - wave;
+        vec2 carried = waterCarried(vPool.xz);
+        vec2 slope = waterSlope(vPool.xz - carried);
         // Far ripples are thinner than a pixel: they calm down instead of flickering.
-        float calm = 1.0 / (1.0 + reach * 0.09);
-        vec2 mirror = vMirror.xy / vMirror.w + slope * vec2(0.09, 0.16) * calm + drag * vec2(-0.05, 0.05);
-        vec3 image = texture2D(uReflection, clamp(mirror, 0.002, 0.998)).rgb;
+        float calm = 1.0 / (1.0 + reach * 0.05);
+        // A swell rises where the water is carried furthest; its sides catch or lose the light.
+        float swell = length(carried);
+        vec2 bank = vec2(length(waterCarried(vPool.xz + vec2(0.24, 0.0))), length(waterCarried(vPool.xz + vec2(0.0, 0.24)))) - swell;
+        // The mirrored picture is dragged along with the water.
+        vec4 seen = uReflectionMatrix * vec4(vPool.x - carried.x * 0.8, vPool.y, vPool.z - carried.y * 0.8, 1.0);
+        vec2 mirror = seen.xy / seen.w + slope * vec2(0.07, 0.2) * calm + bank * vec2(0.06, 0.1);
+        // Rough water stretches what it mirrors towards the eye.
+        vec2 smear = vec2(0.0, 0.0065);
+        vec3 image = (texture2D(uReflection, clamp(mirror, 0.002, 0.998)).rgb * 2.0
+          + texture2D(uReflection, clamp(mirror + smear, 0.002, 0.998)).rgb
+          + texture2D(uReflection, clamp(mirror - smear, 0.002, 0.998)).rgb) * 0.25;
         float glance = 1.0 - clamp(toEye.y / reach, 0.0, 1.0);
         float strength = mix(0.34, 0.86, glance * glance);
         outgoingLight = mix(outgoingLight, image, strength);
-        // Sky caught on the crests.
-        float crest = smoothstep(0.72, 1.15, wave) * calm;
-        outgoingLight += vec3(1.0, 0.93, 0.98) * crest * 0.16;
-        // Stirred water folds into bright silk.
-        float churn = min(1.0, length(drag) * 1.1);
-        float fold = 0.5 + 0.5 * sin(pool.x * 1.7 + pool.y * 2.9 + wave * 1.3);
-        outgoingLight += vec3(1.0, 0.94, 1.0) * churn * smoothstep(0.45, 1.0, fold) * 0.5;
+        // Deep water keeps some of the light; each ripple shows a bright side and a dark one.
+        outgoingLight *= vec3(0.9, 0.85, 0.9) * (1.0 - smoothstep(0.04, 0.32, -slope.y) * calm * 0.22);
+        outgoingLight += vec3(1.0, 0.92, 0.97) * smoothstep(0.05, 0.36, slope.y) * calm * 0.2;
+        float lit = dot(bank, vec2(-0.55, 0.85)) * 4.0;
+        outgoingLight += vec3(1.0, 0.95, 0.99) * (smoothstep(0.0, 1.0, lit) * 0.5 + min(swell, 1.0) * 0.1);
+        outgoingLight *= 1.0 - smoothstep(0.0, 1.0, -lit) * 0.3;
         #include <opaque_fragment>`)
   }
 
@@ -93,14 +92,14 @@ export function createWater(material) {
   const size = new Vector2()
 
   const ray = new Vector3()
-  const from = { x: 0, y: 0, age: Infinity }
-  let slot = 0
+  // Where the hand is on the screen: it trails the pointer a little, so a stroke is a curve.
+  const hand = { x: 0, y: 0, vx: 0, vy: 0, on: false }
 
   /** Where a screen point (-1..1, y down) meets the water, or null for the sky and the far end. */
   function hit(view, x, y) {
     ray.set(x, -y, 0.5).unproject(view).sub(view.position)
     const far = (WATER_Y - view.position.y) / ray.y
-    if (!(far > 0) || ray.length() * far > 45) return null
+    if (!(far > 0) || ray.length() * far > 26) return null
     return { x: view.position.x + ray.x * far, z: view.position.z + ray.z * far }
   }
 
@@ -110,37 +109,36 @@ export function createWater(material) {
       renderer.setRenderTarget(target)
       const ready = renderer.compileAsync(scene, view)
       renderer.setRenderTarget(null)
-      return ready
+      return Promise.all([ready, flow.prepare(renderer)])
     },
     /**
-     * Pushes the water along a stroke of the pointer (targetX, targetY). The stroke is
-     * measured on the screen, so a camera that drifts or flies never stirs by itself.
+     * Drags the water along the pointer's path (targetX, targetY). The stroke is measured
+     * on the screen, so a camera that drifts or flies never stirs by itself. Returns it.
      */
     stir(view, pointer, tick) {
-      const fade = Math.exp(-tick / 0.5)
-      for (const push of stirs) {
-        push.z *= fade
-        push.w *= fade
+      if (!hand.on || !pointer.inside) {
+        // The pointer appears or leaves: nothing has crossed the water yet.
+        Object.assign(hand, { x: pointer.targetX, y: pointer.targetY, vx: 0, vy: 0, on: pointer.inside })
+        return null
       }
-      const { targetX: x, targetY: y } = pointer
-      const moved = Math.hypot(x - from.x, y - from.y)
-      from.age += tick
-      // Too short a stroke waits to grow; a slow one, or a jump, is no stroke at all.
-      if (moved < 0.03 && from.age < 0.12) return
-      const stroke = moved >= 0.03 && moved < 0.7 && from.age < 0.2
-      const start = stroke ? hit(view, from.x, from.y) : null
-      const end = start && hit(view, x, y)
-      Object.assign(from, { x, y, age: 0 })
-      if (!end) return
-      const dx = end.x - start.x
-      const dz = end.z - start.z
-      const length = Math.hypot(dx, dz)
-      if (!(length > 0)) return
-      const force = Math.min(1, length * 0.9) / length
-      slot = (slot + 1) % STIRS
-      stirs[slot].set(end.x, end.z, dx * force, dz * force)
+      const { x, y } = hand
+      follow(hand, 'x', 'vx', pointer.targetX, 22, tick)
+      follow(hand, 'y', 'vy', pointer.targetY, 22, tick)
+      if (Math.hypot(hand.x - x, hand.y - y) < 0.0008) return null
+      const from = hit(view, x, y)
+      const to = from && hit(view, hand.x, hand.y)
+      if (!to) return null
+      const dx = (to.x - from.x) / tick
+      // A small step up the screen is a long way over the water: only part of it counts.
+      const dz = ((to.z - from.z) / tick) * 0.3
+      // Water gives way less and less to a faster hand.
+      const slip = 0.6 / (1 + Math.hypot(dx, dz) * 0.13)
+      const reach = Math.hypot(to.x - view.position.x, WATER_Y - view.position.y, to.z - view.position.z)
+      const stroke = { from, to, dx: dx * slip, dz: dz * slip, radius: 0.24 + reach * 0.036 }
+      flow.push(stroke)
+      return stroke
     },
-    render(renderer, scene, view, mesh, time) {
+    render(renderer, scene, view, mesh, time, tick) {
       renderer.getDrawingBufferSize(size)
       const width = Math.max(1, Math.round(size.x / 2))
       const height = Math.max(1, Math.round(size.y / 2))
@@ -150,6 +148,7 @@ export function createWater(material) {
       view.updateMatrixWorld()
       position.setFromMatrixPosition(view.matrixWorld)
       view.getWorldDirection(forward)
+      flow.step(renderer, position, forward, tick)
       eye.position.set(position.x, 2 * WATER_Y - position.y, position.z)
       eye.up.set(0, 1, 0).applyQuaternion(view.quaternion)
       eye.up.y *= -1
@@ -179,6 +178,7 @@ export function createWater(material) {
     },
     dispose() {
       target.dispose()
+      flow.dispose()
     },
   }
 }

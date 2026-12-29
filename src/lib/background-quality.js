@@ -12,14 +12,17 @@
 // of point sprites. `glassBlur` is the CSS cost the panels may spend at that
 // tier, so a mid or low device pays less for the frosting than for the scene.
 //
-// - high:   up to 120 objects, up to 300 particles, pixel ratio 1.5, 60 fps
-// - medium: up to 60 objects, up to 120 particles, pixel ratio 1.0, 30 fps
-// - low:    up to 24 objects, up to 40 particles, pixel ratio 0.75, 24 fps
+// - high:   up to 120 objects, up to 300 particles, pixel ratio 1.5, screen rate
+// - medium: up to 60 objects, up to 120 particles, pixel ratio 1.0, screen rate
+// - low:    up to 24 objects, up to 40 particles, pixel ratio 0.75, 30 fps
 // - static: no WebGL at all, the CSS gradient only, no glass blur
 //
 // High and medium cast sun shadows and reflect the courtyard in the water
-// (src/lib/water-pass.js); medium redraws its shadows only now and then. Only high adds the lens (src/lib/lens-pass.js). The camera follows the
-// mouse on every tier that draws. The benchmark drops a device that cannot keep up.
+// (src/lib/water-pass.js); medium redraws its shadows only now
+// and then. Only high adds the lens (src/lib/lens-pass.js). The camera follows the mouse on
+// every tier that draws. The benchmark drops a device that cannot keep up.
+// targetFps sits between the steps of real screens: a limit of exactly 60 dropped every
+// third frame of a 60 Hz screen. 95 draws all of 60 and 90 Hz, 60 at 120 Hz and 72 at 144 Hz; 32 draws 30.
 export const QUALITY_TIERS = Object.freeze({
   high: Object.freeze({
     name: 'high',
@@ -37,7 +40,7 @@ export const QUALITY_TIERS = Object.freeze({
     butterflyCount: 2,
     particleCount: 260,
     pixelRatioCap: 1.5,
-    targetFps: 60,
+    targetFps: 95,
     shadows: true,
     postProcessing: true,
     material: 'standard',
@@ -60,7 +63,7 @@ export const QUALITY_TIERS = Object.freeze({
     butterflyCount: 1,
     particleCount: 120,
     pixelRatioCap: 1,
-    targetFps: 30,
+    targetFps: 95,
     shadows: true,
     postProcessing: false,
     material: 'lambert',
@@ -83,7 +86,7 @@ export const QUALITY_TIERS = Object.freeze({
     butterflyCount: 0,
     particleCount: 32,
     pixelRatioCap: 0.75,
-    targetFps: 24,
+    targetFps: 32,
     shadows: false,
     postProcessing: false,
     material: 'basic',

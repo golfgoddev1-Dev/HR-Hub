@@ -312,7 +312,8 @@ export function layoutButterflies(plan, state, out) {
 
 /** Dust drifts up and wraps at the edge of the field, in place. */
 export function driftDust(plan, state) {
-  const { time, field } = state
+  const { time, field, tick = 1 / 60 } = state
+  const pace = tick * 45
   const positions = plan.dust.positions
   const seeds = plan.dust.seeds
   const halfWidth = field.width / 2
@@ -321,9 +322,9 @@ export function driftDust(plan, state) {
   for (let index = 0; index < plan.dust.count; index += 1) {
     const at = index * 3
     const speed = 0.16 + seeds[index] * 0.34
-    positions[at + 1] += speed * 0.024
+    positions[at + 1] += speed * 0.024 * pace
     if (positions[at + 1] > halfHeight + 1) positions[at + 1] = -halfHeight - 1
-    positions[at] += Math.sin(time * 0.6 + seeds[index] * 6.28) * 0.007
+    positions[at] += Math.sin(time * 0.6 + seeds[index] * 6.28) * 0.007 * pace
     if (positions[at] > halfWidth + 1) positions[at] = -halfWidth - 1
     if (positions[at] < -halfWidth - 1) positions[at] = halfWidth + 1
   }
@@ -440,6 +441,15 @@ export function stepFlight(flight, step) {
   }
   if (flight.t === 1) flight.live = [...flight.to]
   return Math.sin(Math.PI * flight.t) ** 2
+}
+
+/** Eases one value of `state` onto a goal like a damped spring: soft start, soft stop, at any frame rate. */
+export function follow(state, value, velocity, goal, stiffness, step) {
+  const off = state[value] - goal
+  const pull = (state[velocity] + stiffness * off) * step
+  const fade = Math.exp(-stiffness * step)
+  state[velocity] = (state[velocity] - stiffness * pull) * fade
+  state[value] = goal + (off + pull) * fade
 }
 
 /** The live shot plus a slow drift and a lean towards the pointer. */

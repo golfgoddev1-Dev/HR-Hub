@@ -6,8 +6,11 @@ import {
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
+  DataTexture,
   EquirectangularReflectionMapping,
   IcosahedronGeometry,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Matrix4,
   Quaternion,
   RepeatWrapping,
@@ -112,6 +115,37 @@ export function plasterTexture() {
   // Wall geometry carries world units as uv: one tile is six units wide.
   texture.repeat.set(1 / 6, 1 / 6)
   texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+/** Wind on water: how the surface leans, across in red and in depth in green. It tiles. */
+export function rippleTexture() {
+  const size = 128
+  const heights = new Float32Array(size * size)
+  for (let at = 0; at < heights.length; at += 1) {
+    const x = (at % size) / size
+    const y = Math.floor(at / size) / size
+    for (const [cells, share] of [[5, 1], [11, 0.5], [23, 0.25]]) {
+      heights[at] += tileNoise(x * cells, y * cells, cells, cells * 7) * share
+    }
+  }
+  const lean = (from, to) => Math.max(0, Math.min(255, 127.5 + (heights[to] - heights[from]) * 620))
+  const data = new Uint8Array(size * size * 4)
+  for (let at = 0; at < heights.length; at += 1) {
+    const row = at - (at % size)
+    data[at * 4] = lean(at, row + ((at + 1) % size))
+    data[at * 4 + 1] = lean(at, (at + size) % heights.length)
+    data[at * 4 + 3] = 255
+  }
+  const texture = new DataTexture(data, size, size)
+  Object.assign(texture, {
+    wrapS: RepeatWrapping,
+    wrapT: RepeatWrapping,
+    magFilter: LinearFilter,
+    minFilter: LinearMipmapLinearFilter,
+    generateMipmaps: true,
+    needsUpdate: true,
+  })
   return texture
 }
 

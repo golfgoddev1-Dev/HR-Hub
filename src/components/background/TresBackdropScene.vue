@@ -45,6 +45,7 @@ import {
   courtyardHalf,
   createFlight,
   driftDust,
+  follow,
   hexToRgb,
   layoutButterflies,
   layoutPearls,
@@ -56,7 +57,7 @@ import {
   tintWater,
 } from '../../lib/background-scene.js'
 import { createLens, createPlainLens } from '../../lib/lens-pass.js'
-import { gritTexture, hillsideGeometry, lotusGeometry, moteTexture, padGeometry, plasterTexture, rockGeometry, skyTexture } from '../../lib/scene-surfaces.js'
+import { gritTexture, hillsideGeometry, lotusGeometry, moteTexture, padGeometry, plasterTexture, rippleTexture, rockGeometry, skyTexture } from '../../lib/scene-surfaces.js'
 import { createWater } from '../../lib/water-pass.js'
 
 const props = defineProps({
@@ -157,7 +158,8 @@ const waterColors = new Float32Array(waterPositions.array.length)
 tintWater(waterPositions.array, waterColors)
 waterGeometry.setAttribute('color', new BufferAttribute(waterColors, 3))
 const waterMaterial = surface({ vertexColors: true }, { roughness: 0.4, metalness: 0 })
-const water = props.config.mirror ? createWater(waterMaterial) : null
+const ripples = props.config.mirror ? rippleTexture() : null
+const water = ripples ? createWater(waterMaterial, ripples) : null
 
 // ---- Pearls and petals ------------------------------------------------------
 // A pearl's sheen is three tints blended over the sphere, so it needs no
@@ -251,7 +253,7 @@ const flight = createFlight(props.shot)
 let landed = true
 let planted = false
 let speed = SCENE_MOODS[props.mood].speed
-const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 }
+const pointer = { x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0, inside: false }
 const pearlSlots = []
 const petalSlots = []
 const wingSlots = []
@@ -262,6 +264,7 @@ dummy.add(hinge)
 
 let elapsed = 0
 let clock = 0
+let tick = 1 / 60
 let frame = 0
 let primed = false
 
@@ -383,7 +386,7 @@ if (lens) {
     if (compiled === 'ready') {
       // Only the pearls move among the things that cast a shadow, and they move slowly.
       if (frame % (rich ? 6 : 300) === 0) renderer.shadowMap.needsUpdate = true
-      if (water && waterRef.value) water.render(renderer, scene.value, camera.value, waterRef.value, clock)
+      if (water && waterRef.value) water.render(renderer, scene.value, camera.value, waterRef.value, clock, tick)
       lens.render(renderer, scene.value, camera.value, clock, rush)
     }
     done()
@@ -396,7 +399,7 @@ onMounted(() => {
   window.addEventListener('orientationchange', measure)
   if (props.config.mouseParallax && typeof window !== 'undefined') {
     window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('pointerleave', onPointerLeave)
+    document.documentElement.addEventListener('pointerleave', onPointerLeave)
   }
 })
 
@@ -405,11 +408,14 @@ function onPointerMove(event) {
   if (event.pointerType === 'touch') return
   const width = window.innerWidth || 1
   const height = window.innerHeight || 1
+  pointer.inside = true
   pointer.targetX = ((event.clientX ?? 0) / width) * 2 - 1
   pointer.targetY = ((event.clientY ?? 0) / height) * 2 - 1
 }
 
-function onPointerLeave() {
+function onPointerLeave(event) {
+  if (event.pointerType === 'touch') return
+  pointer.inside = false
   pointer.targetX = 0
   pointer.targetY = 0
 }
@@ -418,7 +424,8 @@ const stopLoop = onBeforeRender((context) => {
   // TresJS reports delta in seconds; guard a millisecond clock just in case.
   const raw = Number(context?.delta) || 0
   const step = raw > 0.5 ? raw / 1000 : raw
-  const tick = step > 0 && step < 1 ? step : 1 / 60
+  // After a hitch the camera goes on from where it was instead of jumping ahead.
+  tick = step > 0 && step < 1 ? Math.min(step, 1 / 20) : 1 / 60
   clock += tick
   rush = stepFlight(flight, tick)
   if (!landed && flight.t >= FLIGHT_LANDED) {
@@ -432,10 +439,9 @@ const stopLoop = onBeforeRender((context) => {
   if (!primed) return
   if (!planted) plant()
 
-  const ease = Math.min(1, tick * 2.4)
   const before = { x: pointer.x, y: pointer.y }
-  pointer.x += (pointer.targetX - pointer.x) * ease
-  pointer.y += (pointer.targetY - pointer.y) * ease
+  follow(pointer, 'x', 'vx', pointer.targetX, 4.2, tick)
+  follow(pointer, 'y', 'vy', pointer.targetY, 4.2, tick)
   frame += 1
   lens?.smear(
     pointer.x / 2 + 0.5,
@@ -444,7 +450,7 @@ const stopLoop = onBeforeRender((context) => {
     (before.y - pointer.y) / 2
   )
 
-  const state = { time: elapsed, elapsed, field, pointer, half: court.value.half, fit: court.value.fit }
+  const state = { time: elapsed, elapsed, tick, field, pointer, half: court.value.half, fit: court.value.fit }
 
   if (cameraRef.value) {
     cameraDrift(
@@ -481,12 +487,13 @@ onBeforeUnmount(() => {
   mote?.dispose()
   grit?.dispose()
   turf?.dispose()
+  ripples?.dispose()
   water?.dispose()
   lens?.dispose()
   window.removeEventListener('resize', measure)
   window.removeEventListener('orientationchange', measure)
   window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerleave', onPointerLeave)
+  document.documentElement.removeEventListener('pointerleave', onPointerLeave)
 })
 </script>
 

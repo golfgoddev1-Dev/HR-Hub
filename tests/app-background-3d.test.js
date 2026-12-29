@@ -39,6 +39,7 @@ import {
   archedWall,
   LOOK,
   cameraDrift,
+  follow,
   courtyardHalf,
   driftDust,
   createFlight,
@@ -54,6 +55,7 @@ import {
   stepFlight,
 } from '../src/lib/background-scene.js'
 import { PerspectiveCamera, ShaderLib } from 'three'
+import { createFlow } from '../src/lib/water-flow.js'
 import { createWater } from '../src/lib/water-pass.js'
 import { countUp, fadeRoute, installUiMotion } from '../src/lib/motion.js'
 import AppBackground3D from '../src/components/AppBackground3D.vue'
@@ -409,37 +411,87 @@ describe('the TresJS scene plan', () => {
     expect(look(-1, 0)).toBeLessThan(-LOOK.yaw * 0.8)
   })
 
-  it('stirs the water only for a real stroke across it, and lets it settle', () => {
+  it('eases like a spring: soft start, no overshoot, the same at any frame rate', () => {
+    const run = (rate) => {
+      const at = { x: 0, v: 0 }
+      const path = []
+      for (let frame = 0; frame < rate; frame += 1) {
+        follow(at, 'x', 'v', 1, 4.2, 1 / rate)
+        path.push(at.x)
+      }
+      return path
+    }
+    const path = run(60)
+    expect(path[0]).toBeLessThan(path[1] - path[0])
+    expect(Math.max(...path)).toBeLessThan(1)
+    expect(path.at(-1)).toBeGreaterThan(0.9)
+    expect(run(144).at(-1)).toBeCloseTo(path.at(-1), 6)
+  })
+
+  it('simulates the water only while it moves, and never reads what it is drawing', () => {
+    const flow = createFlow()
+    let into = null
+    let draws = 0
+    const renderer = {
+      setRenderTarget: (target) => (into = target),
+      render(screen) {
+        draws += 1
+        const { uField, uPressure } = screen.children[0].material.uniforms
+        expect(uField.value).not.toBe(into.texture)
+        if (screen.children[0].material.uniforms.uTick === undefined) expect(uPressure.value).not.toBe(into.texture)
+      },
+    }
+    const step = () => flow.step(renderer, { x: 0, z: 10 }, { x: 0, z: -1 }, 0.05)
+    step()
+    expect(draws).toBe(0)
+    flow.push({ from: { x: 0, z: 0 }, to: { x: 1, z: 0 }, dx: 2, dz: 0, radius: 1 })
+    step()
+    expect(draws).toBe(10)
+    expect(into).toBeNull()
+    expect(flow.uniforms.uFlowAwake.value).toBe(1)
+    for (let frame = 0; frame < 160; frame += 1) step()
+    expect(flow.uniforms.uFlowAwake.value).toBe(0)
+    const asleep = draws
+    step()
+    expect(draws).toBe(asleep)
+    flow.dispose()
+  })
+
+  it('drags the water only where the pointer crosses it', () => {
     const material = {}
-    const water = createWater(material)
+    const water = createWater(material, null)
     const { vertexShader, fragmentShader } = ShaderLib.lambert
     const shader = { uniforms: {}, vertexShader, fragmentShader }
     material.onBeforeCompile(shader)
     // Every anchor the shader edits rely on is still in three's own source.
-    expect(shader.vertexShader).toContain('vMirror = uReflectionMatrix')
-    expect(shader.fragmentShader).toContain('uniform vec4 uStir')
-    expect(shader.fragmentShader).toContain('waterStir(vPool.xz, reach)')
+    expect(shader.vertexShader).toContain('vPool = (modelMatrix')
+    expect(shader.fragmentShader).toContain('uniform sampler2D uFlow;')
+    expect(shader.fragmentShader).toContain('waterCarried(vPool.xz)')
 
-    const force = () => shader.uniforms.uStir.value.reduce((sum, push) => sum + Math.hypot(push.z, push.w), 0)
     const view = new PerspectiveCamera(55, 1.6, 0.1, 90)
     view.position.set(0, 1, 10)
     view.updateMatrixWorld()
-    const at = (x, y) => water.stir(view, { targetX: x, targetY: y }, 1 / 60)
-    // The pointer appears, then rests while the camera flies past.
+    const at = (x, y, inside = true) => water.stir(view, { targetX: x, targetY: y, inside }, 1 / 60)
+    // It appears, then rests while the camera flies past.
     for (let frame = 0; frame < 60; frame += 1) {
       view.position.x = frame * 0.2
       view.updateMatrixWorld()
-      at(0.4, 0.6)
+      expect(at(0.4, 0.6)).toBeNull()
     }
-    // Creeping along is not a stroke, and above the horizon there is no water.
-    for (let frame = 0; frame < 60; frame += 1) at(0.4 - frame * 0.001, 0.6)
-    for (const x of [-0.5, -0.3, -0.1, 0.1]) at(x, -0.6)
-    expect(force()).toBe(0)
+    // Leaving and coming back somewhere else is not a stroke either.
+    expect(at(0, 0, false)).toBeNull()
+    expect(at(-0.4, -0.6)).toBeNull()
+    // Above the horizon there is no water.
+    for (let frame = 0; frame < 20; frame += 1) expect(at(0.4, -0.6)).toBeNull()
 
-    for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) at(x, 0.6)
-    expect(force()).toBeGreaterThan(0.5)
-    for (let frame = 0; frame < 240; frame += 1) at(0.4, 0.6)
-    expect(force()).toBeLessThan(0.01)
+    at(0, 0, false)
+    at(-0.4, 0.6)
+    let stroke = null
+    for (let frame = 0; frame < 6; frame += 1) stroke = at(0.4, 0.6)
+    expect(stroke.dx).toBeGreaterThan(0.5)
+    expect(stroke.to.x).toBeGreaterThan(stroke.from.x)
+    // However fast the hand, the water keeps a natural pace.
+    expect(Math.hypot(stroke.dx, stroke.dz)).toBeLessThan(0.6 / 0.13)
     water.dispose()
   })
 
@@ -592,9 +644,9 @@ describe('the background shell', () => {
     expect(flying()).toBe(true)
     // The scene itself reports the arrival, late in the flight and not before.
     const fly = (seconds) => {
-      for (let time = 0; time < seconds; time += 0.1) {
+      for (let time = 0; time < seconds; time += 0.05) {
         try {
-          tresMock.loopHooks[0]({ delta: 0.1 })
+          tresMock.loopHooks[0]({ delta: 0.05 })
         } catch (error) {
           // A stub mesh cannot be drawn on; the flight has already moved by then.
           if (!/is not a function/.test(error.message)) throw error
@@ -918,21 +970,21 @@ describe('the GSAP motion helper', () => {
 describe('tier constants', () => {
   it('declares the three budgets and the static fallback', () => {
     // The tier budget from the brief: 120 / 60 / 24 objects, 300 / 120 / 40
-    // particles, 1.5 / 1.0 / 0.75 pixel ratio, 60 / 30 / 24 fps.
+    // particles, 1.5 / 1.0 / 0.75 pixel ratio, 95 / 95 / 32 fps limits.
     expect(QUALITY_TIERS.high.objectCount).toBe(120)
     expect(QUALITY_TIERS.high.particleCount).toBe(300 - 40)
     expect(QUALITY_TIERS.high.pixelRatioCap).toBe(1.5)
-    expect(QUALITY_TIERS.high.targetFps).toBe(60)
+    expect(QUALITY_TIERS.high.targetFps).toBe(95)
 
     expect(QUALITY_TIERS.medium.objectCount).toBe(60)
     expect(QUALITY_TIERS.medium.particleCount).toBe(120)
     expect(QUALITY_TIERS.medium.pixelRatioCap).toBe(1)
-    expect(QUALITY_TIERS.medium.targetFps).toBe(30)
+    expect(QUALITY_TIERS.medium.targetFps).toBe(95)
 
     expect(QUALITY_TIERS.low.objectCount).toBe(24)
     expect(QUALITY_TIERS.low.particleCount).toBe(32)
     expect(QUALITY_TIERS.low.pixelRatioCap).toBe(0.75)
-    expect(QUALITY_TIERS.low.targetFps).toBe(24)
+    expect(QUALITY_TIERS.low.targetFps).toBe(32)
 
     expect(QUALITY_TIERS.static.objectCount).toBe(0)
     expect(QUALITY_TIERS.static.particleCount).toBe(0)
@@ -1241,7 +1293,7 @@ describe('the scene is the visible backdrop', () => {
     // come from background-scene.js rather than from a hand-built scene graph.
     expect(SCENE_SOURCE).toContain(':args="[side < 0 ? arcadeGeometry : windowGeometry, wallMaterials]"')
     expect(SCENE_SOURCE).toContain(':args="[gateGeometry, wallMaterials]"')
-    expect(SCENE_SOURCE).toContain('water.render(renderer, scene.value, camera.value, waterRef.value, clock)')
+    expect(SCENE_SOURCE).toContain('water.render(renderer, scene.value, camera.value, waterRef.value, clock, tick)')
     expect(SCENE_SOURCE).toContain(':args="[boulderGeometry, boulderMaterial]"')
     expect(SCENE_SOURCE).toContain(':args="[flowerGeometry, flowerMaterial, plan.lotus.length]"')
     expect(SCENE_SOURCE).toContain(':args="[waterGeometry, waterMaterial]"')
@@ -1252,7 +1304,7 @@ describe('the scene is the visible backdrop', () => {
     // on unmount, and the loop hook is released by our own cleanup.
     expect(SCENE_SOURCE).toContain('stopLoop.off()')
     // Textures are not part of the scene graph, so the scene disposes its own.
-    for (const own of ['sky', 'plaster', 'grit', 'turf', 'mote', 'water', 'lens']) {
+    for (const own of ['sky', 'plaster', 'grit', 'turf', 'mote', 'ripples', 'water', 'lens']) {
       expect(SCENE_SOURCE, own).toContain(`${own}?.dispose()`)
     }
   })

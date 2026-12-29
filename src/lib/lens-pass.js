@@ -32,7 +32,10 @@ uniform vec4 uTrail[${TRAIL}];
 varying vec2 vUv;
 
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+  // No sine: at large coordinates it repeats and draws diagonal lines across the sky.
+  vec3 q = fract(p.xyx * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
 }
 
 void main() {
@@ -46,14 +49,14 @@ void main() {
   }
 
   vec2 at = 0.5 + fromCentre * (0.95 + 0.05 * edge) - push;
-  vec2 split = fromCentre * edge * (0.01 + 0.012 * uFlight) + push * 0.2;
+  vec2 split = fromCentre * edge * (0.01 + 0.012 * uFlight) + push * 0.06;
 
   vec4 middle = texture2D(uScene, at);
   vec4 warm = texture2D(uScene, at + split);
   vec4 cool = texture2D(uScene, at - split);
   gl_FragColor = vec4(warm.r, middle.g, cool.b, max(middle.a, max(warm.a, cool.a)));
   #include <colorspace_fragment>
-  float grain = hash(gl_FragCoord.xy + floor(uTime * 12.0) * 7.0) - 0.5;
+  float grain = hash(gl_FragCoord.xy + mod(floor(uTime * 24.0), 64.0) * 17.0) - 0.5;
   gl_FragColor.rgb += grain * 0.085 * gl_FragColor.a;
 }`
 

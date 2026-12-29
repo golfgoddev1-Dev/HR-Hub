@@ -103,9 +103,9 @@ particles, draw calls or shadow maps beyond it:
 
 | tier | object budget | water grid | reflection | steps | hills | rocks | lotus | pearls | petals | butterflies | particles | DPR | fps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| high | 120 | 60×40 | yes | 7 | 2 | 4 | 5 | 3 | 12 | 2 | 260 | 1.5 | 60 |
-| medium | 60 | 30×20 | yes | 5 | 2 | 2 | 3 | 2 | 8 | 1 | 120 | 1.0 | 30 |
-| low | 24 | 12×8 | no | 3 | 0 | 1 | 0 | 1 | 5 | 0 | 32 | 0.75 | 24 |
+| high | 120 | 60×40 | yes | 7 | 2 | 4 | 5 | 3 | 12 | 2 | 260 | 1.5 | 95 |
+| medium | 60 | 30×20 | yes | 5 | 2 | 2 | 3 | 2 | 8 | 1 | 120 | 1.0 | 95 |
+| low | 24 | 12×8 | no | 3 | 0 | 1 | 0 | 1 | 5 | 0 | 32 | 0.75 | 32 |
 | static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 
 A butterfly (two wings) and a lotus (pad and flower) count as two objects each. With
@@ -120,8 +120,12 @@ draws at all; `scenePlan(config).objectCount` is what the budget test checks.
   (`src/lib/lens-pass.js`) is high only.
 - **The mouse** (every tier that draws): the camera turns towards it (`LOOK`, about
   6.6° at the screen edge) and hardly steps sideways, so near and far slide together.
-  Where a stroke crosses the water, `stir()` curls it into bright folds that settle in
-  about 1.5s. Both are uniforms and one camera matrix, no extra draw call.
+  Where the pointer crosses the water, `src/lib/water-flow.js` really makes it flow: a
+  256-cell fluid simulation (10 tiny draws a frame) that sleeps while nothing stirs.
+  Everything that trails the pointer uses `follow()`, a damped spring; do not go back
+  to a plain lerp, which starts with a jerk.
+- **fps is a limit, not a goal**, and must sit between the steps of real screens: at
+  exactly 60 the loop dropped every third frame of a 60 Hz screen.
 - Sky, plaster, grit, hills, rocks and lotus are generated in `src/lib/scene-surfaces.js`; no
   image or model file is downloaded. Do not add an environment map: preparing one
   froze loading for 0.8s.
