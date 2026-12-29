@@ -451,27 +451,28 @@ onMounted(() => {
 
 <style scoped>
 .page {
-  --primary: #00203b;
-  --primary-container: #183553;
-  --secondary-container: #fc853d;
-  --secondary: #9d4400;
-  --surface: #f7f9fb;
-  --surface-lowest: #ffffff;
-  --surface-low: #f2f4f6;
-  --surface-container: #eceef0;
-  --on-surface: #191c1e;
-  --on-surface-variant: #43474d;
-  --outline-variant: #c3c6ce;
-  --error: #ba1a1a;
+  --primary: var(--ink);
+  --primary-container: var(--ink);
+  --secondary-container: var(--scene);
+  --secondary: var(--ink);
+  --surface: var(--paper);
+  --surface-lowest: var(--paper-raised);
+  --surface-low: var(--paper);
+  --surface-container: var(--paper);
+  --on-surface: var(--ink);
+  --on-surface-variant: var(--ink-muted);
+  --outline-variant: var(--edge);
+  --error: var(--danger);
 
   width: 100%;
   max-width: 100%;
   min-height: 100vh;
   overflow-x: hidden;
   padding: 20px 16px 40px;
-  background: var(--surface);
+  background: var(--scene);
+  background-image: linear-gradient(180deg, #e9d3cf 0%, #f0dedb 46%, #e6cbc4 100%);
   color: var(--on-surface);
-  font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Sarabun', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -522,7 +523,7 @@ onMounted(() => {
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--on-surface-variant);
 }
 
@@ -548,14 +549,15 @@ onMounted(() => {
 
 .meeting-eyebrow {
   margin: 0 0 6px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.8px;
   text-transform: uppercase;
-  color: #a8bdd4;
+  color: #c9c0bc;
 }
 
 .meeting-name {
+  font-family: var(--font-title);
   margin: 0;
   font-size: 20px;
   font-weight: 700;
@@ -573,14 +575,14 @@ onMounted(() => {
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--primary-container);
-  color: #d7e4f0;
+  background: rgba(250, 246, 244, 0.08);
+  color: #e4dbd7;
 }
 
 .meeting-meta__label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  color: #a8bdd4;
+  color: #c9c0bc;
 }
 
 .meeting-meta__value {
@@ -690,7 +692,7 @@ onMounted(() => {
 
 .field-hint {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--on-surface-variant);
 }
@@ -707,11 +709,22 @@ onMounted(() => {
 }
 
 .register-select :deep(.v-field__outline) {
+  --v-field-border-opacity: 1;
   color: var(--outline-variant);
 }
 
 .register-select :deep(.v-field--focused .v-field__outline) {
   color: var(--primary);
+}
+
+/* The field border is the focus ring; the inner input must not draw a second. */
+.register-select :deep(input:focus-visible) {
+  outline: none;
+}
+
+.register-select :deep(input::placeholder) {
+  color: var(--ink-muted);
+  opacity: 1;
 }
 
 .register-select :deep(.v-label) {
@@ -743,7 +756,7 @@ onMounted(() => {
 }
 
 .readout-label {
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.3px;
   text-transform: uppercase;
@@ -810,7 +823,7 @@ onMounted(() => {
 }
 
 .status-card:focus-within {
-  outline: 3px solid rgba(252, 133, 61, 0.55);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -834,19 +847,19 @@ onMounted(() => {
 }
 
 .status-dot--success {
-  background: #2f7d5d;
+  background: #1c6b3f;
 }
 
 .status-dot--grey {
-  background: #8a8f96;
+  background: var(--edge);
 }
 
 .status-dot--orange {
-  background: var(--secondary);
+  background: #b4690e;
 }
 
 .status-dot--blue {
-  background: var(--primary-container);
+  background: #3d5a80;
 }
 
 /* Shift chips */
@@ -888,7 +901,7 @@ onMounted(() => {
 }
 
 .shift-chip:focus-within {
-  outline: 3px solid rgba(252, 133, 61, 0.55);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -921,19 +934,19 @@ onMounted(() => {
 }
 
 .reason-input::placeholder {
-  color: #8a9099;
+  color: var(--ink-muted);
 }
 
 .reason-input:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(0, 32, 59, 0.12);
+  box-shadow: 0 0 0 3px rgba(33, 33, 33, 0.12);
 }
 
 .reason-count {
   margin-top: 6px;
   text-align: right;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--on-surface-variant);
 }
@@ -960,10 +973,10 @@ onMounted(() => {
   width: 100%;
   min-height: 50px;
   padding: 0 20px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--secondary-container);
-  color: var(--on-surface);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
   font-family: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -977,21 +990,22 @@ onMounted(() => {
 }
 
 .submit-btn:focus-visible {
-  outline: 3px solid rgba(0, 32, 59, 0.45);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
 .submit-btn:disabled {
-  background: var(--surface-container);
-  color: #8a9099;
+  border-color: var(--edge);
+  background: transparent;
+  color: var(--ink-muted);
   cursor: not-allowed;
 }
 
 .submit-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(25, 28, 30, 0.25);
-  border-top-color: var(--on-surface);
+  border: 2px solid var(--edge);
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -1114,23 +1128,23 @@ onMounted(() => {
   padding: 24px;
   border-radius: 20px;
   background: #ffffff;
-  color: #191c1e;
-  font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
-  box-shadow: 0 18px 40px rgba(0, 32, 59, 0.18);
+  color: var(--ink);
+  font-family: 'Sarabun', system-ui, sans-serif;
+  box-shadow: 0 18px 40px rgba(33, 33, 33, 0.18);
 }
 
 .dialog-title {
   margin: 0 0 10px;
   font-size: 18px;
   font-weight: 700;
-  color: #00203b;
+  color: var(--ink);
 }
 
 .dialog-text {
   margin: 0;
   font-size: 14px;
   line-height: 1.6;
-  color: #43474d;
+  color: var(--ink-muted);
 }
 
 .dialog-window {
@@ -1138,10 +1152,10 @@ onMounted(() => {
   margin: 12px 0 0;
   padding: 6px 12px;
   border-radius: 8px;
-  background: #f2f4f6;
+  background: var(--paper);
   font-size: 13.5px;
   font-weight: 600;
-  color: #183553;
+  color: var(--ink);
 }
 
 .dialog-actions {
@@ -1155,7 +1169,7 @@ onMounted(() => {
   padding: 0 20px;
   border: 0;
   border-radius: 12px;
-  background: #00203b;
+  background: var(--ink);
   color: #ffffff;
   font-family: inherit;
   font-size: 14.5px;
@@ -1164,7 +1178,7 @@ onMounted(() => {
 }
 
 .dialog-btn:focus-visible {
-  outline: 3px solid rgba(252, 133, 61, 0.65);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

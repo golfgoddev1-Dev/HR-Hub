@@ -64,7 +64,7 @@ async function submit() {
 </script>
 
 <template>
-    <main class="content">
+    <main class="content paper-page">
       <section class="card">
         <h1 class="title">เปลี่ยน PIN ก่อนใช้งาน</h1>
         <p class="sub">
@@ -107,7 +107,7 @@ async function submit() {
         </div>
 
         <p v-if="pin.length === 6 && !pinMatches" class="hint-error">PIN ทั้งสองช่องไม่ตรงกัน</p>
-        <p v-else class="hint">ห้ามใช้เลขซ้ำกันทั้ง 6 หลัก หรือชุดตัวเลขเรียงกัน</p>
+        <p v-else class="pin-hint">ห้ามใช้เลขซ้ำกันทั้ง 6 หลัก หรือชุดตัวเลขเรียงกัน</p>
 
         <p v-if="errorMessage" class="alert">{{ errorMessage }}</p>
 
@@ -128,23 +128,25 @@ async function submit() {
 }
 
 .card {
-  background: #ffffff;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
   padding: 24px;
 }
 
 .title {
+  font-family: var(--font-title);
   margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 700;
-  color: #12343b;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .sub {
   margin: 0 0 18px;
   font-size: 13px;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .label {
@@ -152,7 +154,7 @@ async function submit() {
   margin: 14px 0 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .field {
@@ -165,10 +167,10 @@ async function submit() {
   flex: 1;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: inherit;
   font-size: 18px;
   letter-spacing: 0.24em;
@@ -182,35 +184,38 @@ async function submit() {
   border: none;
   background: none;
   padding: 0 4px;
-  color: #10504e;
+  color: var(--ink);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.hint {
+/* Not .hint: the shell paints that class as its own glass strip. */
+.pin-hint {
   margin: 10px 0 0;
-  font-size: 12.5px;
-  color: #5c7176;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .hint-error {
   margin: 10px 0 0;
-  font-size: 12.5px;
-  color: #b3261e;
+  font-size: 13px;
+  color: var(--danger);
 }
 
 .alert {
   margin: 14px 0 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fdeceb;
-  color: #b3261e;
+  background: #fdecec;
+  color: var(--danger);
   font-size: 13px;
 }
 
-.submit {
+.card .submit {
+  min-height: 48px;
   margin-top: 18px;
+  border-radius: 999px;
 }
 </style>

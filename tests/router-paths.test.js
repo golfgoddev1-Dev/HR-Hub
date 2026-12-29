@@ -164,7 +164,7 @@ describe('change-PIN screen', () => {
   it('keeps the page content only, mounted inside the role shell', () => {
     expect(CHANGE_PIN_PAGE).not.toContain('LeaveLayout')
     expect(CHANGE_PIN_PAGE).not.toContain('<AppDock')
-    expect(CHANGE_PIN_PAGE).toContain('<main class="content">')
+    expect(CHANGE_PIN_PAGE).toContain('<main class="content paper-page">')
   })
 })
 

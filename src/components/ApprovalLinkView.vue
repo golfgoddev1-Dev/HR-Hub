@@ -263,8 +263,8 @@ onBeforeUnmount(() => {
   min-height: 100dvh;
   padding: 16px;
   box-sizing: border-box;
-  background: #f4f7f6;
-  color: #12343b;
+  background: linear-gradient(180deg, #e9d3cf 0%, #f0dedb 46%, #e6cbc4 100%);
+  color: var(--ink);
 }
 
 .card {
@@ -273,9 +273,9 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   padding: 16px;
   box-sizing: border-box;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
 }
 
 .head {
@@ -284,23 +284,25 @@ onBeforeUnmount(() => {
 
 .brand {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #10504e;
+  color: var(--ink);
 }
 
 .title {
   margin: 2px 0 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: #12343b;
+  font-family: var(--font-title);
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .hint {
   margin: 8px 0;
   font-size: 14px;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .hint.small {
@@ -312,21 +314,21 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 18px;
   border-radius: 12px;
-  background: #f6faf9;
-  border: 1px solid #e2e9e7;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
 }
 
 .notice-title {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .notice-sub {
   margin: 0;
   font-size: 14px;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .facts {
@@ -336,19 +338,19 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 12px;
   border-radius: 12px;
-  background: #f6faf9;
+  background: var(--paper-raised);
 }
 
 .fact dt {
-  font-size: 12px;
-  color: #5c7176;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 .fact dd {
   margin: 2px 0 0;
   font-size: 14px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -357,14 +359,14 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   font-size: 13px;
   font-weight: 400;
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .note {
   margin: 12px 0 0;
   font-size: 14px;
   line-height: 1.6;
-  color: #48615e;
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
@@ -395,8 +397,8 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: #10504e;
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .btn-danger {
@@ -406,9 +408,9 @@ onBeforeUnmount(() => {
 }
 
 .btn-ghost {
-  background: #ffffff;
-  color: #12343b;
-  border: 1px solid #cfdcda;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: 1px solid var(--edge);
 }
 
 .btn:disabled {
@@ -425,7 +427,7 @@ onBeforeUnmount(() => {
   margin-bottom: 6px;
   font-size: 13.5px;
   font-weight: 600;
-  color: #12343b;
+  color: var(--ink);
 }
 
 .textarea {
@@ -433,10 +435,10 @@ onBeforeUnmount(() => {
   min-height: 110px;
   padding: 10px 12px;
   box-sizing: border-box;
-  border: 1px solid #cfdcda;
+  border: 1px solid var(--edge);
   border-radius: 10px;
-  background: #f8fbfa;
-  color: #12343b;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: inherit;
   font-size: 16px;
   line-height: 1.6;

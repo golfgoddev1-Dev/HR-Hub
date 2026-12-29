@@ -101,19 +101,20 @@ async function retry() {
   padding: 24px;
   box-sizing: border-box;
   border-radius: 20px;
-  background-color: var(--glass-tint-strong);
+  background-color: var(--paper-glass-strong);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow);
-  color: #334155;
+  color: var(--ink-body);
 }
 
 h1 {
   margin: 0 0 12px;
+  font-family: var(--font-title);
   font-size: 24px;
   font-weight: 600;
-  line-height: 1.2;
-  color: #1e1b4b;
+  line-height: 1.3;
+  color: var(--ink);
 }
 
 p {
@@ -122,15 +123,14 @@ p {
   line-height: 1.55;
 }
 
-/* 44px tall with a 12px radius: the one action on the screen, in the product
-   indigo (white ink, 6.29:1). */
+/* 44px tall capsule: the one action on the screen, in ink. */
 .service-notice-retry {
   min-height: 44px;
   padding: 12px 24px;
   border: 0;
-  border-radius: 12px;
-  background: #4f46e5;
-  color: #ffffff;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: 16px;
   font-weight: 500;
   cursor: pointer;
@@ -138,12 +138,12 @@ p {
 
 @media (hover: hover) and (pointer: fine) {
   .service-notice-retry:hover {
-    background: #4338ca;
+    background: var(--ink-body);
   }
 }
 
 .service-notice-retry:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

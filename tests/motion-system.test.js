@@ -309,16 +309,11 @@ describe('no page polls', () => {
   })
 
   it('allows a steady loop only for a progress cue or the ambient backdrop', () => {
-    // Spinners, pulses, a progress sweep and the slow ambient orbs are state
+    // Spinners, pulses and a progress sweep are state
     // cues, not entrances. Nothing else may loop, and none of them carries text.
     const ALLOWED_LOOPS = new Set([
       'spin',
       'pulse',
-      'floatAmbient',
-      'readyPulseGlow',
-      'shimmerSweep',
-      // The set-pin button's own copy of the same shimmer.
-      'm-shine',
       'admin-gradient-move',
       'admin-progress-sweep',
     ])

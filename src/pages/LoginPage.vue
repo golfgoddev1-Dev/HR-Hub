@@ -106,12 +106,6 @@ async function submitLogin() {
 
 <template>
   <div class="page">
-    <!-- Ambient Background Blobs for Glass Refraction -->
-    <div class="page-ambient-bg" aria-hidden="true">
-      <div class="ambient-orb ambient-orb-1"></div>
-      <div class="ambient-orb ambient-orb-2"></div>
-      <div class="ambient-orb ambient-orb-3"></div>
-    </div>
 
     <!-- Top bar -->
     <header class="topbar">
@@ -132,8 +126,6 @@ async function submitLogin() {
         <div class="split">
           <!-- Left: brand panel -->
           <section class="brand-panel" aria-label="HR Hub">
-            <div class="blur blur-tr"></div>
-            <div class="blur blur-bl"></div>
 
             <div class="brand-body">
               <div class="brand-top">
@@ -392,62 +384,19 @@ async function submitLogin() {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  font-family: 'IBM Plex Sans', 'IBM Plex Sans Thai', sans-serif;
-  color: #0b1c30;
-  background: #f4f7fc;
+  font-family: 'Sarabun', sans-serif;
+  color: var(--ink);
+  background: var(--scene);
+  background-image: linear-gradient(180deg, #e9d3cf 0%, #f0dedb 46%, #e6cbc4 100%);
   overflow-x: hidden;
 }
 
 /* Ambient Floating Lights for Glassmorphism */
-.page-ambient-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-}
 
-.ambient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.65;
-  animation: floatAmbient 18s ease-in-out infinite alternate;
-}
 
-.ambient-orb-1 {
-  width: min(520px, 82vw);
-  height: min(520px, 82vw);
-  top: -120px;
-  right: -80px;
-  background: radial-gradient(circle, rgba(49, 107, 243, 0.22) 0%, rgba(49, 107, 243, 0) 70%);
-}
 
-.ambient-orb-2 {
-  width: min(440px, 76vw);
-  height: min(440px, 76vw);
-  bottom: -60px;
-  right: 15%;
-  background: radial-gradient(circle, rgba(133, 248, 196, 0.24) 0%, rgba(133, 248, 196, 0) 70%);
-  animation-duration: 22s;
-  animation-delay: -5s;
-}
 
-.ambient-orb-3 {
-  width: min(480px, 80vw);
-  height: min(480px, 80vw);
-  top: 30%;
-  left: -120px;
-  background: radial-gradient(circle, rgba(100, 160, 255, 0.16) 0%, rgba(100, 160, 255, 0) 70%);
-  animation-duration: 25s;
-  animation-delay: -10s;
-}
 
-@keyframes floatAmbient {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(40px, 30px) scale(1.08); }
-  100% { transform: translate(-30px, 50px) scale(0.95); }
-}
 
 /* Top bar */
 .topbar {
@@ -461,11 +410,9 @@ async function submitLogin() {
   padding-top: max(12px, env(safe-area-inset-top));
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--paper);
   border-bottom: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 20px rgba(15, 33, 55, 0.03);
+  box-shadow: 0 4px 20px rgba(33, 33, 33, 0.03);
 }
 
 @media (min-width: 1024px) {
@@ -482,12 +429,12 @@ async function submitLogin() {
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #0f2137 0%, #162f4e 100%);
-  color: #85f8c4;
+  background: var(--ink);
+  color: var(--scene);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(15, 33, 55, 0.15);
+  box-shadow: 0 2px 8px rgba(33, 33, 33, 0.15);
 }
 
 .brand-mark-sm .material-symbols-outlined {
@@ -504,8 +451,8 @@ async function submitLogin() {
   display: none;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: #44474d;
+  font-size: 13px;
+  color: var(--ink-muted);
   background: rgba(255, 255, 255, 0.6);
   padding: 4px 12px;
   border-radius: 999px;
@@ -514,7 +461,7 @@ async function submitLogin() {
 
 .env-icon {
   font-size: 16px;
-  color: #005137;
+  color: var(--ink);
 }
 
 @media (min-width: 640px) {
@@ -551,15 +498,13 @@ async function submitLogin() {
 .split {
   display: grid;
   grid-template-columns: 1fr;
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: var(--paper);
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 
-    0 24px 48px -12px rgba(15, 33, 55, 0.12),
-    0 4px 12px rgba(15, 33, 55, 0.04),
+    0 24px 48px -12px rgba(33, 33, 33, 0.12),
+    0 4px 12px rgba(33, 33, 33, 0.04),
     inset 0 1px 1px rgba(255, 255, 255, 0.9);
 }
 
@@ -571,7 +516,7 @@ async function submitLogin() {
 .brand-panel {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, #0d1e33 0%, #0f2137 60%, #132842 100%);
+  background: var(--ink);
   color: #ffffff;
   padding: 32px;
   display: flex;
@@ -588,28 +533,8 @@ async function submitLogin() {
   .brand-panel { padding: 48px; }
 }
 
-.blur {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  filter: blur(48px);
-}
 
-.blur-tr {
-  width: min(340px, 80vw);
-  height: min(340px, 80vw);
-  top: -80px;
-  right: -80px;
-  background: radial-gradient(circle, rgba(49, 107, 243, 0.2) 0%, rgba(49, 107, 243, 0) 70%);
-}
 
-.blur-bl {
-  width: min(280px, 72vw);
-  height: min(280px, 72vw);
-  bottom: 20px;
-  left: -64px;
-  background: radial-gradient(circle, rgba(104, 219, 169, 0.12) 0%, rgba(104, 219, 169, 0) 70%);
-}
 
 .brand-body {
   position: relative;
@@ -637,7 +562,7 @@ async function submitLogin() {
   height: 44px;
   border-radius: 10px;
   background: #ffffff;
-  color: #0f2137;
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -661,11 +586,11 @@ async function submitLogin() {
 
 .brand-sub {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 14px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 .pdpa-chip {
@@ -677,25 +602,20 @@ async function submitLogin() {
   background: rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(133, 248, 196, 0.25);
-  font-size: 11px;
+  border: 1px solid rgba(240, 222, 219, 0.25);
+  font-size: 13px;
   font-weight: 500;
-  color: #85f8c4;
+  color: var(--scene);
 }
 
 .pulse-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #85f8c4;
-  box-shadow: 0 0 10px rgba(133, 248, 196, 0.8);
-  animation: pulse 2s ease-in-out infinite;
+  background: var(--scene);
+  box-shadow: 0 0 10px rgba(240, 222, 219, 0.8);
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
 
 .brand-copy {
   display: flex;
@@ -710,10 +630,10 @@ async function submitLogin() {
   gap: 8px;
   padding: 4px 12px;
   border-radius: 6px;
-  background: rgba(49, 107, 243, 0.2);
-  border: 1px solid rgba(180, 197, 255, 0.2);
-  color: #b4c5ff;
-  font-size: 11px;
+  background: rgba(33, 33, 33, 0.2);
+  border: 1px solid rgba(240, 222, 219, 0.2);
+  color: var(--scene);
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -734,7 +654,7 @@ async function submitLogin() {
   margin: 0;
   font-size: 14px;
   line-height: 24px;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 .benefits {
@@ -763,8 +683,8 @@ async function submitLogin() {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: #002618;
-  color: #85f8c4;
+  background: rgba(250, 246, 244, 0.1);
+  color: var(--scene);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -786,9 +706,9 @@ async function submitLogin() {
 }
 
 .benefit-sub {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 .brand-footnote {
@@ -803,22 +723,20 @@ async function submitLogin() {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.06);
-  color: #8c9eb9;
-  font-size: 11px;
+  color: #c9c0bc;
+  font-size: 13px;
   line-height: 15px;
 }
 
 .footnote-icon {
   font-size: 18px;
-  color: #85f8c4;
+  color: var(--scene);
   flex-shrink: 0;
 }
 
 /* Glassmorphic Login Panel */
 .login-panel {
-  background: rgba(255, 255, 255, 0.76);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: var(--paper);
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -858,6 +776,7 @@ async function submitLogin() {
 
 .login-title-row h1 {
   margin: 0;
+  font-family: var(--font-title);
   font-size: 28px;
   line-height: 40px;
   font-weight: 600;
@@ -867,12 +786,12 @@ async function submitLogin() {
 .sso-chip {
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(220, 233, 255, 0.6);
+  background: rgba(250, 246, 244, 0.6);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.8);
-  color: #0051d5;
-  font-size: 11px;
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -881,7 +800,7 @@ async function submitLogin() {
   margin: 0;
   font-size: 14px;
   line-height: 22px;
-  color: #44474d;
+  color: var(--ink-muted);
 }
 
 /* Success alert */
@@ -891,15 +810,15 @@ async function submitLogin() {
   gap: 12px;
   padding: 14px;
   border-radius: 10px;
-  background: rgba(239, 244, 255, 0.85);
+  background: rgba(250, 246, 244, 0.85);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(133, 248, 196, 0.5);
-  box-shadow: 0 4px 16px rgba(19, 154, 109, 0.08);
+  border: 1px solid rgba(240, 222, 219, 0.5);
+  box-shadow: 0 4px 16px rgba(28, 107, 63, 0.08);
 }
 
 .success-icon {
   font-size: 20px;
-  color: #139a6d;
+  color: #1c6b3f;
   margin-top: 2px;
   flex-shrink: 0;
 }
@@ -921,7 +840,7 @@ async function submitLogin() {
   border-radius: 6px;
   padding: 2px;
   cursor: pointer;
-  color: #44474d;
+  color: var(--ink-muted);
   display: flex;
 }
 
@@ -938,9 +857,9 @@ async function submitLogin() {
 
 .success-body {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
-  color: #44474d;
+  color: var(--ink-muted);
 }
 
 /* Form */
@@ -971,22 +890,22 @@ async function submitLogin() {
   font-size: 16px;
   line-height: 24px;
   font-weight: 600;
-  color: #0b1c30;
+  color: var(--ink);
   padding: 0;
 }
 
 .section-hint {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
-  color: #0051d5;
+  color: var(--ink);
 }
 
 .counter {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 16px;
   font-weight: 500;
-  color: #44474d;
-  background: rgba(220, 233, 255, 0.7);
+  color: var(--ink-muted);
+  background: rgba(250, 246, 244, 0.7);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   padding: 2px 8px;
@@ -996,11 +915,11 @@ async function submitLogin() {
 }
 
 .counter.full {
-  background: #85f8c4;
-  color: #005137;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 600;
   transform: scale(1.04);
-  box-shadow: 0 2px 8px rgba(133, 248, 196, 0.4);
+  box-shadow: 0 2px 8px rgba(240, 222, 219, 0.4);
 }
 
 /* Role grid with Glassmorphism */
@@ -1022,18 +941,18 @@ async function submitLogin() {
   padding: 14px;
   border-radius: 12px;
   cursor: pointer;
-  background: rgba(244, 248, 255, 0.65);
+  background: var(--paper-raised);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 2px 8px rgba(15, 33, 55, 0.03);
+  border: 1px solid var(--edge);
+  box-shadow: 0 2px 8px rgba(33, 33, 33, 0.03);
   transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease), background-color var(--motion-hover) var(--motion-ease), border-color var(--motion-hover) var(--motion-ease), color var(--motion-hover) var(--motion-ease), box-shadow var(--motion-hover) var(--motion-ease);
 }
 
 .role-option--selected {
   background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(49, 107, 243, 0.6);
-  box-shadow: 0 8px 24px rgba(49, 107, 243, 0.14), inset 0 0 0 1px rgba(49, 107, 243, 0.2);
+  border-color: rgba(33, 33, 33, 0.6);
+  box-shadow: 0 8px 24px rgba(33, 33, 33, 0.14), inset 0 0 0 1px rgba(33, 33, 33, 0.2);
 }
 
 .role-head {
@@ -1053,8 +972,8 @@ async function submitLogin() {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(220, 233, 255, 0.7);
-  color: #44474d;
+  background: rgba(250, 246, 244, 0.7);
+  color: var(--ink-muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1067,9 +986,9 @@ async function submitLogin() {
 }
 
 .role-option--selected .role-icon {
-  background: #316bf3;
+  background: var(--ink);
   color: #ffffff;
-  box-shadow: 0 4px 10px rgba(49, 107, 243, 0.3);
+  box-shadow: 0 4px 10px rgba(33, 33, 33, 0.3);
 }
 
 .role-title {
@@ -1082,8 +1001,8 @@ async function submitLogin() {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: rgba(211, 228, 254, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--paper-raised);
+  border: 1px solid var(--edge);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1092,8 +1011,8 @@ async function submitLogin() {
 }
 
 .role-radio--on {
-  background: #0051d5;
-  box-shadow: 0 2px 6px rgba(0, 81, 213, 0.3);
+  background: var(--ink);
+  box-shadow: 0 2px 6px rgba(33, 33, 33, 0.3);
 }
 
 .role-radio-dot {
@@ -1111,9 +1030,9 @@ async function submitLogin() {
 
 .role-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
-  color: #44474d;
+  color: var(--ink-muted);
 }
 
 /* Glassmorphic Inputs */
@@ -1127,7 +1046,7 @@ async function submitLogin() {
   position: absolute;
   left: 14px;
   font-size: 20px;
-  color: #556276;
+  color: var(--ink-muted);
   pointer-events: none;
   transition: color 0.2s ease;
 }
@@ -1137,35 +1056,35 @@ async function submitLogin() {
   height: 48px;
   min-height: 44px;
   padding: 0 16px 0 44px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 10px;
-  background: rgba(244, 248, 255, 0.65);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper-raised);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-family: inherit;
   font-size: 16px;
   line-height: 26px;
-  color: #0b1c30;
+  color: var(--ink);
   outline: none;
-  box-shadow: inset 0 1px 3px rgba(15, 33, 55, 0.04);
+  box-shadow: inset 0 1px 3px rgba(33, 33, 33, 0.04);
   transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease), background-color var(--motion-hover) var(--motion-ease), border-color var(--motion-hover) var(--motion-ease), color var(--motion-hover) var(--motion-ease), box-shadow var(--motion-hover) var(--motion-ease);
 }
 
 .input::placeholder {
-  color: #74777d;
+  color: var(--ink-muted);
   letter-spacing: normal;
   text-align: left;
 }
 
 .input:focus {
   background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(49, 107, 243, 0.8);
-  box-shadow: 0 0 0 3px rgba(49, 107, 243, 0.18), 0 4px 12px rgba(49, 107, 243, 0.08);
+  border-color: rgba(33, 33, 33, 0.8);
+  box-shadow: 0 0 0 3px rgba(33, 33, 33, 0.18), 0 4px 12px rgba(33, 33, 33, 0.08);
 }
 
 .input:focus ~ .input-icon,
 .input-wrap:focus-within .input-icon {
-  color: #0051d5;
+  color: var(--ink);
 }
 
 .input:focus-visible,
@@ -1173,7 +1092,7 @@ async function submitLogin() {
 .success-close:focus-visible,
 .error-close:focus-visible,
 .role-option:focus-within {
-  outline: 3px solid #0051d5;
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -1198,7 +1117,7 @@ async function submitLogin() {
   border: 0;
   border-radius: 6px;
   background: none;
-  color: #44474d;
+  color: var(--ink-muted);
   font-family: inherit;
   cursor: pointer;
   transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease), background-color var(--motion-hover) var(--motion-ease), border-color var(--motion-hover) var(--motion-ease), color var(--motion-hover) var(--motion-ease), box-shadow var(--motion-hover) var(--motion-ease);
@@ -1209,7 +1128,7 @@ async function submitLogin() {
 }
 
 .toggle-text {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -1218,8 +1137,8 @@ async function submitLogin() {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #44474d;
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
   line-height: 18px;
 }
 
@@ -1234,16 +1153,16 @@ async function submitLogin() {
   gap: 12px;
   padding: 14px;
   border-radius: 10px;
-  background: rgba(255, 218, 214, 0.9);
+  background: rgba(253, 236, 236, 0.9);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(186, 26, 26, 0.25);
-  color: #93000a;
-  box-shadow: 0 4px 16px rgba(186, 26, 26, 0.08);
+  border: 1px solid rgba(160, 27, 27, 0.25);
+  color: var(--danger);
+  box-shadow: 0 4px 16px rgba(160, 27, 27, 0.08);
 }
 
 .error-icon {
   font-size: 20px;
-  color: #ba1a1a;
+  color: var(--danger);
   margin-top: 2px;
   flex-shrink: 0;
 }
@@ -1263,7 +1182,7 @@ async function submitLogin() {
 
 .error-body {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
   opacity: 0.85;
 }
@@ -1277,7 +1196,7 @@ async function submitLogin() {
   justify-content: center;
   padding: 2px;
   cursor: pointer;
-  color: #93000a;
+  color: var(--danger);
   display: flex;
   border-radius: 4px;
   transition: background-color 0.2s;
@@ -1297,90 +1216,42 @@ async function submitLogin() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
-  border-radius: 10px;
-  background: rgba(229, 238, 255, 0.75);
-  color: #74777d;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;
-  opacity: 0.7;
+  opacity: 1;
   cursor: not-allowed;
   transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease), background-color var(--motion-hover) var(--motion-ease), border-color var(--motion-hover) var(--motion-ease), color var(--motion-hover) var(--motion-ease), box-shadow var(--motion-hover) var(--motion-ease);
 }
 
 /* Glass Specular Top Highlight */
-.submit::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
 
 /* Continuous Prismatic Glow Shimmer Sweep */
-.submit::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -150%;
-  width: 100%;
-  height: 200%;
-  background: linear-gradient(
-    65deg,
-    rgba(255, 255, 255, 0) 20%,
-    rgba(255, 255, 255, 0.12) 40%,
-    rgba(133, 248, 196, 0.22) 50%,
-    rgba(255, 255, 255, 0.25) 55%,
-    rgba(255, 255, 255, 0) 75%
-  );
-  transform: rotate(26deg);
-  opacity: 0;
-  pointer-events: none;
-}
 
 .submit.ready {
-  background: linear-gradient(135deg, #0d1e33 0%, #0f2137 55%, #183354 100%);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
   opacity: 1;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--ink);
   box-shadow: 
-    0 4px 16px rgba(15, 33, 55, 0.24),
-    0 0 20px rgba(49, 107, 243, 0.15);
-  animation: readyPulseGlow 3.5s ease-in-out infinite;
+    0 4px 16px rgba(33, 33, 33, 0.24),
+    0 0 20px rgba(33, 33, 33, 0.15);
 }
 
-.submit.ready::before {
-  opacity: 1;
-}
 
-.submit.ready::after {
-  opacity: 1;
-  animation: shimmerSweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
 
 .submit.ready:active {
   transform: translateY(0) scale(0.99);
 }
 
-@keyframes shimmerSweep {
-  /* Transform, not left: the sweep travels the same distance without a
-     layout per frame. */
-  0% { transform: translateX(0); }
-  35%, 100% { transform: translateX(310%); }
-}
 
 /* A transform pulse, not a box-shadow pulse: the glow itself is static on the
    button, and only the scale moves, so the ready cue costs no repaint. */
-@keyframes readyPulseGlow {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.015); }
-}
 
 .submit .material-symbols-outlined {
   font-size: 20px;
@@ -1410,7 +1281,7 @@ async function submitLogin() {
 
 .footer-text {
   font-size: 14px;
-  color: #44474d;
+  color: var(--ink-muted);
 }
 
 .footer-link {
@@ -1420,9 +1291,9 @@ async function submitLogin() {
   min-height: 44px;
   font-size: 16px;
   font-weight: 600;
-  color: #0051d5;
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: rgba(49, 107, 243, 0.4);
+  text-decoration-color: rgba(33, 33, 33, 0.4);
   text-underline-offset: 4px;
   transition: color 0.2s ease;
 }
@@ -1431,8 +1302,8 @@ async function submitLogin() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #44474d;
-  font-size: 11px;
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 
 .security-note {
@@ -1443,7 +1314,7 @@ async function submitLogin() {
 
 .security-icon {
   font-size: 14px;
-  color: #005137;
+  color: var(--ink);
 }
 
 /* Page footer */
@@ -1451,7 +1322,7 @@ async function submitLogin() {
   position: relative;
   z-index: 2;
   padding: 12px 16px;
-  background: rgba(239, 244, 255, 0.65);
+  background: rgba(250, 246, 244, 0.65);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid rgba(255, 255, 255, 0.8);
@@ -1460,8 +1331,8 @@ async function submitLogin() {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  color: #44474d;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 @media (min-width: 640px) {
@@ -1550,7 +1421,7 @@ async function submitLogin() {
   }
 
   .role-title {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 16px;
     overflow-wrap: anywhere;
   }
@@ -1574,7 +1445,7 @@ async function submitLogin() {
   }
 
   .field-hint {
-    font-size: 11px;
+    font-size: 13px;
     line-height: 15px;
   }
 
@@ -1604,18 +1475,18 @@ async function submitLogin() {
     padding-top: 0;
     border-top: 0;
     gap: 2px;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 16px;
   }
 
   .login-footer .footer-text,
   .login-footer .footer-link {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 16px;
   }
 
   .security-row {
-    font-size: 10px;
+    font-size: 13px;
   }
 }
 
@@ -1643,15 +1514,6 @@ async function submitLogin() {
   }
 }
 
-/* Reduced Motion for Accessibility */
-@media (prefers-reduced-motion: reduce) {
-  .ambient-orb,
-  .pulse-dot,
-  .submit.ready,
-  .submit.ready::after {
-    animation: none !important;
-  }
-}
 /* ===== Motion ===== */
 
 @keyframes m-fade-in {
@@ -1741,35 +1603,35 @@ async function submitLogin() {
   }
 
   .success-close:hover {
-    color: #0b1c30;
+    color: var(--ink);
   }
 
   .role-option:hover {
     background: rgba(255, 255, 255, 0.88);
     transform: translateY(-2px);
     border-color: rgba(255, 255, 255, 1);
-    box-shadow: 0 8px 20px rgba(15, 33, 55, 0.08);
+    box-shadow: 0 8px 20px rgba(33, 33, 33, 0.08);
   }
 
   .toggle:hover {
-    color: #0b1c30;
-    background: rgba(220, 233, 255, 0.6);
+    color: var(--ink);
+    background: rgba(250, 246, 244, 0.6);
   }
 
   .error-close:hover {
-    background: rgba(186, 26, 26, 0.1);
+    background: rgba(160, 27, 27, 0.1);
   }
 
   .submit.ready:hover {
-    background: linear-gradient(135deg, #0a1829 0%, #0c1c30 55%, #132a47 100%);
+    background: var(--ink);
     transform: translateY(-2px);
     box-shadow: 
-      0 8px 24px rgba(15, 33, 55, 0.32),
-      0 0 30px rgba(133, 248, 196, 0.22);
+      0 8px 24px rgba(33, 33, 33, 0.32),
+      0 0 30px rgba(240, 222, 219, 0.22);
   }
 
   .footer-link:hover {
-    color: #002b6e;
+    color: var(--ink-body);
   }
 }
 </style>

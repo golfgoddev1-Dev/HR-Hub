@@ -71,10 +71,6 @@ async function submitSetPin() {
 
 <template>
   <div class="page">
-    <div class="page-ambient-bg" aria-hidden="true">
-      <div class="ambient-orb ambient-orb-1"></div>
-      <div class="ambient-orb ambient-orb-2"></div>
-    </div>
 
     <!-- Top bar -->
     <header class="topbar">
@@ -95,8 +91,6 @@ async function submitSetPin() {
         <div class="split">
           <!-- Left: steps panel -->
           <section class="brand-panel" aria-label="ขั้นตอนการตั้ง PIN">
-            <div class="blur blur-tr"></div>
-            <div class="blur blur-bl"></div>
 
             <div class="brand-body">
               <div class="brand-top">
@@ -350,52 +344,18 @@ async function submitSetPin() {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: 'IBM Plex Sans', 'IBM Plex Sans Thai', sans-serif;
-  color: #0b1c30;
-  background: #f4f7fc;
+  font-family: 'Sarabun', sans-serif;
+  color: var(--ink);
+  background: var(--scene);
+  background-image: linear-gradient(180deg, #e9d3cf 0%, #f0dedb 46%, #e6cbc4 100%);
   overflow-x: hidden;
 }
 
 /* Ambient background (เหมือนหน้า login) */
-.page-ambient-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-}
 
-.ambient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.65;
-  animation: floatAmbient 18s ease-in-out infinite alternate;
-}
 
-.ambient-orb-1 {
-  width: 520px;
-  height: 520px;
-  top: -120px;
-  right: -80px;
-  background: radial-gradient(circle, rgba(49, 107, 243, 0.22) 0%, rgba(49, 107, 243, 0) 70%);
-}
 
-.ambient-orb-2 {
-  width: 440px;
-  height: 440px;
-  bottom: -60px;
-  left: -80px;
-  background: radial-gradient(circle, rgba(133, 248, 196, 0.24) 0%, rgba(133, 248, 196, 0) 70%);
-  animation-duration: 22s;
-  animation-delay: -5s;
-}
 
-@keyframes floatAmbient {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(40px, 30px) scale(1.08); }
-  100% { transform: translate(-30px, 50px) scale(0.95); }
-}
 
 /* Top bar */
 .topbar {
@@ -406,11 +366,9 @@ async function submitSetPin() {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--paper);
   border-bottom: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 20px rgba(15, 33, 55, 0.03);
+  box-shadow: 0 4px 20px rgba(33, 33, 33, 0.03);
 }
 
 @media (min-width: 1024px) {
@@ -427,12 +385,12 @@ async function submitSetPin() {
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #0f2137 0%, #162f4e 100%);
-  color: #85f8c4;
+  background: var(--ink);
+  color: var(--scene);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(15, 33, 55, 0.15);
+  box-shadow: 0 2px 8px rgba(33, 33, 33, 0.15);
 }
 
 .brand-mark-sm .material-symbols-outlined {
@@ -449,8 +407,8 @@ async function submitSetPin() {
   display: none;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: #44474d;
+  font-size: 13px;
+  color: var(--ink-muted);
   background: rgba(255, 255, 255, 0.6);
   padding: 4px 12px;
   border-radius: 999px;
@@ -459,7 +417,7 @@ async function submitSetPin() {
 
 .env-icon {
   font-size: 16px;
-  color: #005137;
+  color: var(--ink);
 }
 
 @media (min-width: 640px) {
@@ -492,15 +450,13 @@ async function submitSetPin() {
 .split {
   display: grid;
   grid-template-columns: 1fr;
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: var(--paper);
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 24px 48px -12px rgba(15, 33, 55, 0.12),
-    0 4px 12px rgba(15, 33, 55, 0.04),
+    0 24px 48px -12px rgba(33, 33, 33, 0.12),
+    0 4px 12px rgba(33, 33, 33, 0.04),
     inset 0 1px 1px rgba(255, 255, 255, 0.9);
 }
 
@@ -512,7 +468,7 @@ async function submitSetPin() {
 .brand-panel {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, #0d1e33 0%, #0f2137 60%, #132842 100%);
+  background: var(--ink);
   color: #ffffff;
   padding: 32px;
   display: flex;
@@ -520,6 +476,11 @@ async function submitSetPin() {
   justify-content: space-between;
   gap: 32px;
   min-width: 0;
+}
+
+/* Stacked: the form comes first, the steps below it. */
+@media (max-width: 1023px) {
+  .brand-panel { order: 2; }
 }
 
 @media (min-width: 640px) {
@@ -530,28 +491,8 @@ async function submitSetPin() {
   .brand-panel { padding: 48px; }
 }
 
-.blur {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  filter: blur(48px);
-}
 
-.blur-tr {
-  width: 340px;
-  height: 340px;
-  top: -80px;
-  right: -80px;
-  background: radial-gradient(circle, rgba(49, 107, 243, 0.2) 0%, rgba(49, 107, 243, 0) 70%);
-}
 
-.blur-bl {
-  width: 280px;
-  height: 280px;
-  bottom: 20px;
-  left: -64px;
-  background: radial-gradient(circle, rgba(104, 219, 169, 0.12) 0%, rgba(104, 219, 169, 0) 70%);
-}
 
 .brand-body {
   position: relative;
@@ -579,7 +520,7 @@ async function submitSetPin() {
   height: 44px;
   border-radius: 10px;
   background: #ffffff;
-  color: #0f2137;
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -603,11 +544,11 @@ async function submitSetPin() {
 
 .brand-sub {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 14px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 .pdpa-chip {
@@ -617,25 +558,20 @@ async function submitSetPin() {
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(133, 248, 196, 0.25);
-  font-size: 11px;
+  border: 1px solid rgba(240, 222, 219, 0.25);
+  font-size: 13px;
   font-weight: 500;
-  color: #85f8c4;
+  color: var(--scene);
 }
 
 .pulse-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #85f8c4;
-  box-shadow: 0 0 10px rgba(133, 248, 196, 0.8);
-  animation: pulse 2s ease-in-out infinite;
+  background: var(--scene);
+  box-shadow: 0 0 10px rgba(240, 222, 219, 0.8);
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
 
 .brand-copy {
   display: flex;
@@ -650,10 +586,10 @@ async function submitSetPin() {
   gap: 8px;
   padding: 4px 12px;
   border-radius: 6px;
-  background: rgba(49, 107, 243, 0.2);
-  border: 1px solid rgba(180, 197, 255, 0.2);
-  color: #b4c5ff;
-  font-size: 11px;
+  background: rgba(33, 33, 33, 0.2);
+  border: 1px solid rgba(240, 222, 219, 0.2);
+  color: var(--scene);
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -674,7 +610,7 @@ async function submitSetPin() {
   margin: 0;
   font-size: 14px;
   line-height: 24px;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 /* ขั้นตอน */
@@ -703,9 +639,9 @@ async function submitSetPin() {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #002618;
-  border: 1px solid rgba(133, 248, 196, 0.35);
-  color: #85f8c4;
+  background: rgba(250, 246, 244, 0.1);
+  border: 1px solid rgba(240, 222, 219, 0.35);
+  color: var(--scene);
   font-size: 13px;
   font-weight: 600;
   display: flex;
@@ -728,9 +664,9 @@ async function submitSetPin() {
 }
 
 .step-sub {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
-  color: #8c9eb9;
+  color: #c9c0bc;
 }
 
 .brand-footnote {
@@ -743,22 +679,20 @@ async function submitSetPin() {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.06);
-  color: #8c9eb9;
-  font-size: 11px;
+  color: #c9c0bc;
+  font-size: 13px;
   line-height: 15px;
 }
 
 .footnote-icon {
   font-size: 18px;
-  color: #85f8c4;
+  color: var(--scene);
   flex-shrink: 0;
 }
 
 /* Right: form panel */
 .form-panel {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--paper);
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -790,26 +724,26 @@ async function submitSetPin() {
   gap: 4px;
   padding: 4px 16px;
   border-radius: 999px;
-  background: #dce9ff;
-  font-size: 11px;
+  background: var(--scene);
+  font-size: 13px;
   font-weight: 500;
-  color: #44474d;
+  color: var(--ink-muted);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .ssl-pill-icon {
   font-size: 16px;
-  color: #316bf3;
+  color: var(--ink);
   font-variation-settings: 'FILL' 1;
 }
 
 /* Card (ฟอร์ม) */
 .card {
   width: 100%;
-  background: #ffffff;
+  background: var(--paper-raised);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 4px 24px rgba(15, 33, 55, 0.06), 0 1px 4px rgba(15, 33, 55, 0.04);
+  box-shadow: 0 4px 24px rgba(33, 33, 33, 0.06), 0 1px 4px rgba(33, 33, 33, 0.04);
 }
 
 @media (min-width: 640px) {
@@ -828,12 +762,12 @@ async function submitSetPin() {
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background: #e5eeff;
+  background: var(--paper-raised);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 12px;
-  color: #000919;
+  color: var(--ink);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
@@ -842,6 +776,7 @@ async function submitSetPin() {
 }
 
 .card-header h1 {
+  font-family: var(--font-title);
   font-size: 26px;
   line-height: 36px;
   font-weight: 600;
@@ -852,7 +787,7 @@ async function submitSetPin() {
 .card-header p {
   font-size: 14px;
   line-height: 22px;
-  color: #44474d;
+  color: var(--ink-muted);
   max-width: 320px;
   margin: 0;
 }
@@ -864,15 +799,15 @@ async function submitSetPin() {
   gap: 8px;
   padding: 16px;
   border-radius: 8px;
-  background: #ffdad6;
-  color: #93000a;
+  background: #fdecec;
+  color: var(--danger);
   margin-bottom: 24px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .alert-icon {
   font-size: 20px;
-  color: #ba1a1a;
+  color: var(--danger);
   font-variation-settings: 'FILL' 1;
   margin-top: 2px;
 }
@@ -890,17 +825,22 @@ async function submitSetPin() {
 }
 
 .alert-body {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
   opacity: 0.9;
 }
 
 .alert-close {
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   background: none;
   border: 0;
   padding: 2px;
   cursor: pointer;
-  color: rgba(147, 0, 10, 0.7);
+  color: rgba(160, 27, 27, 0.7);
   display: flex;
 }
 
@@ -927,9 +867,9 @@ async function submitSetPin() {
   gap: 8px;
   padding: 12px 14px;
   border-radius: 8px;
-  background: #eff4ff;
-  border: 1px solid rgba(49, 107, 243, 0.25);
-  color: #0b1c30;
+  background: var(--paper-raised);
+  border: 1px solid rgba(33, 33, 33, 0.25);
+  color: var(--ink);
   font-size: 14px;
   line-height: 21px;
   font-weight: 500;
@@ -937,7 +877,7 @@ async function submitSetPin() {
 
 .code-notice-icon {
   font-size: 20px;
-  color: #316bf3;
+  color: var(--ink);
   flex-shrink: 0;
 }
 
@@ -952,40 +892,40 @@ async function submitSetPin() {
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
-  color: #0b1c30;
+  color: var(--ink);
 }
 
 .counter {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 16px;
   font-weight: 500;
-  color: #44474d;
-  background: #e5eeff;
+  color: var(--ink-muted);
+  background: var(--paper-raised);
   padding: 2px 8px;
   border-radius: 4px;
   transition: background-color 0.2s, color 0.2s;
 }
 
 .counter.full {
-  background: #85f8c4;
-  color: #005137;
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .match {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }
 
 .match.ok {
-  color: #139a6d;
+  color: #1c6b3f;
 }
 
 .match.bad {
-  color: #ba1a1a;
+  color: var(--danger);
 }
 
 .match-icon {
@@ -1003,7 +943,7 @@ async function submitSetPin() {
   position: absolute;
   left: 12px;
   font-size: 20px;
-  color: #44474d;
+  color: var(--ink-muted);
   pointer-events: none;
 }
 
@@ -1011,26 +951,26 @@ async function submitSetPin() {
   width: 100%;
   height: 48px;
   padding: 0 16px 0 44px;
-  border: 0;
-  border-radius: 8px;
-  background: #eff4ff;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper-raised);
   font-family: inherit;
   font-size: 16px;
   line-height: 26px;
-  color: #0b1c30;
+  color: var(--ink);
   outline: none;
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 
 .input::placeholder {
-  color: #74777d;
+  color: var(--ink-muted);
   letter-spacing: normal;
   text-align: left;
 }
 
 .input:focus {
   background: #ffffff;
-  box-shadow: 0 0 0 2px #316bf3;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .input-id {
@@ -1061,7 +1001,7 @@ async function submitSetPin() {
   border: 0;
   border-radius: 4px;
   background: none;
-  color: #44474d;
+  color: var(--ink-muted);
   cursor: pointer;
   transition: color 0.2s, background-color 0.2s;
 }
@@ -1071,7 +1011,7 @@ async function submitSetPin() {
 }
 
 .toggle-text {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 16px;
 }
 
@@ -1084,24 +1024,25 @@ async function submitSetPin() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: #e5eeff;
-  color: #44474d;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;
-  opacity: 0.6;
+  opacity: 1;
   cursor: not-allowed;
   transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease), background-color var(--motion-hover) var(--motion-ease), border-color var(--motion-hover) var(--motion-ease), color var(--motion-hover) var(--motion-ease), box-shadow var(--motion-hover) var(--motion-ease);
 }
 
 .submit.ready {
-  background: linear-gradient(135deg, #0d1e33 0%, #0f2137 55%, #183354 100%);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
   opacity: 1;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(15, 33, 55, 0.25);
+  box-shadow: 0 4px 14px rgba(33, 33, 33, 0.25);
 }
 
 .submit.ready:active {
@@ -1132,7 +1073,7 @@ async function submitSetPin() {
   border-radius: 4px;
   font-size: 14px;
   font-weight: 500;
-  color: #0051d5;
+  color: var(--ink);
   text-decoration: none;
   transition: color 0.2s, background-color 0.2s;
 }
@@ -1146,7 +1087,7 @@ async function submitSetPin() {
   position: relative;
   z-index: 2;
   padding: 12px 16px;
-  background: rgba(239, 244, 255, 0.65);
+  background: rgba(250, 246, 244, 0.65);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid rgba(255, 255, 255, 0.8);
@@ -1155,8 +1096,8 @@ async function submitSetPin() {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  color: #44474d;
+  font-size: 13px;
+  color: var(--ink-muted);
   text-align: center;
 }
 
@@ -1179,8 +1120,8 @@ async function submitSetPin() {
 }
 
 .copyright {
-  font-size: 11px;
-  color: #44474d;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 
 /* ===== Motion ===== */
@@ -1216,11 +1157,6 @@ async function submitSetPin() {
   50% { transform: scale(1.15); }
   100% { transform: scale(1.04); }
 }
-@keyframes m-shine {
-  0%, 70% { transform: translateX(-120%) rotate(26deg); opacity: 0; }
-  75% { opacity: 1; }
-  100% { transform: translateX(420%) rotate(26deg); opacity: 0; }
-}
 
 /* The shared entrance, the shared curve and one stagger step: the set-pin page
    has its own composition, not its own timing. */
@@ -1248,20 +1184,7 @@ async function submitSetPin() {
 .match-icon { animation: m-pop var(--motion-route) var(--motion-ease) backwards; }
 .counter.full { animation: m-counter-pop var(--motion-route) var(--motion-ease) backwards; }
 .input-icon { transition: color var(--motion-hover) var(--motion-ease), transform var(--motion-hover) var(--motion-ease); }
-.input-wrap:focus-within .input-icon { transform: scale(1.1); color: #316bf3; }
-.submit.ready { position: relative; overflow: hidden; }
-.submit.ready::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: 0;
-  width: 40%;
-  height: 200%;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: rotate(26deg);
-  pointer-events: none;
-  animation: m-shine 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
+.input-wrap:focus-within .input-icon { transform: scale(1.1); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -1274,21 +1197,21 @@ async function submitSetPin() {
 
 @media (hover: hover) and (pointer: fine) {
   .alert-close:hover {
-    color: #93000a;
+    color: var(--danger);
   }
 
   .toggle:hover {
-    color: #0b1c30;
-    background: #e5eeff;
+    color: var(--ink);
+    background: var(--paper-raised);
   }
 
   .submit.ready:hover {
-    background: linear-gradient(135deg, #0a1829 0%, #0c1c30 55%, #132a47 100%);
+    background: var(--ink);
   }
 
   .back-link:hover {
-    color: #316bf3;
-    background: #eff4ff;
+    color: var(--ink);
+    background: var(--paper-raised);
   }
 }
 </style>
