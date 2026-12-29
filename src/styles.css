@@ -342,11 +342,13 @@ input.form-control:not([type='file']) { height: 48px; }
   font: 300 clamp(34px, 4.6vw, 64px) / 1.25 var(--font-title);
   color: var(--ink);
 }
-/* The scene moves behind this text; the glow keeps small lines clear of a dark petal or edge. */
-.app-layout-inner .paper-page :is(.head, .page-head) p {
-  color: var(--ink);
-  text-shadow: 0 0 6px var(--paper-raised), 0 0 14px var(--paper-raised);
+/* The scene moves behind this text; the glow keeps it clear of a shaded wall, a petal or an edge. */
+.app-layout-inner .paper-page :is(.head, .page-head) :is(h1, p, .back, .back-link) {
+  text-shadow: 0 0 4px var(--paper-raised), 0 0 10px var(--paper-raised), 0 0 20px var(--paper-raised);
 }
+.app-layout-inner .paper-page :is(.head, .page-head) :is(p, .back, .back-link) { color: var(--ink); }
+/* An outlined button has no fill of its own to read against. */
+.app-layout-inner .paper-page :is(.head, .page-head) .form-btn:not(.form-btn--primary, :disabled) { background: var(--paper-raised); }
 
 @media (max-width: 720px) {
   .app-layout-inner :is(main.content, main.page-main) > :is(.head, .page-head) {
@@ -403,6 +405,12 @@ input.form-control:not([type='file']) { height: 48px; }
     animation: panel-rise var(--motion-entrance) var(--motion-ease) backwards;
   }
 }
+
+/* While the camera flies (src/components/AppBackground3D.vue sets this and always
+   takes it back), the new page waits unseen and out of reach of the keyboard. Its entrance then plays from the start. */
+:root[data-scene-flying] .app-layout-inner main { visibility: hidden; }
+:root[data-scene-flying] .app-layout-inner main :is(h1, main > *),
+:root[data-scene-flying] .app-layout-inner main > * { animation: none; }
 
 /* Reduced motion is the finished page: no animation, no transition, the final
    state already painted. This block is the one place it is applied app-wide, so

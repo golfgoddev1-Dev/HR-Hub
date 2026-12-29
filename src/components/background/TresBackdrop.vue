@@ -27,7 +27,7 @@ const props = defineProps({
   path: { type: String, default: '' },
 })
 
-const emit = defineEmits(['ready', 'failed'])
+const emit = defineEmits(['ready', 'arrived', 'failed'])
 const mood = computed(() => sceneMood(props.path))
 const shot = computed(() => sceneShot(props.path))
 </script>
@@ -39,7 +39,7 @@ const shot = computed(() => sceneShot(props.path))
     :clear-alpha="0"
     :antialias="config.material !== 'basic'"
     :dpr="dpr"
-    :shadows="false"
+    :shadows="config.shadows"
     :premultiplied-alpha="true"
     :tone-mapping="NoToneMapping"
     :fps-limit="config.targetFps"
@@ -49,7 +49,7 @@ const shot = computed(() => sceneShot(props.path))
     @ready="emit('ready')"
     @error="emit('failed')"
   >
-    <TresBackdropScene :config="config" :mood="mood" :shot="shot" />
+    <TresBackdropScene :config="config" :mood="mood" :shot="shot" @arrived="emit('arrived')" />
   </TresCanvas>
 </template>
 

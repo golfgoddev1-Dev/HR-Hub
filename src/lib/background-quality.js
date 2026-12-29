@@ -7,7 +7,7 @@
 //
 // The tiers, from the design brief. `objectCount` is the cap on every object in
 // the scene (the water, the arcade and its reflection, the doorway, steps, hills,
-// pearls, petals, sun and halo; see scenePlan in background-scene.js, which is tested
+// rocks, lotus, pearls, petals and butterflies; see scenePlan in background-scene.js, which is tested
 // against it); particles are counted separately because they are one draw call
 // of point sprites. `glassBlur` is the CSS cost the panels may spend at that
 // tier, so a mid or low device pays less for the frosting than for the scene.
@@ -17,9 +17,9 @@
 // - low:    up to 24 objects, up to 40 particles, pixel ratio 0.75, 24 fps
 // - static: no WebGL at all, the CSS gradient only, no glass blur
 //
-// No tier enables shadow maps: nothing here receives a shadow. Only high adds the
-// lens (src/lib/lens-pass.js), one extra full-screen draw; the benchmark drops the
-// tier, and the lens with it, on a device that cannot afford it.
+// Only high casts sun shadows, reflects the courtyard in the water
+// (src/lib/water-pass.js) and adds the lens (src/lib/lens-pass.js). The benchmark
+// drops the tier, and all three with it, on a device that cannot afford them.
 export const QUALITY_TIERS = Object.freeze({
   high: Object.freeze({
     name: 'high',
@@ -30,14 +30,15 @@ export const QUALITY_TIERS = Object.freeze({
     mirror: true,
     stepCount: 7,
     hillCount: 2,
+    rockCount: 4,
+    lotusCount: 5,
     pearlCount: 3,
     petalCount: 36,
     butterflyCount: 8,
-    haloCount: 1,
     particleCount: 260,
     pixelRatioCap: 1.5,
     targetFps: 60,
-    shadows: false,
+    shadows: true,
     postProcessing: true,
     material: 'standard',
     mouseParallax: true,
@@ -52,10 +53,11 @@ export const QUALITY_TIERS = Object.freeze({
     mirror: false,
     stepCount: 5,
     hillCount: 2,
+    rockCount: 2,
+    lotusCount: 3,
     pearlCount: 2,
     petalCount: 16,
     butterflyCount: 3,
-    haloCount: 1,
     particleCount: 120,
     pixelRatioCap: 1,
     targetFps: 30,
@@ -74,10 +76,11 @@ export const QUALITY_TIERS = Object.freeze({
     mirror: false,
     stepCount: 3,
     hillCount: 0,
+    rockCount: 1,
+    lotusCount: 0,
     pearlCount: 1,
     petalCount: 8,
     butterflyCount: 0,
-    haloCount: 0,
     particleCount: 32,
     pixelRatioCap: 0.75,
     targetFps: 24,
@@ -96,10 +99,11 @@ export const QUALITY_TIERS = Object.freeze({
     mirror: false,
     stepCount: 0,
     hillCount: 0,
+    rockCount: 0,
+    lotusCount: 0,
     pearlCount: 0,
     petalCount: 0,
     butterflyCount: 0,
-    haloCount: 0,
     particleCount: 0,
     pixelRatioCap: 1,
     targetFps: 0,

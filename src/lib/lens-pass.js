@@ -95,6 +95,13 @@ export function createLens() {
       const limit = (value) => Math.max(-0.035, Math.min(0.035, value * 0.9))
       trail[slot].set(x, y, limit(dx), limit(dy))
     },
+    /** Compiles every shader off the main thread, for the target they will draw into. */
+    prepare(renderer, scene, view) {
+      renderer.setRenderTarget(target)
+      const ready = renderer.compileAsync(scene, view)
+      renderer.setRenderTarget(null)
+      return Promise.all([ready, renderer.compileAsync(screen, camera)])
+    },
     render(renderer, scene, view, time, flight) {
       renderer.getDrawingBufferSize(size)
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y)

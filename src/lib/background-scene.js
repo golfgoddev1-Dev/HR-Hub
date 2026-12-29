@@ -5,7 +5,7 @@
 // testable without a GPU and the TresJS component stays declarative.
 //
 // The place is a quiet plaster courtyard: an arcade runs down both sides, still
-// water between them mirrors it, and steps climb to a doorway with the sun behind.
+// water between them mirrors it, and steps climb to a doorway with the sky behind.
 // The mass stands at the edges and the centre stays pale and open, because the
 // centre is where the panels with text sit. No lettering is ever drawn.
 //
@@ -13,14 +13,31 @@
 // every count below is read straight from the tier config.
 
 export const PLASTER = Object.freeze({
-  face: 0xf6dcd3,
-  reveal: 0xe3b9ad,
-  step: 0xf3e2dc,
-  hill: 0xdcb3a8,
-  sun: 0xfff3ea,
-  fog: 0xf0dedb,
+  face: 0xffe0d6,
+  reveal: 0xf6dfd0,
+  step: 0xf4ddd3,
+  hill: 0xc79cc0,
+  rock: 0xffe9d8,
+  pad: 0x8d9c86,
+  lotus: 0xf6d3dc,
+  fog: 0xecd3df,
 })
-export const WATER_TINTS = Object.freeze({ near: 0xdcb4a8, far: 0xf0dedb })
+export const WATER_TINTS = Object.freeze({ near: 0x9d8598, far: 0xdcc3d3 })
+
+// The sky from overhead (0) to the ground (1); the horizon is at 0.5.
+export const SKY = Object.freeze([
+  [0, '#8fb0ea'], [0.26, '#a9c1f1'], [0.4, '#cdcdf3'], [0.47, '#ecd3ea'], [0.5, '#f5dbe6'], [0.54, '#ecd3df'], [1, '#d9bccb'],
+])
+
+// The sun stands low on the right: every opening throws its own patch of light
+// across the water and up the opposite wall.
+export const SUN = Object.freeze({
+  direction: Object.freeze([0.78, 0.36, 0.5]),
+  colour: 0xffeedd,
+  intensity: 3,
+  shade: 0xe6d3ea,
+  ambient: 2.1,
+})
 
 // Petals carry the three leave statuses the app already shows (approved green,
 // pending amber, rejected red) in a soft version among the plaster pinks.
@@ -37,10 +54,15 @@ export const ARCADE = Object.freeze({
 })
 export const GATE = Object.freeze({ width: 13, height: 9.5, opening: 4.6, spring: 4, depth: 1, z: -25 })
 export const STEP = Object.freeze({ width: 7, rise: 0.3, run: 0.85 })
-export const SUN = Object.freeze({ radius: 4.2, y: 4.6, z: -48 })
 export const HILLS = Object.freeze([
   Object.freeze({ x: -17, y: -5, z: -44, sx: 20, sy: 7, sz: 5 }),
   Object.freeze({ x: 19, y: -5.5, z: -40, sx: 17, sy: 6, sz: 5 }),
+])
+export const ROCKS = Object.freeze([
+  Object.freeze({ side: 0.68, z: 0.5, size: 1.25, turn: 0.4 }),
+  Object.freeze({ side: -0.62, z: -5.5, size: 1.5, turn: 2.1 }),
+  Object.freeze({ side: -0.36, z: -7.2, size: 0.75, turn: 4 }),
+  Object.freeze({ side: 0.5, z: -17, size: 1.9, turn: 5.2 }),
 ])
 export const PEARLS = Object.freeze([
   Object.freeze({ side: 0.66, lift: 1.5, z: -3.5, radius: 0.95 }),
@@ -128,6 +150,16 @@ export function petalField(config) {
   return petals
 }
 
+/** Lily pads in loose groups by the walls; every pad carries a flower. */
+export function lotusField(config) {
+  return Array.from({ length: config.lotusCount }, (_, index) => ({
+    side: (index % 2 ? 1 : -1) * between(index * 73 + 1, 0.3, 0.62),
+    z: between(index * 79 + 2, -9, 3.5),
+    size: between(index * 83 + 3, 0.42, 0.72),
+    turn: between(index * 89 + 4, 0, Math.PI * 2),
+  }))
+}
+
 /** Paper butterflies circling at the sides; each one is two wing instances. */
 export function butterflyField(config) {
   return Array.from({ length: config.butterflyCount }, (_, index) => ({
@@ -159,7 +191,8 @@ export function dustField(config) {
 /**
  * The whole plan for one tier. `objectCount` and `particleCount` are what the tier
  * budget test compares against the config, so a tier can never quietly draw more
- * than it promised. `copies` is 2 where the water shows a mirrored courtyard.
+ * than it promised. `copies` is 2 where the
+ * water reflects the courtyard, because everything solid is then drawn twice.
  */
 export function scenePlan(config) {
   const drawn = config.waterCols > 0
@@ -167,19 +200,22 @@ export function scenePlan(config) {
   const water = drawn ? { cols: config.waterCols, rows: config.waterRows } : null
   const steps = stepField(config)
   const hills = HILLS.slice(0, config.hillCount)
+  const rocks = ROCKS.slice(0, config.rockCount)
+  const lotus = lotusField(config)
   const pearls = PEARLS.slice(0, config.pearlCount)
   const petals = petalField(config)
   const butterflies = butterflyField(config)
   const dust = dustField(config)
 
-  // Water, sun, two arcade walls and the doorway, plus the counted parts.
+  // Water, then the solid parts (two arcade walls and the doorway first), then the small ones.
   const objectCount = drawn
-    ? 2 + 3 * copies + steps.length + hills.length + pearls.length * copies + petals.length + butterflies.length * 2 + config.haloCount
+    ? 1 +
+      (3 + steps.length + hills.length + rocks.length + pearls.length) * copies +
+      lotus.length * 2 + petals.length + butterflies.length * 2
     : 0
 
   return {
-    drawn, copies, water, steps, hills, pearls, petals, butterflies, dust,
-    haloCount: config.haloCount,
+    drawn, copies, water, steps, hills, rocks, lotus, pearls, petals, butterflies, dust,
     objectCount,
     particleCount: dust.count,
   }
@@ -214,23 +250,18 @@ export function tintWater(positions, colors) {
   }
 }
 
-/** Pearls hover and turn; each one's reflection follows it below the water line. */
+/** Pearls hover just over the water and turn. */
 export function layoutPearls(plan, state, out) {
-  let index = 0
-  for (const [order, pearl] of plan.pearls.entries()) {
-    const lift = pearl.lift + Math.sin(state.time * 0.6 + order * 2) * 0.18
-    for (let copy = 0; copy < plan.copies; copy += 1) {
-      const target = slot(out, index)
-      target.x = pearl.side * state.half
-      target.y = WATER_Y + (copy === 0 ? lift : -lift)
-      target.z = pearl.z
-      target.rx = state.time * 0.1
-      target.ry = state.time * 0.16 + order
-      target.scale = pearl.radius * state.fit
-      index += 1
-    }
+  for (const [index, pearl] of plan.pearls.entries()) {
+    const target = slot(out, index)
+    target.x = pearl.side * state.half
+    target.y = WATER_Y + pearl.lift + Math.sin(state.time * 0.6 + index * 2) * 0.18
+    target.z = pearl.z
+    target.rx = state.time * 0.1
+    target.ry = state.time * 0.16 + index
+    target.scale = pearl.radius * state.fit
   }
-  return index
+  return plan.pearls.length
 }
 
 /** Petals fall, sway and wrap from the water back to the top. */
@@ -321,13 +352,36 @@ export const SHOTS = Object.freeze({
   left: Object.freeze([0.55, 0.9, 7, -0.95, 0.4, -11]),
   right: Object.freeze([-0.55, 1.4, 5, 0.95, 0.4, -13]),
   gate: Object.freeze([0, 0.2, -5, 0, 1.4, -25]),
+  lotus: Object.freeze([0.1, 1.6, 8, -0.7, -2.6, -4]),
+  arch: Object.freeze([-0.6, 0.4, -3, 1.3, 0.8, -9]),
+  above: Object.freeze([0.4, 4.6, 3, -0.2, -1.6, -20]),
+  back: Object.freeze([0.5, -0.9, -9, -0.8, 1.8, -22]),
 })
 
 const SHOT_BY_PREFIX = [
-  ['/leave/request', 'water'],
+  ['/leave/new', 'water'],
+  ['/leave/calendar', 'left'],
+  ['/leave/rules', 'back'],
+  ['/leave/my-approvers', 'arch'],
+  ['/leave/approvals/history', 'above'],
   ['/leave/approvals', 'gate'],
   ['/leave', 'court'],
+  ['/hr/employees/import', 'above'],
+  ['/hr/employees/password', 'back'],
+  ['/hr/employees', 'right'],
+  ['/hr/leave/holidays', 'lotus'],
+  ['/hr/leave/settings', 'back'],
+  ['/hr/leave/approvers', 'arch'],
+  ['/hr/leave/backdated', 'water'],
+  ['/hr/leave/certificates', 'pearl'],
+  ['/hr/leave', 'gate'],
   ['/hr', 'left'],
+  ['/meeting/controller/dashboard', 'court'],
+  ['/meeting/controller/qr', 'gate'],
+  ['/meeting/controller/roster', 'left'],
+  ['/meeting/controller/registrants', 'water'],
+  ['/meeting/controller/employees', 'arch'],
+  ['/meeting/controller/backfill', 'above'],
   ['/meeting', 'right'],
   ['/admin', 'gate'],
 ]
@@ -340,13 +394,15 @@ export function sceneShot(path) {
   if (HERO_PATHS.has(clean)) return shot
   let hash = 0
   for (const letter of clean) hash = (hash * 31 + letter.charCodeAt(0)) % 997
-  shot[0] += (seeded(hash) - 0.5) * 0.24
+  shot[0] += (seeded(hash) - 0.5) * 0.14
   shot[2] += (seeded(hash + 1) - 0.5) * 3
   shot[3] += (seeded(hash + 2) - 0.5) * 0.4
   return shot
 }
 
-export const FLIGHT_SECONDS = 1.6
+export const FLIGHT_SECONDS = 1.3
+// From here on the camera has visibly stopped: the page may appear.
+export const FLIGHT_LANDED = 0.85
 
 /** Slow, fast, slow: the way the camera leaves one spot and settles on the next. */
 export function flightEase(t) {
@@ -374,6 +430,7 @@ export function stepFlight(flight, step) {
   for (let at = 0; at < flight.live.length; at += 1) {
     flight.live[at] = flight.from[at] + (flight.to[at] - flight.from[at]) * k
   }
+  if (flight.t === 1) flight.live = [...flight.to]
   return Math.sin(Math.PI * flight.t) ** 2
 }
 

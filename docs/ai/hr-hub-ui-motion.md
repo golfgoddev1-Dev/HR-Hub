@@ -101,24 +101,31 @@ offset is what separates it from an ink button, so keep both numbers.
 `src/lib/background-quality.js` is the only budget. Do not add objects,
 particles, draw calls or shadow maps beyond it:
 
-| tier | object budget | water grid | reflection | steps | hills | pearls | petals | butterflies | halo | particles | DPR | fps |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| high | 120 | 60×40 | yes | 7 | 2 | 3 | 36 | 8 | 1 | 260 | 1.5 | 60 |
-| medium | 60 | 30×20 | no | 5 | 2 | 2 | 16 | 3 | 1 | 120 | 1.0 | 30 |
-| low | 24 | 12×8 | no | 3 | 0 | 1 | 8 | 0 | 0 | 32 | 0.75 | 24 |
-| static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
+| tier | object budget | water grid | reflection | steps | hills | rocks | lotus | pearls | petals | butterflies | particles | DPR | fps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| high | 120 | 60×40 | yes | 7 | 2 | 4 | 5 | 3 | 36 | 8 | 260 | 1.5 | 60 |
+| medium | 60 | 30×20 | no | 5 | 2 | 2 | 3 | 2 | 16 | 3 | 120 | 1.0 | 30 |
+| low | 24 | 12×8 | no | 3 | 0 | 1 | 0 | 1 | 8 | 0 | 32 | 0.75 | 24 |
+| static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 
-A butterfly is two wing instances and counts as two objects.
+A butterfly (two wings) and a lotus (pad and flower) count as two objects each. With
+the reflection every solid part counts twice, because it is drawn twice.
 
 The courtyard (two arcade walls and the doorway) is always drawn when the tier
 draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 
-- No shadow maps at any tier: the background is a decal with nothing to receive a
-  shadow. The **lens** (`src/lib/lens-pass.js`: slight bend, colour split at the
-  edges, smear behind the pointer, film grain) runs at **high only**, as one extra
-  full-screen draw. Approved by the owner 2026-12-29.
+- **High only, asked for by the owner 2026-12-29:** sun shadows (one 2048 map,
+  redrawn every sixth frame), the water reflection (`src/lib/water-pass.js`, half
+  size) and the **lens** (`src/lib/lens-pass.js`). Medium, low and phones get the
+  same colours without them; the table says which objects each tier draws.
+- Sky, plaster, rocks and lotus are generated in `src/lib/scene-surfaces.js`; no
+  image or model file is downloaded. Do not add an environment map: preparing one
+  froze loading for 0.8s.
 - Every route has a camera shot (`sceneShot(path)`); a route change flies there in
-  1.6s. Keep `|x|` under 0.7 courtyard halves and the camera above the water.
+  1.3s. The order is fixed: the old page fades (0.18s), the camera flies, and the new
+  page appears when it has arrived (`data-scene-flying` on `<html>`, cleared by the
+  scene, by a 2s timer, or on unmount). The page loads its data during the flight.
+  Give a new route its own shot in `SHOT_BY_PREFIX`. Keep `|x|` under 0.7 courtyard halves and the camera above the water.
 - `scenePlan(config)` in `background-scene.js` is tested against the tier's
   counts; every new visual must fit an existing count or come out of one.
 - Phones and weak devices default to medium or low: `initialTier()` returns

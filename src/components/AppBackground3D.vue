@@ -16,7 +16,7 @@
 // gradient. src/lib/background-quality.js stays the single source of truth for the
 // budgets, and src/lib/background-scene.js for what is drawn.
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   BENCHMARK,
   QUALITY_TIERS,
@@ -41,6 +41,7 @@ const tier = ref(initialTier(hints))
 
 // Undefined outside a router (unit tests mount this on its own).
 const route = useRoute()
+const router = useRouter()
 
 const config = computed(() => QUALITY_TIERS[tier.value])
 const isStatic = computed(() => tier.value === 'static')
@@ -112,6 +113,11 @@ function probe(now) {
   probeId = requestAnimationFrame(probe)
 }
 
+function onReady() {
+  canvasReady = true
+  startProbe()
+}
+
 /** Called when a canvas is ready: once per tier, so a tier that is still too slow drops again. */
 function startProbe() {
   if (probeId || !benchmark || benchmark.done) return
@@ -124,6 +130,8 @@ function switchTo(name) {
   const next = normalizedTier(name)
   if (next === tier.value) return
   // The scene re-renders for the new budget; static unmounts the canvas entirely.
+  canvasReady = false
+  land()
   tier.value = next
 }
 
@@ -131,13 +139,52 @@ function fallbackToStatic() {
   if (probeId) cancelAnimationFrame(probeId)
   probeId = 0
   benchmark = null
+  canvasReady = false
+  land()
   tier.value = 'static'
 }
 
-/** The route change: fade the new page in, once per navigation. */
+// ---- Route change: the old page fades, the camera flies, the new page appears ---
+// The new page mounts and loads its data at once; it is only held back from view
+// until the camera has arrived.
+let canvasReady = false
+let landingTimer = 0
+
+const mainElement = () => document.querySelector('.app-layout-inner main')
+
+function hold() {
+  document.documentElement.dataset.sceneFlying = ''
+  clearTimeout(landingTimer)
+  // A paused or lost canvas must never keep a page hidden.
+  landingTimer = setTimeout(land, 2000)
+}
+
+/** Lets the page appear: the CSS entrance plays from here. */
+function land() {
+  clearTimeout(landingTimer)
+  if (typeof document !== 'undefined') delete document.documentElement.dataset.sceneFlying
+}
+
+let leaving = null
+const stopLeaving = router?.beforeResolve(async (to, from) => {
+  // A hidden tab paints nothing, so the fade would never finish there.
+  if (!canvasReady || isStatic.value || to.path === from.path || document.hidden) return
+  leaving = mainElement()?.animate?.({ opacity: [1, 0] }, { duration: 180, easing: 'ease-out', fill: 'forwards' })
+  await leaving?.finished.catch(() => {})
+})
+// Also runs for a navigation that was cancelled or blocked: the page that stays must come back.
+const stopArriving = router?.afterEach(() => {
+  leaving?.cancel()
+  leaving = null
+})
+
 async function onRouteChange() {
   // Static draws no scene and loads no GSAP, so there is no route fade to play.
   if (isStatic.value || !sceneReady.value) return
+  if (canvasReady) {
+    hold()
+    return
+  }
   await nextTick()
   const page =
     document.querySelector('.app-layout-inner > main') ||
@@ -175,6 +222,10 @@ watch(() => route?.path, onRouteChange)
 
 onBeforeUnmount(() => {
   unmounted = true
+  stopLeaving?.()
+  stopArriving?.()
+  leaving?.cancel()
+  land()
   cancelDeferred()
   if (probeId) cancelAnimationFrame(probeId)
   probeId = 0
@@ -192,7 +243,7 @@ onBeforeUnmount(() => {
     data-app-background
     aria-hidden="true"
   >
-    <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @ready="startProbe" @failed="fallbackToStatic" />
+    <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @ready="onReady" @arrived="land" @failed="fallbackToStatic" />
     <!-- Film grain and a soft vignette: one still CSS layer, no per-frame work. -->
     <div class="app-background-grain" aria-hidden="true"></div>
   </div>

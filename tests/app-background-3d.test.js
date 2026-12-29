@@ -12,7 +12,8 @@
 // Disposal itself is TresJS's: TresCanvas's renderer manager calls
 // renderer.dispose() and forceContextLoss(), and disposeObject3D() releases every
 // geometry and material in the scene. What this file can and does check is that we
-// never take that job back (no `new WebGLRenderer`, no manual render call) and that
+// never take that job back (no `new WebGLRenderer`; the only manual render calls are
+// the water and lens passes in src/lib, which own nothing but their targets) and that
 // our own listeners and loop hook are released. The browser audit confirms the
 // canvas leaves the document on unmount.
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
@@ -60,7 +61,28 @@ import { readSource } from './helpers/read-source.js'
 // given, and how many of those hooks were released.
 // The shell reads the current route to fade a page in; a stub route keeps this
 // file free of the whole app router.
-vi.mock('vue-router', () => ({ useRoute: () => ({ path: '/leave' }) }))
+const routerMock = vi.hoisted(() => ({ route: null, leave: null, settle: null, stopped: 0 }))
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  routerMock.route = reactive({ path: '/leave' })
+  return {
+    useRoute: () => routerMock.route,
+    useRouter: () => ({
+      beforeResolve: (guard) => {
+        routerMock.leave = guard
+        return () => {
+          routerMock.stopped += 1
+        }
+      },
+      afterEach: (hook) => {
+        routerMock.settle = hook
+        return () => {
+          routerMock.stopped += 1
+        }
+      },
+    }),
+  }
+})
 
 const tresMock = vi.hoisted(() => ({ canvases: [], loopHooks: [], released: 0, renders: [] }))
 
@@ -103,7 +125,7 @@ vi.mock('@tresjs/core', async () => {
       stop: () => {},
       start: () => {},
     }),
-    useTres: () => ({ renderer: {}, scene: { value: null }, camera: { value: null } }),
+    useTres: () => ({ renderer: { shadowMap: {} }, scene: { value: null }, camera: { value: null } }),
   }
 })
 
@@ -248,7 +270,8 @@ describe('the TresJS scene plan', () => {
     expect(medium.petals.length).toBeLessThan(high.petals.length)
     expect(low.steps.length).toBeLessThan(high.steps.length)
     expect(low.hills).toHaveLength(0)
-    expect(low.haloCount).toBe(0)
+    expect(low.lotus).toHaveLength(0)
+    expect(low.rocks.length).toBeLessThan(high.rocks.length)
   })
 
   it('moves everything with transforms and attribute writes only', () => {
@@ -276,17 +299,12 @@ describe('the TresJS scene plan', () => {
     }
   })
 
-  it('mirrors every pearl in the water line at high, and only there', () => {
+  it('keeps every pearl, rock and lotus on or above the water, inside the walls', () => {
     const out = []
-    const high = scenePlan(QUALITY_TIERS.high)
-    expect(layoutPearls(high, { time: 7.5, half: 8, fit: 1 }, out)).toBe(high.pearls.length * 2)
-    for (let index = 0; index < out.length; index += 2) {
-      expect(out[index].y).toBeGreaterThan(WATER_Y)
-      expect(out[index].y - WATER_Y).toBeCloseTo(WATER_Y - out[index + 1].y)
-      expect(out[index].x).toBe(out[index + 1].x)
-    }
-    const medium = scenePlan(QUALITY_TIERS.medium)
-    expect(layoutPearls(medium, { time: 7.5, half: 8, fit: 1 }, [])).toBe(medium.pearls.length)
+    const plan = scenePlan(QUALITY_TIERS.high)
+    expect(layoutPearls(plan, { time: 7.5, half: 8, fit: 1 }, out)).toBe(plan.pearls.length)
+    for (const pearl of out) expect(pearl.y - pearl.scale).toBeGreaterThan(WATER_Y - 0.4)
+    for (const thing of [...plan.rocks, ...plan.lotus]) expect(Math.abs(thing.side)).toBeLessThan(0.75)
   })
 
   it('converts palette colours to the renderer linear space and fits the courtyard to the screen', () => {
@@ -411,7 +429,7 @@ describe('the TresJS components', () => {
 
   it('takes the canvas settings from the tier budget', () => {
     expect(BACKDROP_SOURCE).toContain(':fps-limit="config.targetFps"')
-    expect(BACKDROP_SOURCE).toContain(':shadows="false"')
+    expect(BACKDROP_SOURCE).toContain(':shadows="config.shadows"')
     expect(BACKDROP_SOURCE).toContain(':dpr="dpr"')
     expect(BACKDROP_SOURCE).toContain(':clear-alpha="0"')
     expect(BACKDROP_SOURCE).toContain(':antialias="config.material !== \'basic\'"')
@@ -422,7 +440,7 @@ describe('the TresJS components', () => {
     expect(shell).toContain('pixelRatioCap')
     expect(shell).toContain('cap < 1 ? [cap, cap] : [1, cap]')
     for (const name of ['high', 'medium', 'low']) {
-      expect(QUALITY_TIERS[name].shadows).toBe(false)
+      expect(QUALITY_TIERS[name].shadows).toBe(name === 'high')
       expect(QUALITY_TIERS[name].postProcessing).toBe(name === 'high')
     }
   })
@@ -505,6 +523,79 @@ describe('the background shell', () => {
       await flushPromises()
     }
     expect(tresMock.canvases.length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
+  it('holds the new page back until the camera arrives, and never for good', async () => {
+    const wrapper = await mountShell()
+    const flying = () => 'sceneFlying' in document.documentElement.dataset
+    const go = async (path) => {
+      routerMock.route.path = path
+      await flushPromises()
+    }
+    // No canvas yet: a page is never kept waiting for one.
+    await go('/profile')
+    expect(flying()).toBe(false)
+
+    const canvas = wrapper.findComponent({ name: 'TresCanvas' }).vm
+    canvas.$emit('ready')
+    await go('/leave/calendar')
+    expect(flying()).toBe(true)
+    // The scene itself reports the arrival, late in the flight and not before.
+    const fly = (seconds) => {
+      for (let time = 0; time < seconds; time += 0.1) {
+        try {
+          tresMock.loopHooks[0]({ delta: 0.1 })
+        } catch (error) {
+          // A stub mesh cannot be drawn on; the flight has already moved by then.
+          if (!/is not a function/.test(error.message)) throw error
+        }
+      }
+    }
+    fly(0.7)
+    expect(flying()).toBe(true)
+    fly(0.7)
+    expect(flying()).toBe(false)
+
+    // The camera never reports: the timer lets the page in.
+    vi.useFakeTimers()
+    await go('/leave')
+    expect(flying()).toBe(true)
+    vi.advanceTimersByTime(2000)
+    expect(flying()).toBe(false)
+    await go('/profile')
+    vi.useRealTimers()
+
+    // Leaving the shell mid-flight clears it too, and drops the router hooks.
+    expect(flying()).toBe(true)
+    const stopped = routerMock.stopped
+    wrapper.unmount()
+    expect(flying()).toBe(false)
+    expect(routerMock.stopped).toBe(stopped + 2)
+    routerMock.route.path = '/leave'
+  })
+
+  it('fades the old page before the route changes, and only then', async () => {
+    const wrapper = await mountShell()
+    const page = document.createElement('div')
+    page.className = 'app-layout-inner'
+    page.innerHTML = '<main></main>'
+    document.body.append(page)
+    const cancel = vi.fn()
+    const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel }))
+    page.firstChild.animate = animate
+    await routerMock.leave({ path: '/profile' }, { path: '/leave' })
+    expect(animate).not.toHaveBeenCalled()
+    wrapper.findComponent({ name: 'TresCanvas' }).vm.$emit('ready')
+    await routerMock.leave({ path: '/leave' }, { path: '/leave' })
+    expect(animate).not.toHaveBeenCalled()
+    await routerMock.leave({ path: '/profile' }, { path: '/leave' })
+    expect(animate).toHaveBeenCalledTimes(1)
+    // A cancelled navigation keeps this page, so the fade must be taken back.
+    expect(cancel).not.toHaveBeenCalled()
+    routerMock.settle()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    page.remove()
     wrapper.unmount()
   })
 
@@ -818,15 +909,13 @@ describe('tier constants', () => {
       const plan = scenePlan(tier)
       expect(plan.objectCount, name).toBeLessThanOrEqual(tier.objectCount)
       expect(plan.objectCount, name).toBe(
-        // Water and sun, two walls and the doorway (twice with the reflection).
-        2 +
-          3 * (tier.mirror ? 2 : 1) +
-          tier.stepCount +
-          tier.hillCount +
-          tier.pearlCount * (tier.mirror ? 2 : 1) +
+        // The water, then the solid parts (two walls and the doorway first), which the
+        // reflection draws a second time, then the small ones.
+        1 +
+          (3 + tier.stepCount + tier.hillCount + tier.rockCount + tier.pearlCount) * (tier.mirror ? 2 : 1) +
+          tier.lotusCount * 2 +
           tier.petalCount +
-          tier.butterflyCount * 2 +
-          tier.haloCount
+          tier.butterflyCount * 2
       )
     }
   })
@@ -836,9 +925,9 @@ describe('tier constants', () => {
     expect(QUALITY_TIERS.low.mirror).toBe(false)
   })
 
-  it('never enables shadow maps, and draws the lens at high only', () => {
+  it('casts shadows, reflects in the water and draws the lens at high only', () => {
     for (const name of ['high', 'medium', 'low', 'static']) {
-      expect(QUALITY_TIERS[name].shadows, name).toBe(false)
+      expect(QUALITY_TIERS[name].shadows, name).toBe(name === 'high')
       expect(QUALITY_TIERS[name].postProcessing, name).toBe(name === 'high')
     }
   })
@@ -917,7 +1006,7 @@ describe('benchmark', () => {
 
   it('measures only after the canvas is ready and its warm-up has passed', () => {
     expect(BACKDROP_SOURCE).toContain("@ready=\"emit('ready')\"")
-    expect(BACKGROUND_SOURCE).toContain('@ready="startProbe"')
+    expect(BACKGROUND_SOURCE).toContain('@ready="onReady"')
     expect(BACKGROUND_SOURCE).toContain('warmUntil = now + BENCHMARK.warmupMs')
     // Nothing else starts it, so page loading can never be mistaken for a slow device.
     expect(BACKGROUND_SOURCE.match(/startProbe/g)).toHaveLength(2)
@@ -1095,17 +1184,20 @@ describe('the scene is the visible backdrop', () => {
     // come from background-scene.js rather than from a hand-built scene graph.
     expect(SCENE_SOURCE).toContain(':args="[arcadeGeometry, wallMaterials]"')
     expect(SCENE_SOURCE).toContain(':args="[gateGeometry, wallMaterials]"')
-    expect(SCENE_SOURCE).toContain('v-for="copy in plan.copies"')
+    expect(SCENE_SOURCE).toContain('water.render(renderer, scene.value, camera.value, waterRef.value, clock)')
+    expect(SCENE_SOURCE).toContain(':args="[boulderGeometry, boulderMaterial]"')
+    expect(SCENE_SOURCE).toContain(':args="[flowerGeometry, flowerMaterial, plan.lotus.length]"')
     expect(SCENE_SOURCE).toContain(':args="[waterGeometry, waterMaterial]"')
-    expect(SCENE_SOURCE).toContain(':args="[pearlGeometry, pearlMaterial, plan.pearls.length * plan.copies]"')
+    expect(SCENE_SOURCE).toContain(':args="[pearlGeometry, pearlMaterial, plan.pearls.length]"')
     expect(SCENE_SOURCE).toContain(':args="[petalGeometry, petalMaterial, plan.petals.length]"')
     expect(SCENE_SOURCE).toContain(':args="[dustGeometry, dustMaterial]"')
     // Everything it allocates is handed to TresJS, which disposes the scene graph
     // on unmount, and the loop hook is released by our own cleanup.
     expect(SCENE_SOURCE).toContain('stopLoop.off()')
     // Textures are not part of the scene graph, so the scene disposes its own.
-    expect(SCENE_SOURCE).toContain('texture?.dispose()')
-    expect(tresMock.released).toBeGreaterThanOrEqual(0)
+    for (const own of ['sky', 'plaster', 'mote', 'water', 'lens']) {
+      expect(SCENE_SOURCE, own).toContain(`${own}?.dispose()`)
+    }
   })
 
   it('sits below the content box, the dock, the sheet and dialogs', () => {
