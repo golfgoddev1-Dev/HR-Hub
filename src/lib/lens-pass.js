@@ -46,7 +46,7 @@ void main() {
   }
 
   vec2 at = 0.5 + fromCentre * (0.95 + 0.05 * edge) - push;
-  vec2 split = fromCentre * edge * (0.005 + 0.012 * uFlight) + push * 0.2;
+  vec2 split = fromCentre * edge * (0.01 + 0.012 * uFlight) + push * 0.2;
 
   vec4 middle = texture2D(uScene, at);
   vec4 warm = texture2D(uScene, at + split);
@@ -54,8 +54,18 @@ void main() {
   gl_FragColor = vec4(warm.r, middle.g, cool.b, max(middle.a, max(warm.a, cool.a)));
   #include <colorspace_fragment>
   float grain = hash(gl_FragCoord.xy + floor(uTime * 12.0) * 7.0) - 0.5;
-  gl_FragColor.rgb += grain * 0.05 * gl_FragColor.a;
+  gl_FragColor.rgb += grain * 0.085 * gl_FragColor.a;
 }`
+
+/** The same steps with nothing in front of the scene, for a tier that cannot afford the lens. */
+export function createPlainLens() {
+  return {
+    smear() {},
+    prepare: (renderer, scene, view) => renderer.compileAsync(scene, view),
+    render: (renderer, scene, view) => renderer.render(scene, view),
+    dispose() {},
+  }
+}
 
 export function createLens() {
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 })

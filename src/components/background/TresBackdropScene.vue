@@ -18,6 +18,7 @@ import {
   MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
+  Path,
   PlaneGeometry,
   PointsMaterial,
   Shape,
@@ -35,6 +36,7 @@ import {
   PLASTER,
   SCENE_MOODS,
   STEP,
+  WINDOWS,
   SUN,
   WATER_SIZE,
   WATER_Y,
@@ -53,8 +55,8 @@ import {
   stepFlight,
   tintWater,
 } from '../../lib/background-scene.js'
-import { createLens } from '../../lib/lens-pass.js'
-import { lotusGeometry, moteTexture, padGeometry, plasterTexture, rockGeometry, skyTexture } from '../../lib/scene-surfaces.js'
+import { createLens, createPlainLens } from '../../lib/lens-pass.js'
+import { gritTexture, hillsideGeometry, lotusGeometry, moteTexture, padGeometry, plasterTexture, rockGeometry, skyTexture } from '../../lib/scene-surfaces.js'
 import { createWater } from '../../lib/water-pass.js'
 
 const props = defineProps({
@@ -83,7 +85,7 @@ function surface(options, standard = { roughness: 0.9, metalness: 0 }) {
 // ---- Painted surfaces, made once and disposed below: a texture is not part of the
 // scene graph's geometry.
 const sky = skyTexture()
-const plaster = rich ? plasterTexture() : null
+const plaster = lit ? plasterTexture() : null
 const grain = plaster ? { map: plaster, bumpMap: plaster, bumpScale: 1.4 } : {}
 
 // ---- The still parts --------------------------------------------------------
@@ -113,16 +115,30 @@ function wallGeometry(spec) {
   })
 }
 const arcadeGeometry = wallGeometry(ARCADE)
+// Cut from the same length of wall, with windows in place of the arches.
+const windowGeometry = (() => {
+  const { length, height } = archedWall(ARCADE)
+  const shape = new Shape()
+  // It runs on past the camera and under the water, so no end or gap ever shows.
+  shape.moveTo(-14, -1).lineTo(-14, height).lineTo(length, height).lineTo(length, -1).closePath()
+  for (const [from, to, bottom, top] of WINDOWS) {
+    shape.holes.push(new Path().moveTo(from, bottom).lineTo(to, bottom).lineTo(to, top).lineTo(from, top).closePath())
+  }
+  return new ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: false })
+})()
 const gateGeometry = wallGeometry({ ...GATE, bays: 1, pier: (GATE.width - GATE.opening) / 2 })
 // Two tones per wall, so an arch still reads on the tier without lighting.
 const wallMaterials = [surface({ color: PLASTER.face, ...grain }), surface({ color: PLASTER.reveal, ...grain })]
 
 const stepGeometry = new BoxGeometry(STEP.width, 1, STEP.run)
 const stepMaterial = surface({ color: PLASTER.step })
-const hillGeometry = new SphereGeometry(1, 32, 16)
-const hillMaterial = surface({ color: PLASTER.hill })
-const boulderGeometry = rockGeometry(rich ? 12 : 3)
-const boulderMaterial = surface({ color: PLASTER.rock, ...grain })
+const hillGeometry = hillsideGeometry()
+const grit = lit ? gritTexture() : null
+const turf = grit?.clone() ?? null
+turf?.repeat.set(26, 13)
+const hillMaterial = surface({ color: PLASTER.hill, ...(turf ? { map: turf, bumpMap: turf, bumpScale: 3 } : {}) }, { roughness: 1, metalness: 0 })
+const boulderGeometry = rockGeometry(rich ? 28 : lit ? 12 : 3)
+const boulderMaterial = surface({ color: PLASTER.rock, ...(grit ? { map: plaster, bumpMap: grit, bumpScale: 1.6 } : {}) })
 const leafGeometry = padGeometry()
 const leafMaterial = surface({ color: PLASTER.pad }, { roughness: 0.55, metalness: 0 })
 const flowerGeometry = lotusGeometry()
@@ -150,7 +166,7 @@ const pearlGeometry = new SphereGeometry(1, 40, 24)
 {
   const normals = pearlGeometry.attributes.normal
   const colors = new Float32Array(normals.count * 3)
-  const [warm, cool, pale] = [0xe0b4b4, 0xb9b4d6, 0xe9dfe6].map(hexToRgb)
+  const [warm, cool, pale] = [0xd9c3c6, 0xc6c4dc, 0xe2d9de].map(hexToRgb)
   for (let index = 0; index < normals.count; index += 1) {
     const up = normals.getY(index) * 0.5 + 0.5
     const side = normals.getX(index) * 0.5 + 0.5
@@ -162,7 +178,7 @@ const pearlGeometry = new SphereGeometry(1, 40, 24)
   pearlGeometry.setAttribute('color', new BufferAttribute(colors, 3))
 }
 const pearlMaterial = surface({ vertexColors: true }, { roughness: 0.1, metalness: 0.1 })
-if (rich && sky) {
+if (lit && sky) {
   // Soap-film colours that shift with the viewing angle, over a sharp mirror of the sky.
   // It reads the painted sky directly: preparing an environment map froze loading for 0.8s.
   pearlMaterial.onBeforeCompile = (shader) => {
@@ -171,8 +187,8 @@ if (rich && sky) {
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
       float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-      vec3 film = 0.5 + 0.5 * cos(6.2832 * (rim * 1.6 + normal.y * 0.35 + vec3(0.0, 0.33, 0.67)));
-      totalEmissiveRadiance += (film - 0.35) * (0.1 + 0.42 * rim);
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (rim * 1.3 + normal.y * 0.3 + vec3(0.0, 0.33, 0.67)));
+      totalEmissiveRadiance += (film - 0.5) * (0.05 + 0.26 * rim);
       vec3 bounce = inverseTransformDirection(reflect(-normalize(vViewPosition), normalize(normal)), viewMatrix);
       totalEmissiveRadiance += texture2D(uSky, equirectUv(bounce)).rgb * (0.12 + 0.5 * rim * rim * rim);`
     )
@@ -203,7 +219,7 @@ const wingGeometry = new ShapeGeometry(wingShape, 6)
 const wingMaterial = surface({ color: 0xfff1ec, side: DoubleSide })
 
 // ---- Dust -------------------------------------------------------------------
-const mote = rich ? moteTexture() : null
+const mote = lit ? moteTexture() : null
 const dustGeometry = new BufferGeometry()
 if (plan.dust.count > 0) {
   dustGeometry.setAttribute('position', new BufferAttribute(plan.dust.positions, 3))
@@ -310,6 +326,7 @@ function plant() {
   }
   if (leafRef.value) leafRef.value.instanceMatrix.needsUpdate = true
   if (flowerRef.value) flowerRef.value.instanceMatrix.needsUpdate = true
+  if (lens) renderer.shadowMap.needsUpdate = true
   planted = true
 }
 
@@ -344,12 +361,12 @@ function writeWings(mesh, count) {
 }
 
 const { onBeforeRender, render } = useLoop()
-const lens = props.config.postProcessing ? createLens() : null
+// Medium looks at the same passes through no lens at all.
+const lens = props.config.postProcessing ? createLens() : water ? createPlainLens() : null
 let rush = 0
 const { renderer, scene, camera } = useTres()
 if (scene.value) scene.value.background = sky
 if (lens) {
-  // Only the pearls move among the things that cast a shadow, and they move slowly.
   renderer.shadowMap.autoUpdate = false
   // Shaders compile off the main thread first; until then the CSS backdrop shows.
   let compiled = null
@@ -361,10 +378,11 @@ if (lens) {
         // Drawing before the first shadow map exists is a WebGL error, and the walls go missing.
         renderer.shadowMap.needsUpdate = true
       }
-      lens.prepare(renderer, scene.value, camera.value).then(show, show)
+      Promise.all([water?.prepare(renderer, scene.value, camera.value), lens.prepare(renderer, scene.value, camera.value)]).then(show, show)
     }
     if (compiled === 'ready') {
-      if (frame % 6 === 0) renderer.shadowMap.needsUpdate = true
+      // Only the pearls move among the things that cast a shadow, and they move slowly.
+      if (frame % (rich ? 6 : 300) === 0) renderer.shadowMap.needsUpdate = true
       if (water && waterRef.value) water.render(renderer, scene.value, camera.value, waterRef.value, clock)
       lens.render(renderer, scene.value, camera.value, clock, rush)
     }
@@ -383,6 +401,8 @@ onMounted(() => {
 })
 
 function onPointerMove(event) {
+  // A finger that scrolls is not a mouse that looks around.
+  if (event.pointerType === 'touch') return
   const width = window.innerWidth || 1
   const height = window.innerHeight || 1
   pointer.targetX = ((event.clientX ?? 0) / width) * 2 - 1
@@ -412,7 +432,7 @@ const stopLoop = onBeforeRender((context) => {
   if (!primed) return
   if (!planted) plant()
 
-  const ease = Math.min(1, tick * 3)
+  const ease = Math.min(1, tick * 2.4)
   const before = { x: pointer.x, y: pointer.y }
   pointer.x += (pointer.targetX - pointer.x) * ease
   pointer.y += (pointer.targetY - pointer.y) * ease
@@ -432,6 +452,8 @@ const stopLoop = onBeforeRender((context) => {
       cameraRef.value
     )
   }
+
+  if (cameraRef.value) water?.stir(cameraRef.value, pointer, tick)
 
   // The reflecting water ripples in its shader. The plain one moves slowly, so every
   // other frame is enough for it.
@@ -457,6 +479,8 @@ onBeforeUnmount(() => {
   sky?.dispose()
   plaster?.dispose()
   mote?.dispose()
+  grit?.dispose()
+  turf?.dispose()
   water?.dispose()
   lens?.dispose()
   window.removeEventListener('resize', measure)
@@ -491,7 +515,7 @@ onBeforeUnmount(() => {
   <TresMesh
     v-for="side in [-1, 1]"
     :key="side"
-    :args="[arcadeGeometry, wallMaterials]"
+    :args="[side < 0 ? arcadeGeometry : windowGeometry, wallMaterials]"
     :position="[side < 0 ? -court.half - ARCADE.depth : court.half, WATER_Y, ARCADE.z]"
     :rotation="[0, Math.PI / 2, 0]"
     cast-shadow

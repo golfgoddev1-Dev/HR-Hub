@@ -103,22 +103,26 @@ particles, draw calls or shadow maps beyond it:
 
 | tier | object budget | water grid | reflection | steps | hills | rocks | lotus | pearls | petals | butterflies | particles | DPR | fps |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| high | 120 | 60×40 | yes | 7 | 2 | 4 | 5 | 3 | 36 | 8 | 260 | 1.5 | 60 |
-| medium | 60 | 30×20 | no | 5 | 2 | 2 | 3 | 2 | 16 | 3 | 120 | 1.0 | 30 |
-| low | 24 | 12×8 | no | 3 | 0 | 1 | 0 | 1 | 8 | 0 | 32 | 0.75 | 24 |
+| high | 120 | 60×40 | yes | 7 | 2 | 4 | 5 | 3 | 12 | 2 | 260 | 1.5 | 60 |
+| medium | 60 | 30×20 | yes | 5 | 2 | 2 | 3 | 2 | 8 | 1 | 120 | 1.0 | 30 |
+| low | 24 | 12×8 | no | 3 | 0 | 1 | 0 | 1 | 5 | 0 | 32 | 0.75 | 24 |
 | static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 
 A butterfly (two wings) and a lotus (pad and flower) count as two objects each. With
 the reflection every solid part counts twice, because it is drawn twice.
 
-The courtyard (two arcade walls and the doorway) is always drawn when the tier
+The courtyard (an arcade, a wall with windows and the doorway) is always drawn when the tier
 draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 
-- **High only, asked for by the owner 2026-12-29:** sun shadows (one 2048 map,
-  redrawn every sixth frame), the water reflection (`src/lib/water-pass.js`, half
-  size) and the **lens** (`src/lib/lens-pass.js`). Medium, low and phones get the
-  same colours without them; the table says which objects each tier draws.
-- Sky, plaster, rocks and lotus are generated in `src/lib/scene-surfaces.js`; no
+- **Asked for by the owner 2026-12-29:** at high and medium, sun shadows (one 2048
+  map: every sixth frame at high, every 300th at medium) and the water
+  reflection (`src/lib/water-pass.js`, half size). The **lens**
+  (`src/lib/lens-pass.js`) is high only.
+- **The mouse** (every tier that draws): the camera turns towards it (`LOOK`, about
+  6.6° at the screen edge) and hardly steps sideways, so near and far slide together.
+  Where a stroke crosses the water, `stir()` curls it into bright folds that settle in
+  about 1.5s. Both are uniforms and one camera matrix, no extra draw call.
+- Sky, plaster, grit, hills, rocks and lotus are generated in `src/lib/scene-surfaces.js`; no
   image or model file is downloaded. Do not add an environment map: preparing one
   froze loading for 0.8s.
 - Every route has a camera shot (`sceneShot(path)`); a route change flies there in
@@ -135,7 +139,8 @@ draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 - The benchmark starts when the canvas is ready and skips the first 1.5s
   (`BENCHMARK.warmupMs`, approved 2026-12-29): counting shader compilation and page
   loading had put fast machines on medium.
-- The benchmark (`createBenchmark`) samples 60 frames on its own rAF, drops a
+- The benchmark (`createBenchmark`) samples 60 frames on its own rAF and judges the
+  middle one, so a single long hitch no longer costs a fast machine its tier; it drops a
   tier above 24ms, allows one raise below 14ms, and gives up on WebGL above
   40ms while already on low. Do not add a second measurement loop.
 - Keep the tier flag, the benchmark and the reduced-motion behaviour unchanged

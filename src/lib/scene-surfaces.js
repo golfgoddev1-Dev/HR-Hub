@@ -12,6 +12,7 @@ import {
   Quaternion,
   RepeatWrapping,
   SRGBColorSpace,
+  SphereGeometry,
   Vector3,
   Euler,
 } from 'three'
@@ -85,7 +86,7 @@ function tileNoise(x, y, period, salt) {
   return top + (low - top) * fy
 }
 
-/** Trowelled plaster: broad stains, medium swirls and a fine grain, all near white. */
+/** Trowelled plaster: faint stains, softer swirls and a fine grain, all near white. */
 export function plasterTexture() {
   const size = 256
   const texture = paint(size, size, (context) => {
@@ -95,7 +96,7 @@ export function plasterTexture() {
         const stain = tileNoise((x / size) * 4, (y / size) * 3, 4, 11)
         const swirl = tileNoise((x / size) * 16, (y / size) * 16, 16, 97)
         const grain = seeded(x * 3.1 + y * 271.7)
-        const value = 196 + stain * 34 + swirl * 16 + grain * 9
+        const value = 218 + stain * 15 + swirl * 7 + grain * 10
         const at = (y * size + x) * 4
         image.data[at] = value
         image.data[at + 1] = value - 3
@@ -114,20 +115,78 @@ export function plasterTexture() {
   return texture
 }
 
-/** A worn boulder: a sphere pushed in and out by layered waves, flatter on top. */
+/** Coarse speckle: turf on the hills, pitted stone on the rocks. */
+export function gritTexture() {
+  const size = 256
+  const texture = paint(size, size, (context) => {
+    const image = context.createImageData(size, size)
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const clump = tileNoise((x / size) * 32, (y / size) * 32, 32, 23)
+        const blade = tileNoise((x / size) * 96, (y / size) * 96, 96, 61)
+        image.data.fill(172 + clump * 38 + blade * 45, (y * size + x) * 4, (y * size + x) * 4 + 3)
+        image.data[(y * size + x) * 4 + 3] = 255
+      }
+    }
+    context.putImageData(image, 0, 0)
+  })
+  if (!texture) return null
+  texture.wrapS = RepeatWrapping
+  texture.wrapT = RepeatWrapping
+  texture.repeat.set(3, 2)
+  texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+/** Where a point of the unit sphere ends up on the boulder: lumps, then cracks. */
+function weather(point) {
+  const { x, y, z } = point
+  const lump =
+    Math.sin(x * 2.3 + 1.1) * Math.cos(z * 2.7) * 0.12 +
+    Math.sin(y * 4.6 + x * 3.7) * 0.05 +
+    Math.sin(z * 9.1 + x * 7.3) * Math.sin(y * 8.3) * 0.025 +
+    Math.sin(x * 21 + y * 9) * Math.sin(z * 19 - y * 13) * 0.009
+  const crack =
+    (1 - Math.min(1, Math.abs(Math.sin(x * 2.1 + z * 1.4 + Math.sin(y * 5 + z * 3) * 0.5)) * 14)) * 0.035 +
+    (1 - Math.min(1, Math.abs(Math.sin(z * 2.6 - y * 2.2 + Math.sin(x * 6) * 0.4 + 0.8)) * 16)) * 0.025
+  point.multiplyScalar(1 + lump - crack)
+  point.y *= 0.72
+  return point
+}
+
+/** A worn boulder. Its normals come from the surface itself, so no facet shows. */
 export function rockGeometry(detail) {
   const geometry = new IcosahedronGeometry(1, detail)
   const at = geometry.attributes.position
-  const point = new Vector3()
+  const normal = geometry.attributes.normal
+  const [start, across, along, a, b] = Array.from({ length: 5 }, () => new Vector3())
   for (let index = 0; index < at.count; index += 1) {
-    point.fromBufferAttribute(at, index)
-    const { x, y, z } = point
-    const lump =
-      Math.sin(x * 2.3 + 1.1) * Math.cos(z * 2.7) * 0.13 +
-      Math.sin(y * 4.6 + x * 3.7) * 0.055 +
-      Math.sin(z * 9.1 + x * 7.3) * Math.sin(y * 8.3) * 0.03
-    point.multiplyScalar(1 + lump)
-    at.setXYZ(index, point.x, point.y * 0.72, point.z)
+    start.fromBufferAttribute(at, index).normalize()
+    // Any direction along the surface will do, except where this one vanishes at the poles.
+    if (Math.abs(start.y) > 0.99) across.set(1, 0, 0)
+    else across.set(-start.z, 0, start.x).normalize()
+    along.crossVectors(start, across)
+    a.copy(start).addScaledVector(across, 0.02)
+    b.copy(start).addScaledVector(along, 0.02)
+    weather(start)
+    a.copy(weather(a.normalize())).sub(start)
+    b.copy(weather(b.normalize())).sub(start)
+    a.cross(b).normalize()
+    if (a.dot(start) < 0) a.negate()
+    at.setXYZ(index, start.x, start.y, start.z)
+    normal.setXYZ(index, a.x, a.y, a.z)
+  }
+  return geometry
+}
+
+/** A rolling hillside: a dome with folds in it. */
+export function hillsideGeometry() {
+  const geometry = new SphereGeometry(1, 56, 28)
+  const at = geometry.attributes.position
+  for (let index = 0; index < at.count; index += 1) {
+    const x = at.getX(index)
+    const z = at.getZ(index)
+    at.setY(index, at.getY(index) * (0.86 + Math.sin(z * 7 + x * 2) * 0.1 + Math.sin(z * 15 - x * 5 + 1) * 0.045))
   }
   geometry.computeVertexNormals()
   return geometry

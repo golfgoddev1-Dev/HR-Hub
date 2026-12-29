@@ -16,8 +16,8 @@ export const PLASTER = Object.freeze({
   face: 0xffe0d6,
   reveal: 0xf6dfd0,
   step: 0xf4ddd3,
-  hill: 0xc79cc0,
-  rock: 0xffe9d8,
+  hill: 0xe3c3e2,
+  rock: 0xfff0e0,
   pad: 0x8d9c86,
   lotus: 0xf6d3dc,
   fog: 0xecd3df,
@@ -52,11 +52,17 @@ export const WATER_SIZE = Object.freeze({ width: 70, depth: 76, z: -26 })
 export const ARCADE = Object.freeze({
   bays: 6, pier: 1.3, opening: 3.5, spring: 3.3, height: 8.6, depth: 0.9, z: 3, halfWidth: 8,
 })
+// The wall across from the arcade: solid, with tall windows the sun falls through.
+export const WINDOWS = Object.freeze([
+  // The nearest one lets the sun reach the rocks.
+  [-0.8, 2.2, 0.8, 7.7],
+  [4.6, 6.8, 2.6, 7.7], [9.6, 10.9, 2.6, 5.4], [15.4, 17.6, 2.6, 7.7], [20.4, 21.7, 2.6, 5.4],
+].map(Object.freeze))
 export const GATE = Object.freeze({ width: 13, height: 9.5, opening: 4.6, spring: 4, depth: 1, z: -25 })
 export const STEP = Object.freeze({ width: 7, rise: 0.3, run: 0.85 })
 export const HILLS = Object.freeze([
-  Object.freeze({ x: -17, y: -5, z: -44, sx: 20, sy: 7, sz: 5 }),
-  Object.freeze({ x: 19, y: -5.5, z: -40, sx: 17, sy: 6, sz: 5 }),
+  Object.freeze({ x: -33, y: -5.5, z: -16, sx: 17, sy: 6.6, sz: 28 }),
+  Object.freeze({ x: 5, y: -6, z: -48, sx: 34, sy: 8, sz: 9 }),
 ])
 export const ROCKS = Object.freeze([
   Object.freeze({ side: 0.68, z: 0.5, size: 1.25, turn: 0.4 }),
@@ -75,6 +81,8 @@ export const PETAL_FALL = Object.freeze({ top: 6, bottom: WATER_Y })
 export const CAMERA = Object.freeze({ fov: 55, z: 11, y: 0.6, near: 0.1, far: 90 })
 export const SCENE_DEPTH = 7
 export const MAX_PARALLAX = 1.1
+// How far the pointer turns the camera at the screen edge, in radians.
+export const LOOK = Object.freeze({ yaw: 0.115, pitch: 0.035 })
 
 /** Deterministic pseudo-random in [0, 1): the same tier always draws the same field. */
 export function seeded(index) {
@@ -346,7 +354,7 @@ export function sceneMood(path) {
  * a phone gets the same shot; |x| stays under 0.7 to keep clear of the walls.
  */
 export const SHOTS = Object.freeze({
-  court: Object.freeze([-0.2, 0.6, 11, 0.12, 0.6, -25]),
+  court: Object.freeze([0.34, 0.5, 10.5, -0.3, 0.5, -20]),
   water: Object.freeze([0, 3.4, 9, 0, -2.4, -12]),
   pearl: Object.freeze([-0.4, -1.2, 5, 0.6, -1, -7]),
   left: Object.freeze([0.55, 0.9, 7, -0.95, 0.4, -11]),
@@ -437,12 +445,20 @@ export function stepFlight(flight, step) {
 /** The live shot plus a slow drift and a lean towards the pointer. */
 export function cameraDrift(state, camera) {
   const { elapsed, pointer, strength, shot, half } = state
-  camera.position.x = shot[0] * half + Math.sin(elapsed * 0.15) * strength * 0.5 + pointer.x * strength
+  camera.position.x = shot[0] * half + Math.sin(elapsed * 0.15) * strength * 0.5 + pointer.x * strength * 0.3
   // Never under the water line.
   camera.position.y = Math.max(
     WATER_Y + 0.7,
-    shot[1] + Math.cos(elapsed * 0.12) * 0.25 - pointer.y * strength * 0.5
+    shot[1] + Math.cos(elapsed * 0.12) * 0.25 - pointer.y * strength * 0.15
   )
   camera.position.z = shot[2]
-  camera.lookAt(shot[3] * half, shot[4], shot[5])
+  // The head turns with the pointer, so near and far slide across the screen together.
+  const dx = shot[3] * half - camera.position.x
+  const dz = shot[5] - camera.position.z
+  const turn = pointer.x * LOOK.yaw
+  camera.lookAt(
+    camera.position.x + dx * Math.cos(turn) - dz * Math.sin(turn),
+    shot[4] - pointer.y * LOOK.pitch * Math.hypot(dx, dz),
+    camera.position.z + dx * Math.sin(turn) + dz * Math.cos(turn)
+  )
 }

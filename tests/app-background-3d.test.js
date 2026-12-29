@@ -37,6 +37,7 @@ import {
   SCENE_MOODS,
   WATER_Y,
   archedWall,
+  LOOK,
   cameraDrift,
   courtyardHalf,
   driftDust,
@@ -52,6 +53,8 @@ import {
   startFlight,
   stepFlight,
 } from '../src/lib/background-scene.js'
+import { PerspectiveCamera, ShaderLib } from 'three'
+import { createWater } from '../src/lib/water-pass.js'
 import { countUp, fadeRoute, installUiMotion } from '../src/lib/motion.js'
 import AppBackground3D from '../src/components/AppBackground3D.vue'
 
@@ -264,8 +267,8 @@ describe('the TresJS scene plan', () => {
     const high = scenePlan(QUALITY_TIERS.high)
     const medium = scenePlan(QUALITY_TIERS.medium)
     const low = scenePlan(QUALITY_TIERS.low)
-    // Only high draws the reflection.
-    expect([high.copies, medium.copies, low.copies]).toEqual([2, 1, 1])
+    // Low draws no reflection.
+    expect([high.copies, medium.copies, low.copies]).toEqual([2, 2, 1])
     expect(low.petals.length).toBeLessThan(medium.petals.length)
     expect(medium.petals.length).toBeLessThan(high.petals.length)
     expect(low.steps.length).toBeLessThan(high.steps.length)
@@ -394,6 +397,52 @@ describe('the TresJS scene plan', () => {
     expect(camera.position.z).toBe(5)
   })
 
+  it('turns the camera towards the pointer, so near and far move together', () => {
+    const look = (x, y) => {
+      let at = null
+      const camera = { position: { x: 0, y: 0, z: 0 }, lookAt: (...to) => (at = to) }
+      cameraDrift({ elapsed: 0, pointer: { x, y }, strength: 1, shot: [0, 0, 10, 0, 0, -10], half: 8 }, camera)
+      return Math.atan2(at[0] - camera.position.x, camera.position.z - at[2])
+    }
+    // Most of the turn survives the small step sideways that goes with it.
+    expect(look(1, 0)).toBeGreaterThan(LOOK.yaw * 0.8)
+    expect(look(-1, 0)).toBeLessThan(-LOOK.yaw * 0.8)
+  })
+
+  it('stirs the water only for a real stroke across it, and lets it settle', () => {
+    const material = {}
+    const water = createWater(material)
+    const { vertexShader, fragmentShader } = ShaderLib.lambert
+    const shader = { uniforms: {}, vertexShader, fragmentShader }
+    material.onBeforeCompile(shader)
+    // Every anchor the shader edits rely on is still in three's own source.
+    expect(shader.vertexShader).toContain('vMirror = uReflectionMatrix')
+    expect(shader.fragmentShader).toContain('uniform vec4 uStir')
+    expect(shader.fragmentShader).toContain('waterStir(vPool.xz, reach)')
+
+    const force = () => shader.uniforms.uStir.value.reduce((sum, push) => sum + Math.hypot(push.z, push.w), 0)
+    const view = new PerspectiveCamera(55, 1.6, 0.1, 90)
+    view.position.set(0, 1, 10)
+    view.updateMatrixWorld()
+    const at = (x, y) => water.stir(view, { targetX: x, targetY: y }, 1 / 60)
+    // The pointer appears, then rests while the camera flies past.
+    for (let frame = 0; frame < 60; frame += 1) {
+      view.position.x = frame * 0.2
+      view.updateMatrixWorld()
+      at(0.4, 0.6)
+    }
+    // Creeping along is not a stroke, and above the horizon there is no water.
+    for (let frame = 0; frame < 60; frame += 1) at(0.4 - frame * 0.001, 0.6)
+    for (const x of [-0.5, -0.3, -0.1, 0.1]) at(x, -0.6)
+    expect(force()).toBe(0)
+
+    for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) at(x, 0.6)
+    expect(force()).toBeGreaterThan(0.5)
+    for (let frame = 0; frame < 240; frame += 1) at(0.4, 0.6)
+    expect(force()).toBeLessThan(0.01)
+    water.dispose()
+  })
+
   it('draws nothing at all when the tier is static', () => {
     const plan = scenePlan(QUALITY_TIERS.static)
     expect(plan.drawn).toBe(false)
@@ -440,7 +489,7 @@ describe('the TresJS components', () => {
     expect(shell).toContain('pixelRatioCap')
     expect(shell).toContain('cap < 1 ? [cap, cap] : [1, cap]')
     for (const name of ['high', 'medium', 'low']) {
-      expect(QUALITY_TIERS[name].shadows).toBe(name === 'high')
+      expect(QUALITY_TIERS[name].shadows).toBe(name === 'high' || name === 'medium')
       expect(QUALITY_TIERS[name].postProcessing).toBe(name === 'high')
     }
   })
@@ -925,9 +974,11 @@ describe('tier constants', () => {
     expect(QUALITY_TIERS.low.mirror).toBe(false)
   })
 
-  it('casts shadows, reflects in the water and draws the lens at high only', () => {
+  it('casts shadows and reflects in the water down to medium, and draws the lens at high only', () => {
     for (const name of ['high', 'medium', 'low', 'static']) {
-      expect(QUALITY_TIERS[name].shadows, name).toBe(name === 'high')
+      const full = name === 'high' || name === 'medium'
+      expect(QUALITY_TIERS[name].shadows, name).toBe(full)
+      expect(QUALITY_TIERS[name].mirror, name).toBe(full)
       expect(QUALITY_TIERS[name].postProcessing, name).toBe(name === 'high')
     }
   })
@@ -938,10 +989,9 @@ describe('tier constants', () => {
     expect(QUALITY_TIERS.low.material).toBe('basic')
   })
 
-  it('offers mouse parallax only at high', () => {
-    expect(QUALITY_TIERS.high.mouseParallax).toBe(true)
-    for (const name of ['medium', 'low', 'static']) {
-      expect(QUALITY_TIERS[name].mouseParallax, name).toBe(false)
+  it('follows the mouse on every tier that draws', () => {
+    for (const name of ['high', 'medium', 'low', 'static']) {
+      expect(QUALITY_TIERS[name].mouseParallax, name).toBe(name !== 'static')
     }
   })
 })
@@ -1032,6 +1082,13 @@ describe('benchmark', () => {
     expect(meter.tier).toBe('medium')
     expect(verdict.decided).toBe(false)
     expect(meter.dropped).toBe(true)
+  })
+
+  it('forgives one long hitch in an otherwise fast window', () => {
+    const meter = createBenchmark('high')
+    for (let index = 0; index < BENCHMARK.frames; index += 1) meter.push(index === 20 ? 900 : 16.7)
+    expect(meter.tier).toBe('high')
+    expect(meter.done).toBe(true)
   })
 
   it('walks high -> medium -> low while every window stays slow', () => {
@@ -1182,7 +1239,7 @@ describe('the scene is the visible backdrop', () => {
   it('renders the courtyard, the water, the pearls, the petals and the dust through TresJS', () => {
     // The scene's objects are TresJS elements driven by the plan, so the counts
     // come from background-scene.js rather than from a hand-built scene graph.
-    expect(SCENE_SOURCE).toContain(':args="[arcadeGeometry, wallMaterials]"')
+    expect(SCENE_SOURCE).toContain(':args="[side < 0 ? arcadeGeometry : windowGeometry, wallMaterials]"')
     expect(SCENE_SOURCE).toContain(':args="[gateGeometry, wallMaterials]"')
     expect(SCENE_SOURCE).toContain('water.render(renderer, scene.value, camera.value, waterRef.value, clock)')
     expect(SCENE_SOURCE).toContain(':args="[boulderGeometry, boulderMaterial]"')
@@ -1195,7 +1252,7 @@ describe('the scene is the visible backdrop', () => {
     // on unmount, and the loop hook is released by our own cleanup.
     expect(SCENE_SOURCE).toContain('stopLoop.off()')
     // Textures are not part of the scene graph, so the scene disposes its own.
-    for (const own of ['sky', 'plaster', 'mote', 'water', 'lens']) {
+    for (const own of ['sky', 'plaster', 'grit', 'turf', 'mote', 'water', 'lens']) {
       expect(SCENE_SOURCE, own).toContain(`${own}?.dispose()`)
     }
   })

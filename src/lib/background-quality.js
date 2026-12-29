@@ -17,9 +17,9 @@
 // - low:    up to 24 objects, up to 40 particles, pixel ratio 0.75, 24 fps
 // - static: no WebGL at all, the CSS gradient only, no glass blur
 //
-// Only high casts sun shadows, reflects the courtyard in the water
-// (src/lib/water-pass.js) and adds the lens (src/lib/lens-pass.js). The benchmark
-// drops the tier, and all three with it, on a device that cannot afford them.
+// High and medium cast sun shadows and reflect the courtyard in the water
+// (src/lib/water-pass.js); medium redraws its shadows only now and then. Only high adds the lens (src/lib/lens-pass.js). The camera follows the
+// mouse on every tier that draws. The benchmark drops a device that cannot keep up.
 export const QUALITY_TIERS = Object.freeze({
   high: Object.freeze({
     name: 'high',
@@ -33,8 +33,8 @@ export const QUALITY_TIERS = Object.freeze({
     rockCount: 4,
     lotusCount: 5,
     pearlCount: 3,
-    petalCount: 36,
-    butterflyCount: 8,
+    petalCount: 12,
+    butterflyCount: 2,
     particleCount: 260,
     pixelRatioCap: 1.5,
     targetFps: 60,
@@ -50,21 +50,21 @@ export const QUALITY_TIERS = Object.freeze({
     waterCols: 30,
     waterRows: 20,
     archSegments: 14,
-    mirror: false,
+    mirror: true,
     stepCount: 5,
     hillCount: 2,
     rockCount: 2,
     lotusCount: 3,
     pearlCount: 2,
-    petalCount: 16,
-    butterflyCount: 3,
+    petalCount: 8,
+    butterflyCount: 1,
     particleCount: 120,
     pixelRatioCap: 1,
     targetFps: 30,
-    shadows: false,
+    shadows: true,
     postProcessing: false,
     material: 'lambert',
-    mouseParallax: false,
+    mouseParallax: true,
     glassBlur: 8,
   }),
   low: Object.freeze({
@@ -79,7 +79,7 @@ export const QUALITY_TIERS = Object.freeze({
     rockCount: 1,
     lotusCount: 0,
     pearlCount: 1,
-    petalCount: 8,
+    petalCount: 5,
     butterflyCount: 0,
     particleCount: 32,
     pixelRatioCap: 0.75,
@@ -87,7 +87,7 @@ export const QUALITY_TIERS = Object.freeze({
     shadows: false,
     postProcessing: false,
     material: 'basic',
-    mouseParallax: false,
+    mouseParallax: true,
     glassBlur: 8,
   }),
   static: Object.freeze({
@@ -243,19 +243,18 @@ export function initialTier(hints = {}) {
  * a tier that has been raised once is never measured for another raise.
  *
  * push(frameMs) is fed one frame time per animation frame. It returns
- * { tier, decided, average, done }: `decided` means the caller must rebuild the
+ * { tier, decided, typical, done }: `decided` means the caller must rebuild the
  * scene for the new tier, `done` means the benchmark has finished for good.
  */
 export function createBenchmark(startTier, options = {}) {
   const coarsePointer = options.coarsePointer === true
   let tier = normalizedTier(startTier)
-  let frames = 0
-  let total = 0
+  let times = []
   let dropped = false
   let raised = false
   let done = tier === 'static' || options.reducedMotion === true
 
-  const verdict = (decided, average) => ({ tier, decided, average, done })
+  const verdict = (decided, typical) => ({ tier, decided, typical, done })
 
   return {
     get tier() {
@@ -273,32 +272,31 @@ export function createBenchmark(startTier, options = {}) {
       const ms = Number(frameMs)
       if (!Number.isFinite(ms) || ms <= 0) return verdict(false, null)
 
-      frames += 1
-      total += ms
-      if (frames < BENCHMARK.frames) return verdict(false, null)
+      times.push(ms)
+      if (times.length < BENCHMARK.frames) return verdict(false, null)
 
-      const average = total / frames
-      frames = 0
-      total = 0
+      // The middle frame, not the mean: one long hitch says nothing about the device.
+      const typical = times.sort((a, b) => a - b)[times.length >> 1]
+      times = []
 
       // The lowest 3D tier gives up entirely, but only past its own threshold:
       // between 24 and 40 ms it stays at low, which is what low is for.
       if (tier === 'low') {
-        if (average > BENCHMARK.staticAboveMs) {
+        if (typical > BENCHMARK.staticAboveMs) {
           tier = 'static'
           dropped = true
           done = true
-          return verdict(true, average)
+          return verdict(true, typical)
         }
-      } else if (average > BENCHMARK.dropAboveMs) {
+      } else if (typical > BENCHMARK.dropAboveMs) {
         tier = nextTierDown(tier)
         dropped = true
         done = tier === 'static'
-        return verdict(true, average)
+        return verdict(true, typical)
       }
 
       if (
-        average < BENCHMARK.raiseBelowMs &&
+        typical < BENCHMARK.raiseBelowMs &&
         !dropped &&
         !raised &&
         !coarsePointer &&
@@ -308,11 +306,11 @@ export function createBenchmark(startTier, options = {}) {
         raised = true
         // One raise is all a session gets: after that the tier is settled.
         done = true
-        return verdict(true, average)
+        return verdict(true, typical)
       }
 
       done = true
-      return verdict(false, average)
+      return verdict(false, typical)
     },
   }
 }
