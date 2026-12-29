@@ -1086,7 +1086,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* The narrow-grid event: a dot, with the text still in its aria-label. */
 .panel {
   position: fixed;
   top: 96px;
@@ -1410,10 +1409,6 @@ onBeforeUnmount(() => {
     border-radius: 16px 16px 0 0;
     max-height: 70vh;
     overflow: auto;
-  }
-
-  .title {
-    font-size: 20px;
   }
 }
 

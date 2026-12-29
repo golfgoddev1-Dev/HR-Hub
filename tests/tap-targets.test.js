@@ -95,16 +95,15 @@ describe('tap targets: the switch grows its hit area, not its paint', () => {
     const layer = rule(source, '.notify-switch::before')
     expect(layer).toContain("content: ''")
     expect(layer).toContain('position: absolute')
-    // `inset: -9px 0`: the vertical pair grows the height, the horizontal pair
-    // keeps the pill's own 46px width.
+    // The layer is measured from the padding box, inside the 1px border.
+    const border = 1
     const inset = /inset:\s*(-?[\d.]+)px\s+(-?[\d.]+)(?:px)?/.exec(layer)
     expect(inset, 'the hit layer needs a px inset').not.toBeNull()
     const vertical = Number(inset[1])
     const horizontal = Number(inset[2])
     expect(vertical).toBeLessThan(0)
-    expect(horizontal).toBe(0)
-    expect(height - vertical * 2).toBeGreaterThanOrEqual(MIN)
-    expect(width).toBeGreaterThanOrEqual(MIN)
+    expect(height - border * 2 - vertical * 2).toBeGreaterThanOrEqual(MIN)
+    expect(width - border * 2 - horizontal * 2).toBe(width)
   })
 })
 

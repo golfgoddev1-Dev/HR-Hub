@@ -55,6 +55,7 @@ describe('the sheet dialog', () => {
       global: { stubs: { transition: false } },
     })
     await wrapper.setProps({ open: true })
+    expect(document.documentElement.style.overflow).toBe('hidden')
     await vi.waitFor(() => expect(document.activeElement.textContent.trim()).toBe('ปิด'))
 
     key('Tab', true)
@@ -66,6 +67,7 @@ describe('the sheet dialog', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
     await wrapper.setProps({ open: false })
     await vi.waitFor(() => expect(document.activeElement).toBe(opener))
+    expect(document.documentElement.style.overflow).toBe('')
     wrapper.unmount()
   })
 })

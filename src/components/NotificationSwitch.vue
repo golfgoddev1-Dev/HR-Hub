@@ -58,7 +58,7 @@ defineEmits(['toggle'])
 .notify-switch::before {
   content: '';
   position: absolute;
-  inset: -9px 0;
+  inset: -10px -1px;
 }
 
 .notify-switch-on {

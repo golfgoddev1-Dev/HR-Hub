@@ -72,6 +72,9 @@ async function decide(item, action) {
     return
   }
 
+  const button = document.activeElement
+  let decided = false
+  let nextFocus = null
   busyId.value = item.id
   busyAction.value = action
   try {
@@ -83,7 +86,10 @@ async function decide(item, action) {
       actionError.value = typeof data.message === 'string' ? data.message : ACTION_ERROR
       return
     }
+    const index = results.value.findIndex((row) => row.id === item.id)
     results.value = results.value.filter((row) => row.id !== item.id)
+    nextFocus = results.value[index] ?? results.value[index - 1] ?? null
+    decided = true
     delete notes[item.id]
     clearTimeout(noticeTimer)
     noticeTimer = setTimeout(() => (notice.value = ''), 5000)
@@ -96,6 +102,14 @@ async function decide(item, action) {
     actionError.value = ACTION_ERROR
   } finally {
     busyId.value = null
+    // The pressed button was disabled, and may be gone with its card, so focus is
+    // handed on: the same button after an error, the next card after a decision.
+    // A card, not its text field, so a phone does not open the keyboard.
+    await nextTick()
+    const target = decided
+      ? document.getElementById(nextFocus ? `card-${nextFocus.id}` : 'approvals-title')
+      : button
+    target?.focus({ preventScroll: true })
   }
 }
 
@@ -107,7 +121,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
     <main class="content paper-page">
       <div class="head">
         <div>
-          <h1 class="form-title">รออนุมัติ</h1>
+          <h1 id="approvals-title" class="form-title" tabindex="-1">รออนุมัติ</h1>
           <p class="sub">
             เฉพาะใบลาที่คุณเป็นผู้อนุมัติ · อนุมัติหรือไม่อนุมัติได้ครั้งเดียวต่อใบลา
           </p>
@@ -125,7 +139,9 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
         <TransitionGroup name="decide" tag="section" class="list">
           <article
             v-for="item in results"
+            :id="`card-${item.id}`"
             :key="item.id"
+            tabindex="-1"
             :class="['card', { 'card-focus': item.id === focusId }]"
           >
             <div class="card-head">

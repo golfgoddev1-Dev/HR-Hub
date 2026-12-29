@@ -2,7 +2,7 @@
 // The one read-only modal: a bottom sheet on phones, a centred dialog above.
 // It owns what every modal needs: focus goes in, Tab stays in, Escape and the
 // backdrop close it, and focus returns to whatever opened it.
-import { nextTick, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -15,9 +15,16 @@ const panel = ref(null)
 const closeButton = ref(null)
 let opener = null
 
+/** The page behind must not scroll; the gutter is stable, so nothing shifts. */
+function lockScroll(on) {
+  document.documentElement.style.overflow = on ? 'hidden' : ''
+}
+onBeforeUnmount(() => props.open && lockScroll(false))
+
 watch(
   () => props.open,
   async (open) => {
+    lockScroll(open)
     if (open) opener = document.activeElement
     await nextTick()
     if (open) {
@@ -63,8 +70,6 @@ function onKeydown(event) {
           class="sheet-backdrop"
           aria-hidden="true"
           @click="emit('close')"
-          @wheel.prevent
-          @touchmove.prevent
         ></div>
         <section
           ref="panel"
