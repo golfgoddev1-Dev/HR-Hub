@@ -52,7 +52,7 @@ export const PETAL_FALL = Object.freeze({ top: 6, bottom: WATER_Y })
 // The camera and the depth of the field, in world units.
 export const CAMERA = Object.freeze({ fov: 55, z: 11, y: 0.6, near: 0.1, far: 90 })
 export const SCENE_DEPTH = 7
-export const MAX_PARALLAX = 0.6
+export const MAX_PARALLAX = 1.1
 
 /** Deterministic pseudo-random in [0, 1): the same tier always draws the same field. */
 export function seeded(index) {
@@ -128,6 +128,18 @@ export function petalField(config) {
   return petals
 }
 
+/** Paper butterflies circling at the sides; each one is two wing instances. */
+export function butterflyField(config) {
+  return Array.from({ length: config.butterflyCount }, (_, index) => ({
+    side: (index % 2 ? 1 : -1) * between(index * 37 + 1, 0.35, 0.8),
+    lift: between(index * 41 + 2, -0.6, 2.6),
+    z: between(index * 43 + 3, -12, 1),
+    phase: between(index * 47 + 4, 0, Math.PI * 2),
+    pace: between(index * 53 + 5, 0.28, 0.5),
+    scale: between(index * 59 + 6, 0.2, 0.36),
+  }))
+}
+
 /** Drifting motes, one Points draw call. Positions are seeded and wrapped in place. */
 export function dustField(config) {
   const count = Math.max(0, config.particleCount)
@@ -157,15 +169,16 @@ export function scenePlan(config) {
   const hills = HILLS.slice(0, config.hillCount)
   const pearls = PEARLS.slice(0, config.pearlCount)
   const petals = petalField(config)
+  const butterflies = butterflyField(config)
   const dust = dustField(config)
 
   // Water, sun, two arcade walls and the doorway, plus the counted parts.
   const objectCount = drawn
-    ? 2 + 3 * copies + steps.length + hills.length + pearls.length * copies + petals.length + config.haloCount
+    ? 2 + 3 * copies + steps.length + hills.length + pearls.length * copies + petals.length + butterflies.length * 2 + config.haloCount
     : 0
 
   return {
-    drawn, copies, water, steps, hills, pearls, petals, dust,
+    drawn, copies, water, steps, hills, pearls, petals, butterflies, dust,
     haloCount: config.haloCount,
     objectCount,
     particleCount: dust.count,
@@ -237,6 +250,27 @@ export function layoutPetals(plan, state, out) {
   return plan.petals.length
 }
 
+/** Two wings per butterfly, facing where it flies. `mirror` is the left wing. */
+export function layoutButterflies(plan, state, out) {
+  for (const [index, fly] of plan.butterflies.entries()) {
+    const t = state.time * fly.pace + fly.phase
+    const heading = Math.atan2(Math.cos(t) * 1.8, 0 - Math.sin(t * 0.7) * 1.4)
+    const flap = Math.sin(state.time * 13 + fly.phase * 5) * 0.75 + 0.35
+    for (let wing = 0; wing < 2; wing += 1) {
+      const target = slot(out, index * 2 + wing)
+      target.x = fly.side * state.half + Math.sin(t) * 1.8
+      target.y = fly.lift + Math.sin(t * 1.7) * 0.7
+      target.z = fly.z + Math.cos(t * 0.7) * 2
+      target.rx = -1.1
+      target.ry = heading
+      target.flap = flap
+      target.mirror = wing === 1
+      target.scale = fly.scale
+    }
+  }
+  return plan.butterflies.length * 2
+}
+
 /** Dust drifts up and wraps at the edge of the field, in place. */
 export function driftDust(plan, state) {
   const { time, field } = state
@@ -258,44 +292,100 @@ export function driftDust(plan, state) {
   return positions
 }
 
-// ---- Scene mood per page ------------------------------------------------------
-// Landing pages stand a little to the side and move at full speed; the working
-// pages (queues, tables, forms) face the doorway and slow almost to a stop, so
-// nothing busy moves behind dense data.
+// ---- Scene mood and camera shot per page ---------------------------------------
+// The courtyard is one continuous place and every part of the app is a spot in it:
+// a route change flies the camera there. Working pages then slow down, so little
+// moves behind dense data.
 export const SCENE_MOODS = Object.freeze({
-  hero: Object.freeze({ shift: 0.07, speed: 1 }),
-  quiet: Object.freeze({ shift: 0, speed: 0.15 }),
+  hero: Object.freeze({ speed: 1 }),
+  quiet: Object.freeze({ speed: 0.4 }),
 })
 
 const HERO_PATHS = new Set(['/leave', '/hr', '/meeting/controller', '/meeting/controller/dashboard', '/admin'])
 
+const cleanPath = (path) => String(path ?? '').replace(/\/+$/, '') || '/'
+
 /** 'hero' for the landing pages, 'quiet' for every working page. */
 export function sceneMood(path) {
-  const clean = String(path ?? '').replace(/\/+$/, '') || '/'
-  return HERO_PATHS.has(clean) ? 'hero' : 'quiet'
+  return HERO_PATHS.has(cleanPath(path)) ? 'hero' : 'quiet'
 }
 
-/** The framing a mood asks for: a portrait phone has no open side, so it stays centred. */
-export function moodFrame(mood, field, out = {}) {
-  const preset = SCENE_MOODS[mood] ?? SCENE_MOODS.quiet
-  out.x = field.width > field.height ? 0 - preset.shift * field.width : 0
-  out.speed = preset.speed
-  return out
+/**
+ * Camera shots: [x, y, z, lookX, lookY, lookZ]. Both x are in courtyard halves, so
+ * a phone gets the same shot; |x| stays under 0.7 to keep clear of the walls.
+ */
+export const SHOTS = Object.freeze({
+  court: Object.freeze([-0.2, 0.6, 11, 0.12, 0.6, -25]),
+  water: Object.freeze([0, 3.4, 9, 0, -2.4, -12]),
+  pearl: Object.freeze([-0.4, -1.2, 5, 0.6, -1, -7]),
+  left: Object.freeze([0.55, 0.9, 7, -0.95, 0.4, -11]),
+  right: Object.freeze([-0.55, 1.4, 5, 0.95, 0.4, -13]),
+  gate: Object.freeze([0, 0.2, -5, 0, 1.4, -25]),
+})
+
+const SHOT_BY_PREFIX = [
+  ['/leave/request', 'water'],
+  ['/leave/approvals', 'gate'],
+  ['/leave', 'court'],
+  ['/hr', 'left'],
+  ['/meeting', 'right'],
+  ['/admin', 'gate'],
+]
+
+/** The shot for a route. Pages of one section stand a step apart, so every move shows. */
+export function sceneShot(path) {
+  const clean = cleanPath(path)
+  const name = SHOT_BY_PREFIX.find(([prefix]) => clean === prefix || clean.startsWith(`${prefix}/`))?.[1] ?? 'pearl'
+  const shot = [...SHOTS[name]]
+  if (HERO_PATHS.has(clean)) return shot
+  let hash = 0
+  for (const letter of clean) hash = (hash * 31 + letter.charCodeAt(0)) % 997
+  shot[0] += (seeded(hash) - 0.5) * 0.24
+  shot[2] += (seeded(hash + 1) - 0.5) * 3
+  shot[3] += (seeded(hash + 2) - 0.5) * 0.4
+  return shot
 }
 
-/** Eases the live frame towards the target: ~95% of the way in 0.38s. */
-export function easeFrame(current, target, step) {
-  const k = 1 - Math.exp(-Math.max(0, step) * 8)
-  current.x += (target.x - current.x) * k
-  current.speed += (target.speed - current.speed) * k
-  return current
+export const FLIGHT_SECONDS = 1.6
+
+/** Slow, fast, slow: the way the camera leaves one spot and settles on the next. */
+export function flightEase(t) {
+  if (t <= 0) return 0
+  if (t >= 1) return 1
+  return t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2
 }
 
-/** A slow drift, a lean towards the pointer, always looking down the courtyard. */
+export function createFlight(shot) {
+  return { from: [...shot], to: [...shot], live: [...shot], t: 1 }
+}
+
+/** Starts from wherever the camera is, so a second click mid-flight never jumps. */
+export function startFlight(flight, shot) {
+  flight.from = [...flight.live]
+  flight.to = [...shot]
+  flight.t = 0
+}
+
+/** Moves the flight on; returns how fast it goes, 0 to 1, for the lens. */
+export function stepFlight(flight, step) {
+  if (flight.t >= 1) return 0
+  flight.t = Math.min(1, flight.t + step / FLIGHT_SECONDS)
+  const k = flightEase(flight.t)
+  for (let at = 0; at < flight.live.length; at += 1) {
+    flight.live[at] = flight.from[at] + (flight.to[at] - flight.from[at]) * k
+  }
+  return Math.sin(Math.PI * flight.t) ** 2
+}
+
+/** The live shot plus a slow drift and a lean towards the pointer. */
 export function cameraDrift(state, camera) {
-  const { elapsed, pointer, strength } = state
-  const offset = state.offsetX ?? 0
-  camera.position.x = offset + Math.sin(elapsed * 0.15) * strength + pointer.x * strength
-  camera.position.y = CAMERA.y + Math.cos(elapsed * 0.12) * 0.25 - pointer.y * strength * 0.5
-  camera.lookAt(offset * 0.4, CAMERA.y, GATE.z)
+  const { elapsed, pointer, strength, shot, half } = state
+  camera.position.x = shot[0] * half + Math.sin(elapsed * 0.15) * strength * 0.5 + pointer.x * strength
+  // Never under the water line.
+  camera.position.y = Math.max(
+    WATER_Y + 0.7,
+    shot[1] + Math.cos(elapsed * 0.12) * 0.25 - pointer.y * strength * 0.5
+  )
+  camera.position.z = shot[2]
+  camera.lookAt(shot[3] * half, shot[4], shot[5])
 }

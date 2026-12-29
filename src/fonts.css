@@ -5,6 +5,8 @@
    hashes its file name under /assets, so a new subset never hits an old cache. */
 
 /* Trirong: the page title only. */
+@import '@fontsource/trirong/thai-300.css';
+@import '@fontsource/trirong/latin-300.css';
 @import '@fontsource/trirong/thai-600.css';
 @import '@fontsource/trirong/latin-600.css';
 

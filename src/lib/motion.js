@@ -18,6 +18,7 @@
 import { afterFirstPaint } from './after-first-paint.js'
 import { deviceHints, initialTier, prefersReducedMotion } from './background-quality.js'
 import { DURATION, EASE, ENTRANCE, LIFT, PRESS } from './motion-tokens.js'
+import { installStudioMotion } from './studio-motion.js'
 
 const PRESS_SELECTOR = 'button, .v-btn, .primary-link, .form-btn, [data-press]'
 const LIFT_SELECTOR = '.card, .summary-item, .push-card'
@@ -249,8 +250,6 @@ export async function installUiMotion(
     try {
       gsap.to(card, {
         y: LIFT.y,
-        rotationX: LIFT.rotation,
-        rotationY: -LIFT.rotation,
         transformPerspective: LIFT.perspective,
         duration: seconds(DURATION.hover),
         ease: EASE.gsap,
@@ -258,6 +257,28 @@ export async function installUiMotion(
       })
     } catch {
       // Ignore: the hover lift is decoration.
+    }
+  }
+
+  // The card turns to face the pointer. A big card turns less, so its edges never swing far.
+  const onPointerMove = (event) => {
+    if (!finePointer()) return
+    const card = closest(event, LIFT_SELECTOR)
+    if (!card || card.querySelector('.form-control, table')) return
+    const box = card.getBoundingClientRect()
+    if (!box.width || !box.height) return
+    const turn = LIFT.rotation * Math.min(1, 320 / Math.max(box.width, box.height))
+    tweened.add(card)
+    try {
+      gsap.to(card, {
+        rotationX: (0.5 - (event.clientY - box.top) / box.height) * 2 * turn,
+        rotationY: ((event.clientX - box.left) / box.width - 0.5) * 2 * turn,
+        duration: seconds(DURATION.hover),
+        ease: EASE.gsap,
+        overwrite: 'auto',
+      })
+    } catch {
+      // Ignore: the tilt is decoration.
     }
   }
 
@@ -284,13 +305,17 @@ export async function installUiMotion(
   root.addEventListener('pointerup', release, true)
   root.addEventListener('pointercancel', release, true)
   root.addEventListener('pointerover', onPointerOver, true)
+  root.addEventListener('pointermove', onPointerMove, true)
   root.addEventListener('pointerout', onPointerOut, true)
+  const releaseStudio = finePointer() ? installStudioMotion(gsap, root) : () => {}
 
   return () => {
+    releaseStudio()
     root.removeEventListener('pointerdown', onPointerDown, true)
     root.removeEventListener('pointerup', release, true)
     root.removeEventListener('pointercancel', release, true)
     root.removeEventListener('pointerover', onPointerOver, true)
+    root.removeEventListener('pointermove', onPointerMove, true)
     root.removeEventListener('pointerout', onPointerOut, true)
     for (const element of tweened) {
       try {

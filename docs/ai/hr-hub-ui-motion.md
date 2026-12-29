@@ -101,24 +101,33 @@ offset is what separates it from an ink button, so keep both numbers.
 `src/lib/background-quality.js` is the only budget. Do not add objects,
 particles, draw calls or shadow maps beyond it:
 
-| tier | object budget | water grid | reflection | steps | hills | pearls | petals | halo | particles | DPR | fps |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| high | 120 | 60×40 | yes | 7 | 2 | 3 | 36 | 1 | 260 | 1.5 | 60 |
-| medium | 60 | 30×20 | no | 5 | 2 | 2 | 16 | 1 | 120 | 1.0 | 30 |
-| low | 24 | 12×8 | no | 3 | 0 | 1 | 8 | 0 | 32 | 0.75 | 24 |
-| static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
+| tier | object budget | water grid | reflection | steps | hills | pearls | petals | butterflies | halo | particles | DPR | fps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| high | 120 | 60×40 | yes | 7 | 2 | 3 | 36 | 8 | 1 | 260 | 1.5 | 60 |
+| medium | 60 | 30×20 | no | 5 | 2 | 2 | 16 | 3 | 1 | 120 | 1.0 | 30 |
+| low | 24 | 12×8 | no | 3 | 0 | 1 | 8 | 0 | 0 | 32 | 0.75 | 24 |
+| static | 0 | — | no | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | — |
+
+A butterfly is two wing instances and counts as two objects.
 
 The courtyard (two arcade walls and the doorway) is always drawn when the tier
 draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 
-- No shadow maps and no post-processing at any tier: the background is a decal
-  with nothing to receive a shadow.
+- No shadow maps at any tier: the background is a decal with nothing to receive a
+  shadow. The **lens** (`src/lib/lens-pass.js`: slight bend, colour split at the
+  edges, smear behind the pointer, film grain) runs at **high only**, as one extra
+  full-screen draw. Approved by the owner 2026-12-29.
+- Every route has a camera shot (`sceneShot(path)`); a route change flies there in
+  1.6s. Keep `|x|` under 0.7 courtyard halves and the camera above the water.
 - `scenePlan(config)` in `background-scene.js` is tested against the tier's
   counts; every new visual must fit an existing count or come out of one.
 - Phones and weak devices default to medium or low: `initialTier()` returns
   medium for a coarse pointer, `deviceMemory <= 4` or `hardwareConcurrency <= 4`,
   and `static` for reduced motion. `src/lib/lite-mode.js` is the page-side twin:
   lite devices never create the HR leave WebGL scene.
+- The benchmark starts when the canvas is ready and skips the first 1.5s
+  (`BENCHMARK.warmupMs`, approved 2026-12-29): counting shader compilation and page
+  loading had put fast machines on medium.
 - The benchmark (`createBenchmark`) samples 60 frames on its own rAF, drops a
   tier above 24ms, allows one raise below 14ms, and gives up on WebGL above
   40ms while already on low. Do not add a second measurement loop.
@@ -150,11 +159,14 @@ draws at all; `scenePlan(config).objectCount` is what the budget test checks.
 - **Content must be visible with JavaScript off.** No base `opacity: 0` or
   `visibility: hidden`; hidden states belong only to `*-enter-from` /
   `*-leave-to` transition classes, and entrance animations use `backwards` fill.
+- **`src/lib/studio-motion.js`** adds, for a real mouse only: a ring trailing the
+  pointer (the system pointer stays), controls that lean towards it, and plain
+  cards that bend with the scroll speed. Forms, tables and fixed layers never bend.
 - One animation per element: CSS owns hover/focus, GSAP owns press and route
   fades; do not double-animate the same node.
-- Keep the rhythm the repo already uses: 0.12s press / 0.18s release, 0.24s
-  and 0.28s hover lift, 0.32s route fade, `panel-rise` 0.44s with 0.04 / 0.08 /
-  0.24s section delays, dock items at `40ms * i + 120ms`. Nothing loops behind
+- Keep the rhythm the repo already uses: 0.12s press / 0.18s release, 0.5s
+  and 0.56s hover lift, 0.56s route fade, `panel-rise` 0.59s with 0.06s steps
+  between sections (entrance stays under 0.6s), all on `cubic-bezier(0.16, 1, 0.3, 1)`, dock items at `40ms * i + 120ms`. Nothing loops behind
   text.
 
 ## 4. Touch and hover
@@ -274,7 +286,7 @@ Run all of these and report the numbers:
   `#FFF2DF` / `#8A4B06`, approved green `#E6F4EC` / `#1C6B3F`, rejected red
   `#FDECEC` / `#A01B1B`, cancelled grey `#F1F1F1` / `#6A6A6A`. Each pair is AA
   on its own fill; cancelled is the tightest at 4.79:1, so do not lighten it.
-- Typography: `Trirong` 600 for the page title (`h1`) and the names in the menu panel only, at line-height 1.3 so
+- Typography: `Trirong` 300 for the page title (`h1`) and the names in the menu panel, 600 for dialog titles, at line-height 1.3 so
   stacked Thai vowels and tone marks never touch, `Prompt` for other headings and buttons, `Sarabun` for body copy,
   `IBM Plex Sans`/`IBM Plex Sans Thai` where the app already uses them, and a
   monospace stack for request codes. Loaded once from `index.html`.

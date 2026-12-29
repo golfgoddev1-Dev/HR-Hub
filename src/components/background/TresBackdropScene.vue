@@ -22,17 +22,19 @@ import {
   PlaneGeometry,
   PointsMaterial,
   Shape,
+  ShapeGeometry,
   SphereGeometry,
   SpriteMaterial,
 } from 'three'
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useLoop } from '@tresjs/core'
+import { useLoop, useTres } from '@tresjs/core'
 import {
   ARCADE,
   CAMERA,
   GATE,
   MAX_PARALLAX,
   PLASTER,
+  SCENE_MOODS,
   STEP,
   SUN,
   WATER_SIZE,
@@ -40,21 +42,26 @@ import {
   archedWall,
   cameraDrift,
   courtyardHalf,
+  createFlight,
   driftDust,
-  easeFrame,
   hexToRgb,
+  layoutButterflies,
   layoutPearls,
   layoutPetals,
-  moodFrame,
   rippleWater,
   scenePlan,
+  startFlight,
+  stepFlight,
   tintWater,
 } from '../../lib/background-scene.js'
+import { createLens } from '../../lib/lens-pass.js'
 
 const props = defineProps({
   config: { type: Object, required: true },
   // 'hero' or 'quiet', from sceneMood(route.path) in the shell.
   mood: { type: String, default: 'quiet' },
+  // Where the camera stands, from sceneShot(route.path).
+  shot: { type: Array, required: true },
 })
 
 const plan = scenePlan(props.config)
@@ -139,6 +146,18 @@ const pearlGeometry = new SphereGeometry(1, 40, 24)
   pearlGeometry.setAttribute('color', new BufferAttribute(colors, 3))
 }
 const pearlMaterial = surface({ vertexColors: true }, { roughness: 0.28, metalness: 0.05 })
+if (props.config.material === 'standard') {
+  // Soap-film colours that shift with the viewing angle, strongest at the rim.
+  pearlMaterial.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (rim * 1.6 + normal.y * 0.35 + vec3(0.0, 0.33, 0.67)));
+      totalEmissiveRadiance += film * (0.06 + 0.5 * rim * rim);`
+    )
+  }
+}
 
 // A petal: a disc narrowed to an oval and cupped along its length.
 const petalGeometry = new CircleGeometry(1, 14)
@@ -151,6 +170,17 @@ const petalGeometry = new CircleGeometry(1, 14)
   petalGeometry.computeVertexNormals()
 }
 const petalMaterial = surface({ color: 0xffffff, side: DoubleSide })
+
+// One right wing, hinged on its own y axis: a large upper lobe and a small lower one.
+const wingShape = new Shape()
+wingShape.moveTo(0, 0.1)
+wingShape.bezierCurveTo(0.3, 0.9, 1.1, 1.1, 1.05, 0.55)
+wingShape.bezierCurveTo(1, 0.2, 0.6, 0.05, 0.5, 0)
+wingShape.bezierCurveTo(0.9, -0.15, 0.8, -0.75, 0.45, -0.7)
+wingShape.bezierCurveTo(0.2, -0.65, 0.05, -0.3, 0, -0.1)
+wingShape.closePath()
+const wingGeometry = new ShapeGeometry(wingShape, 6)
+const wingMaterial = surface({ color: 0xfff1ec, side: DoubleSide })
 
 // ---- Halo and dust ----------------------------------------------------------
 // One soft radial gradient, drawn once on a tiny canvas. Disposed below, because a
@@ -193,20 +223,24 @@ const dustMaterial = new PointsMaterial({
 const cameraRef = ref(null)
 const pearlRef = ref(null)
 const petalRef = ref(null)
+const wingRef = ref(null)
 
 const field = { width: 20, height: 12 }
 // Half the courtyard and its scale against the full-size one; a resize rebuilds it.
 const court = shallowRef({ half: ARCADE.halfWidth, fit: 1 })
-// The framing the page asks for, and the live one easing towards it.
-const target = { x: 0, speed: 1 }
-const frameNow = { x: 0, speed: 1 }
+const flight = createFlight(props.shot)
+let speed = SCENE_MOODS[props.mood].speed
 const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 }
 const pearlSlots = []
 const petalSlots = []
+const wingSlots = []
 const tint = new Color()
 const dummy = new Object3D()
+const hinge = new Object3D()
+dummy.add(hinge)
 
 let elapsed = 0
+let clock = 0
 let frame = 0
 let primed = false
 
@@ -218,12 +252,11 @@ function measure() {
   field.width = field.height * (width / height)
   const half = courtyardHalf(field)
   court.value = { half, fit: Math.max(0.5, half / ARCADE.halfWidth) }
-  moodFrame(props.mood, field, target)
 }
 
 watch(
-  () => props.mood,
-  () => moodFrame(props.mood, field, target)
+  () => props.shot,
+  (shot) => startFlight(flight, shot)
 )
 
 /** Colours every petal once, the first time its mesh exists. */
@@ -252,12 +285,36 @@ function write(mesh, slots, count) {
   mesh.instanceMatrix.needsUpdate = true
 }
 
-const { onBeforeRender } = useLoop()
+/** A wing turns on the body's hinge, so it needs the body's matrix first. */
+function writeWings(mesh, count) {
+  dummy.rotation.order = 'YXZ'
+  for (let index = 0; index < count; index += 1) {
+    const slot = wingSlots[index]
+    dummy.position.set(slot.x, slot.y, slot.z)
+    dummy.rotation.set(slot.rx, slot.ry, 0)
+    dummy.scale.setScalar(slot.scale)
+    hinge.rotation.y = slot.mirror ? slot.flap : -slot.flap
+    hinge.scale.x = slot.mirror ? -1 : 1
+    dummy.updateMatrixWorld(true)
+    mesh.setMatrixAt(index, hinge.matrixWorld)
+  }
+  dummy.rotation.order = 'XYZ'
+  mesh.instanceMatrix.needsUpdate = true
+}
+
+const { onBeforeRender, render } = useLoop()
+const lens = props.config.postProcessing ? createLens() : null
+let rush = 0
+if (lens) {
+  const { renderer, scene, camera } = useTres()
+  render((done) => {
+    if (camera.value) lens.render(renderer, scene.value, camera.value, clock, rush)
+    done()
+  })
+}
 
 onMounted(() => {
   measure()
-  // The first page is framed at once; only a route change eases.
-  Object.assign(frameNow, target)
   window.addEventListener('resize', measure)
   window.addEventListener('orientationchange', measure)
   if (props.config.mouseParallax && typeof window !== 'undefined') {
@@ -283,22 +340,31 @@ const stopLoop = onBeforeRender((context) => {
   const raw = Number(context?.delta) || 0
   const step = raw > 0.5 ? raw / 1000 : raw
   const tick = step > 0 && step < 1 ? step : 1 / 60
-  easeFrame(frameNow, target, tick)
-  elapsed += tick * frameNow.speed
+  clock += tick
+  rush = stepFlight(flight, tick)
+  speed += (SCENE_MOODS[props.mood].speed - speed) * Math.min(1, tick * 4)
+  elapsed += tick * speed
 
   if (!primed) primed = prime()
   if (!primed) return
 
-  const ease = Math.min(1, tick * 2.5)
+  const ease = Math.min(1, tick * 3)
+  const before = { x: pointer.x, y: pointer.y }
   pointer.x += (pointer.targetX - pointer.x) * ease
   pointer.y += (pointer.targetY - pointer.y) * ease
   frame += 1
+  lens?.smear(
+    pointer.x / 2 + 0.5,
+    0.5 - pointer.y / 2,
+    (pointer.x - before.x) / 2,
+    (before.y - pointer.y) / 2
+  )
 
   const state = { time: elapsed, elapsed, field, pointer, half: court.value.half, fit: court.value.fit }
 
   if (cameraRef.value) {
     cameraDrift(
-      { elapsed, pointer, strength: MAX_PARALLAX * court.value.fit, offsetX: frameNow.x },
+      { elapsed, pointer, strength: MAX_PARALLAX * court.value.fit, shot: flight.live, half: court.value.half },
       cameraRef.value
     )
   }
@@ -312,6 +378,7 @@ const stopLoop = onBeforeRender((context) => {
 
   write(pearlRef.value, pearlSlots, layoutPearls(plan, state, pearlSlots))
   write(petalRef.value, petalSlots, layoutPetals(plan, state, petalSlots))
+  if (wingRef.value) writeWings(wingRef.value, layoutButterflies(plan, state, wingSlots))
 
   if (plan.dust.count > 0) {
     driftDust(plan, state)
@@ -323,6 +390,7 @@ const stopLoop = onBeforeRender((context) => {
 onBeforeUnmount(() => {
   if (typeof stopLoop === 'object' && typeof stopLoop.off === 'function') stopLoop.off()
   texture?.dispose()
+  lens?.dispose()
   window.removeEventListener('resize', measure)
   window.removeEventListener('orientationchange', measure)
   window.removeEventListener('pointermove', onPointerMove)
@@ -390,6 +458,13 @@ onBeforeUnmount(() => {
   <TresInstancedMesh
     ref="petalRef"
     :args="[petalGeometry, petalMaterial, plan.petals.length]"
+    :frustum-culled="false"
+  />
+
+  <TresInstancedMesh
+    v-if="plan.butterflies.length > 0"
+    ref="wingRef"
+    :args="[wingGeometry, wingMaterial, plan.butterflies.length * 2]"
     :frustum-culled="false"
   />
 

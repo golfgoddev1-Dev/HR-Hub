@@ -18,6 +18,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  BENCHMARK,
   QUALITY_TIERS,
   createBenchmark,
   deviceHints,
@@ -57,6 +58,7 @@ const dpr = computed(() => {
 // attribute on unmount sends the panels back to the full-strength default, which is
 // also what /login (no background at all) uses.
 let releaseMotion = () => {}
+let unmounted = false
 
 function dropMotion() {
   releaseMotion()
@@ -76,6 +78,7 @@ watch(
 let benchmark = null
 let probeId = 0
 let lastProbeAt = 0
+let warmUntil = 0
 let cancelDeferred = () => {}
 
 /**
@@ -87,10 +90,17 @@ function probe(now) {
   probeId = 0
   if (!benchmark || benchmark.done) return
 
+  if (!warmUntil) warmUntil = now + BENCHMARK.warmupMs
+  if (now < warmUntil) {
+    probeId = requestAnimationFrame(probe)
+    return
+  }
+
   const delta = lastProbeAt > 0 ? now - lastProbeAt : 0
   lastProbeAt = now
 
-  if (delta > 0) {
+  // A pause this long is a hidden tab, not a slow frame.
+  if (delta > 0 && delta < 1000) {
     const verdict = benchmark.push(delta)
     if (verdict.decided) {
       switchTo(verdict.tier)
@@ -102,9 +112,11 @@ function probe(now) {
   probeId = requestAnimationFrame(probe)
 }
 
+/** Called when a canvas is ready: once per tier, so a tier that is still too slow drops again. */
 function startProbe() {
   if (probeId || !benchmark || benchmark.done) return
   lastProbeAt = 0
+  warmUntil = 0
   probeId = requestAnimationFrame(probe)
 }
 
@@ -143,7 +155,6 @@ onMounted(() => {
       coarsePointer: hints.coarsePointer,
       reducedMotion: hints.reducedMotion,
     })
-    if (!isStatic.value) startProbe()
 
     // Interface motion (GSAP) is installed from the signed-in shell only, and
     // only after its lazy import resolves. A failure leaves a working, still
@@ -151,8 +162,8 @@ onMounted(() => {
     if (!isStatic.value) {
       installUiMotion(document, tier.value).then((release) => {
         if (typeof release !== 'function') return
-        // The benchmark may have dropped to static while GSAP was loading.
-        if (isStatic.value) release()
+        // The page may have closed, or dropped to static, while GSAP was loading.
+        if (unmounted || isStatic.value) release()
         else releaseMotion = release
       })
     }
@@ -163,6 +174,7 @@ onMounted(() => {
 watch(() => route?.path, onRouteChange)
 
 onBeforeUnmount(() => {
+  unmounted = true
   cancelDeferred()
   if (probeId) cancelAnimationFrame(probeId)
   probeId = 0
@@ -180,7 +192,7 @@ onBeforeUnmount(() => {
     data-app-background
     aria-hidden="true"
   >
-    <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @failed="fallbackToStatic" />
+    <TresBackdrop v-if="!isStatic && sceneReady" :key="tier" :config="config" :dpr="dpr" :path="route?.path" @ready="startProbe" @failed="fallbackToStatic" />
     <!-- Film grain and a soft vignette: one still CSS layer, no per-frame work. -->
     <div class="app-background-grain" aria-hidden="true"></div>
   </div>

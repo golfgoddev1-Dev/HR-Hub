@@ -402,6 +402,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 }
 
 .danger-btn:not(:disabled) {
+  --btn-fill: var(--danger);
   border-color: var(--danger);
   color: var(--danger);
 }

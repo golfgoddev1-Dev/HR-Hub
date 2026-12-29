@@ -29,6 +29,7 @@ import {
 } from '../src/lib/background-quality.js'
 import {
   ARCADE,
+  FLIGHT_SECONDS,
   PETAL_FALL,
   PETAL_TINTS,
   SCENE_DEPTH,
@@ -38,14 +39,17 @@ import {
   cameraDrift,
   courtyardHalf,
   driftDust,
-  easeFrame,
+  createFlight,
   hexToRgb,
   layoutPearls,
   layoutPetals,
-  moodFrame,
+  layoutButterflies,
   rippleWater,
   sceneMood,
   scenePlan,
+  sceneShot,
+  startFlight,
+  stepFlight,
 } from '../src/lib/background-scene.js'
 import { countUp, fadeRoute, installUiMotion } from '../src/lib/motion.js'
 import AppBackground3D from '../src/components/AppBackground3D.vue'
@@ -58,7 +62,7 @@ import { readSource } from './helpers/read-source.js'
 // file free of the whole app router.
 vi.mock('vue-router', () => ({ useRoute: () => ({ path: '/leave' }) }))
 
-const tresMock = vi.hoisted(() => ({ canvases: [], loopHooks: [], released: 0 }))
+const tresMock = vi.hoisted(() => ({ canvases: [], loopHooks: [], released: 0, renders: [] }))
 
 vi.mock('@tresjs/core', async () => {
   const { defineComponent, h } = await import('vue')
@@ -94,10 +98,12 @@ vi.mock('@tresjs/core', async () => {
           },
         }
       },
+      render: (fn) => tresMock.renders.push(fn),
       onRender: () => ({ off: () => {} }),
       stop: () => {},
       start: () => {},
     }),
+    useTres: () => ({ renderer: {}, scene: { value: null }, camera: { value: null } }),
   }
 })
 
@@ -293,6 +299,16 @@ describe('the TresJS scene plan', () => {
     expect(courtyardHalf({ width: 5.3 })).toBe(2.4)
   })
 
+  it('gives each butterfly two mirrored wings that flap together', () => {
+    const plan = scenePlan(QUALITY_TIERS.high)
+    const wings = []
+    expect(layoutButterflies(plan, { time: 3, half: 8 }, wings)).toBe(plan.butterflies.length * 2)
+    expect(wings[0].x).toBe(wings[1].x)
+    expect(wings[0].flap).toBe(wings[1].flap)
+    expect([wings[0].mirror, wings[1].mirror]).toEqual([false, true])
+    expect(scenePlan(QUALITY_TIERS.low).butterflies).toHaveLength(0)
+  })
+
   it('wraps the dust inside the field instead of letting it drift away', () => {
     const plan = scenePlan(QUALITY_TIERS.medium)
     const field = { width: 20, height: 12 }
@@ -318,40 +334,46 @@ describe('the TresJS scene plan', () => {
     }
   })
 
-  it('steps aside on wide screens only, and calms working pages', () => {
-    const wide = { width: 20, height: 11 }
-    const tall = { width: 5, height: 11 }
-    expect(moodFrame('hero', wide).x).toBeCloseTo(-SCENE_MOODS.hero.shift * 20)
-    expect(moodFrame('hero', tall).x).toBe(0)
-    expect(moodFrame('quiet', wide)).toMatchObject({ x: 0, speed: 0.15 })
-    expect(moodFrame('nonsense', wide)).toMatchObject(moodFrame('quiet', wide))
+  it('gives every part of the app its own camera spot, clear of the walls', () => {
+    const paths = ['/leave', '/leave/request', '/leave/approvals', '/hr', '/meeting/controller', '/profile']
+    const shots = paths.map((path) => sceneShot(path).join())
+    expect(new Set(shots).size).toBe(paths.length)
+    for (const path of [...paths, '/hr/leave', '/hr/employees/manage', '/meeting/controller/qr', '/admin/audit', '', undefined]) {
+      const shot = sceneShot(path)
+      expect(shot.every(Number.isFinite), path).toBe(true)
+      expect(Math.abs(shot[0]), path).toBeLessThan(0.7)
+      expect(shot[1], path).toBeGreaterThan(WATER_Y + 0.7)
+    }
+    // Two pages of one section stand a step apart, and a page never moves by itself.
+    expect(sceneShot('/hr/leave')).not.toEqual(sceneShot('/hr/leave/holidays'))
+    expect(sceneShot('/hr/leave')).toEqual(sceneShot('/hr/leave/'))
     expect(SCENE_MOODS.quiet.speed).toBeLessThan(SCENE_MOODS.hero.speed)
   })
 
-  it('eases between moods inside the route fade window and never overshoots', () => {
-    const live = { x: 0, speed: 1 }
-    const goal = moodFrame('quiet', { width: 20, height: 11 })
-    let previous = live.speed
-    for (let frame = 0; frame < 23; frame += 1) {
-      easeFrame(live, goal, 1 / 60)
-      expect(live.speed).toBeLessThanOrEqual(previous)
-      expect(live.speed).toBeGreaterThanOrEqual(goal.speed)
-      previous = live.speed
+  it('flies between spots without a jump, also when interrupted, and lands exactly', () => {
+    const flight = createFlight(sceneShot('/leave'))
+    expect(stepFlight(flight, 1 / 60)).toBe(0)
+    startFlight(flight, sceneShot('/hr'))
+    const fly = (frames) => {
+      for (let frame = 0; frame < frames; frame += 1) {
+        const before = [...flight.live]
+        const rush = stepFlight(flight, 1 / 60)
+        expect(rush).toBeGreaterThanOrEqual(0)
+        expect(rush).toBeLessThanOrEqual(1)
+        flight.live.forEach((value, at) => expect(Math.abs(value - before[at])).toBeLessThan(1.5))
+      }
     }
-    // 23 frames ≈ 0.38s: at least 95% of the way there.
-    expect((1 - live.speed) / (1 - goal.speed)).toBeGreaterThan(0.95)
-    easeFrame(live, goal, 0)
-    expect(live.speed).toBe(previous)
+    fly(40)
+    startFlight(flight, sceneShot('/profile'))
+    fly(Math.ceil(FLIGHT_SECONDS * 60) + 1)
+    expect(flight.live).toEqual(sceneShot('/profile'))
   })
 
-  it('pans the camera and its target together by the mood offset', () => {
-    const at = { x: 0, y: 0 }
-    const camera = { position: { x: 0, y: 0 }, lookAt: (x, y) => Object.assign(at, { x, y }) }
-    cameraDrift({ elapsed: 0, pointer: { x: 0, y: 0 }, strength: 0, offsetX: -3 }, camera)
-    expect(camera.position.x).toBeCloseTo(-3)
-    // It keeps looking towards the doorway, so the view turns a little with it.
-    expect(at.x).toBeLessThan(0)
-    expect(at.x).toBeGreaterThan(-3)
+  it('keeps the camera above the water wherever the pointer is', () => {
+    const camera = { position: { x: 0, y: 0, z: 0 }, lookAt: vi.fn() }
+    cameraDrift({ elapsed: 0, pointer: { x: 0, y: 1 }, strength: 5, shot: [0, WATER_Y, 5, 0, 0, -10], half: 8 }, camera)
+    expect(camera.position.y).toBeCloseTo(WATER_Y + 0.7)
+    expect(camera.position.z).toBe(5)
   })
 
   it('draws nothing at all when the tier is static', () => {
@@ -401,7 +423,7 @@ describe('the TresJS components', () => {
     expect(shell).toContain('cap < 1 ? [cap, cap] : [1, cap]')
     for (const name of ['high', 'medium', 'low']) {
       expect(QUALITY_TIERS[name].shadows).toBe(false)
-      expect(QUALITY_TIERS[name].postProcessing).toBe(false)
+      expect(QUALITY_TIERS[name].postProcessing).toBe(name === 'high')
     }
   })
 
@@ -483,6 +505,33 @@ describe('the background shell', () => {
       await flushPromises()
     }
     expect(tresMock.canvases.length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
+  it('ignores the warm-up and a hidden tab, and still drops a device that is really slow', async () => {
+    const wrapper = await mountShell()
+    const frames = []
+    vi.stubGlobal('requestAnimationFrame', (fn) => frames.push(fn))
+    let now = 1000
+    const run = (count, gap) => {
+      for (let turn = 0; turn < count; turn += 1) {
+        now += gap
+        frames.splice(0).forEach((fn) => fn(now))
+      }
+    }
+    const tier = () => wrapper.find('[data-app-background]').attributes('data-tier')
+    const start = tier()
+    wrapper.findComponent({ name: 'TresCanvas' }).vm.$emit('ready')
+    run(1, 16)
+    run(7, 200) // compiling shaders
+    run(8, 16)
+    run(1, 30000) // the tab was hidden
+    run(20, 16)
+    await flushPromises()
+    expect(tier()).toBe(start)
+    run(80, 50)
+    await flushPromises()
+    expect(tier()).not.toBe(start)
     wrapper.unmount()
   })
 
@@ -776,6 +825,7 @@ describe('tier constants', () => {
           tier.hillCount +
           tier.pearlCount * (tier.mirror ? 2 : 1) +
           tier.petalCount +
+          tier.butterflyCount * 2 +
           tier.haloCount
       )
     }
@@ -786,10 +836,10 @@ describe('tier constants', () => {
     expect(QUALITY_TIERS.low.mirror).toBe(false)
   })
 
-  it('never enables shadow maps or post-processing', () => {
+  it('never enables shadow maps, and draws the lens at high only', () => {
     for (const name of ['high', 'medium', 'low', 'static']) {
       expect(QUALITY_TIERS[name].shadows, name).toBe(false)
-      expect(QUALITY_TIERS[name].postProcessing, name).toBe(false)
+      expect(QUALITY_TIERS[name].postProcessing, name).toBe(name === 'high')
     }
   })
 
@@ -861,7 +911,16 @@ describe('benchmark', () => {
       dropAboveMs: 24,
       raiseBelowMs: 14,
       staticAboveMs: 40,
+      warmupMs: 1500,
     })
+  })
+
+  it('measures only after the canvas is ready and its warm-up has passed', () => {
+    expect(BACKDROP_SOURCE).toContain("@ready=\"emit('ready')\"")
+    expect(BACKGROUND_SOURCE).toContain('@ready="startProbe"')
+    expect(BACKGROUND_SOURCE).toContain('warmUntil = now + BENCHMARK.warmupMs')
+    // Nothing else starts it, so page loading can never be mistaken for a slow device.
+    expect(BACKGROUND_SOURCE.match(/startProbe/g)).toHaveLength(2)
   })
 
   it('does nothing before the window is full', () => {
@@ -1188,7 +1247,7 @@ describe('motion', () => {
   it('lifts and tilts only for a real mouse', () => {
     // The lift is GSAP's now, gated on a fine pointer and a no-preference visitor.
     expect(MOTION_SOURCE).toContain("(hover: hover) and (pointer: fine)")
-    expect(MOTION_SOURCE).toContain('rotationX: LIFT.rotation')
+    expect(MOTION_SOURCE).toContain('const turn = LIFT.rotation *')
     expect(MOTION_SOURCE).toContain('transformPerspective: LIFT.perspective')
     expect(MOTION_SOURCE).toContain('if (!finePointer()) return')
     expect(MOTION_SOURCE).toContain("if (card.querySelector('.form-control, table')) return")

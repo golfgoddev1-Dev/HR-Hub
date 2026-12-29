@@ -15,7 +15,7 @@
 import { NoToneMapping } from 'three'
 import { TresCanvas } from '@tresjs/core'
 import { computed } from 'vue'
-import { sceneMood } from '../../lib/background-scene.js'
+import { sceneMood, sceneShot } from '../../lib/background-scene.js'
 import TresBackdropScene from './TresBackdropScene.vue'
 
 const props = defineProps({
@@ -23,13 +23,13 @@ const props = defineProps({
   config: { type: Object, required: true },
   // The device pixel ratio range, clamped by the tier's pixelRatioCap.
   dpr: { type: [Number, Array], default: 1 },
-  // The current route: landing pages stand a little to the side,
-  // working pages calm it. Resolved here so the shell chunk stays scene-free.
+  // The current route: it picks the camera shot, and working pages calm the scene. Resolved here so the shell chunk stays scene-free.
   path: { type: String, default: '' },
 })
 
-const emit = defineEmits(['failed'])
+const emit = defineEmits(['ready', 'failed'])
 const mood = computed(() => sceneMood(props.path))
+const shot = computed(() => sceneShot(props.path))
 </script>
 
 <template>
@@ -46,9 +46,10 @@ const mood = computed(() => sceneMood(props.path))
     power-preference="low-power"
     :preserve-drawing-buffer="false"
     window-size
+    @ready="emit('ready')"
     @error="emit('failed')"
   >
-    <TresBackdropScene :config="config" :mood="mood" />
+    <TresBackdropScene :config="config" :mood="mood" :shot="shot" />
   </TresCanvas>
 </template>
 

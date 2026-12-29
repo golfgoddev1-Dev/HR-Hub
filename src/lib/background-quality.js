@@ -17,8 +17,9 @@
 // - low:    up to 24 objects, up to 40 particles, pixel ratio 0.75, 24 fps
 // - static: no WebGL at all, the CSS gradient only, no glass blur
 //
-// No tier enables shadow maps or post-processing: the background is a full-screen
-// decal with nothing to receive a shadow, so both would cost frames for nothing.
+// No tier enables shadow maps: nothing here receives a shadow. Only high adds the
+// lens (src/lib/lens-pass.js), one extra full-screen draw; the benchmark drops the
+// tier, and the lens with it, on a device that cannot afford it.
 export const QUALITY_TIERS = Object.freeze({
   high: Object.freeze({
     name: 'high',
@@ -31,12 +32,13 @@ export const QUALITY_TIERS = Object.freeze({
     hillCount: 2,
     pearlCount: 3,
     petalCount: 36,
+    butterflyCount: 8,
     haloCount: 1,
     particleCount: 260,
     pixelRatioCap: 1.5,
     targetFps: 60,
     shadows: false,
-    postProcessing: false,
+    postProcessing: true,
     material: 'standard',
     mouseParallax: true,
     glassBlur: 18,
@@ -52,6 +54,7 @@ export const QUALITY_TIERS = Object.freeze({
     hillCount: 2,
     pearlCount: 2,
     petalCount: 16,
+    butterflyCount: 3,
     haloCount: 1,
     particleCount: 120,
     pixelRatioCap: 1,
@@ -73,6 +76,7 @@ export const QUALITY_TIERS = Object.freeze({
     hillCount: 0,
     pearlCount: 1,
     petalCount: 8,
+    butterflyCount: 0,
     haloCount: 0,
     particleCount: 32,
     pixelRatioCap: 0.75,
@@ -94,6 +98,7 @@ export const QUALITY_TIERS = Object.freeze({
     hillCount: 0,
     pearlCount: 0,
     petalCount: 0,
+    butterflyCount: 0,
     haloCount: 0,
     particleCount: 0,
     pixelRatioCap: 1,
@@ -129,6 +134,9 @@ export const BENCHMARK = Object.freeze({
   dropAboveMs: 24,
   raiseBelowMs: 14,
   staticAboveMs: 40,
+  // Frames right after the scene appears compile shaders and load the page's own
+  // data. They say nothing about the device, so they are not measured.
+  warmupMs: 1500,
 })
 
 // A device hint only counts when it is a usable positive number.

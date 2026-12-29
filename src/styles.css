@@ -10,14 +10,14 @@
 :root {
   --motion-press: 120ms;
   --motion-release: 180ms;
-  --motion-hover: 240ms;
-  --motion-hover-out: 280ms;
-  --motion-route: 320ms;
-  --motion-entrance: 440ms;
-  --motion-stagger: 40ms;
-  --motion-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --motion-rise: 12px;
-  --motion-lift: -3px;
+  --motion-hover: 500ms;
+  --motion-hover-out: 560ms;
+  --motion-route: 560ms;
+  --motion-entrance: 590ms;
+  --motion-stagger: 60ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-rise: 40px;
+  --motion-lift: -6px;
   --motion-scale: 0.97;
   --motion-focus: #212121;
   --motion-focus-width: 2px;
@@ -275,16 +275,31 @@ input.form-control:not([type='file']) { height: 48px; }
   text-decoration: none;
   cursor: pointer;
 }
-.form-btn--primary { background: var(--ink); color: var(--on-ink); }
+/* The fill that rises from below on hover; it starts out of sight, under the button. */
+.form-btn { position: relative; isolation: isolate; overflow: hidden; --btn-fill: var(--ink); }
+.form-btn::before {
+  content: '';
+  position: absolute;
+  inset: -40% -10%;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--btn-fill);
+  transform: translateY(105%);
+}
+.form-btn--primary { background: var(--ink); color: var(--on-ink); --btn-fill: var(--paper-raised); }
 .form-btn--danger:not(:disabled) { border-color: var(--danger); color: var(--danger); }
 .form-btn:disabled { border-color: transparent; background: #ddd5d2; color: var(--ink-muted); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
-  .form-btn:not(:disabled):hover { background: var(--ink); color: var(--on-ink); }
-  .form-btn--primary:not(:disabled):hover { background: var(--ink-body); }
-  .form-btn--danger:not(:disabled):hover { background: var(--danger); color: var(--on-ink); }
+  .form-btn:not(:disabled):hover { color: var(--on-ink); }
+  .form-btn:not(:disabled):hover::before { transform: none; }
+  /* A file label is never :disabled itself. */
+  .form-btn:has(input:disabled):hover::before { transform: translateY(105%); }
+  .form-btn--primary:not(:disabled):hover { color: var(--ink); }
+  .form-btn--danger:not(:disabled):hover { --btn-fill: var(--danger); color: var(--on-ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .form-btn { transition: background-color var(--motion-release) ease, color var(--motion-release) ease; }
+  .form-btn { transition: color var(--motion-release) ease; }
+  .form-btn::before { transition: transform var(--motion-hover) var(--motion-ease); }
 
   /* A form dialog: the backdrop fades while its panel rises; leaving is quicker. */
   .layer-enter-active, .layer-enter-active > * { transition: opacity var(--motion-hover) var(--motion-ease), transform var(--motion-hover) var(--motion-ease); }
@@ -312,6 +327,27 @@ input.form-control:not([type='file']) { height: 48px; }
   border-radius: 14px;
 }
 
+.app-layout-inner .paper-page h1 { font: 300 clamp(32px, 3.6vw, 52px) / 1.25 var(--font-title); }
+
+/* The page title stands in the scene itself, with no panel around it. */
+.app-layout-inner .paper-page :is(.head, .page-head) {
+  padding: 28px 4px 20px !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.app-layout-inner .paper-page :is(.head, .page-head) h1 {
+  font: 300 clamp(34px, 4.6vw, 64px) / 1.25 var(--font-title);
+  color: var(--ink);
+}
+/* The scene moves behind this text; the glow keeps small lines clear of a dark petal or edge. */
+.app-layout-inner .paper-page :is(.head, .page-head) p {
+  color: var(--ink);
+  text-shadow: 0 0 6px var(--paper-raised), 0 0 14px var(--paper-raised);
+}
+
 @media (max-width: 720px) {
   .app-layout-inner :is(main.content, main.page-main) > :is(.head, .page-head) {
     padding: 14px 14px;
@@ -335,7 +371,15 @@ input.form-control:not([type='file']) { height: 48px; }
   from { opacity: 0; transform: translate3d(0, var(--motion-rise), 0); }
 }
 
+@keyframes title-rise {
+  from { opacity: 0; transform: translate3d(0, 70%, 0) rotate(2deg); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .app-layout-inner .paper-page :is(.head, .page-head) h1 {
+    transform-origin: 0 100%;
+    animation: title-rise var(--motion-entrance) var(--motion-ease) calc(var(--motion-stagger) * 2) backwards;
+  }
   /* Every page renders its own <main>, so a route change replays this from the
      top: the sections rise in sequence. */
   .app-layout-inner > main > * {
@@ -377,6 +421,23 @@ input.form-control:not([type='file']) { height: 48px; }
    only for the properties GSAP does not own. */
 :root[data-bg-tier='high'] .app-layout-inner :is(.card, .summary-item) {
   transition: box-shadow var(--motion-hover) var(--motion-ease);
+}
+
+/* The ring that trails a real mouse (src/lib/studio-motion.js). The system pointer
+   stays visible; this is decoration around it. */
+.cursor-ring {
+  position: fixed;
+  top: -17px;
+  left: -17px;
+  z-index: 11000;
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(250, 246, 244, 0.45);
+  opacity: 0.8;
+  pointer-events: none;
+  transform: scale(0);
 }
 
 /* Static loading skeletons shared by the lists and the quota panel. Bars are

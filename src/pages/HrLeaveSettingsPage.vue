@@ -743,6 +743,7 @@ onMounted(() => {
 }
 
 .confirm:not(:disabled) {
+  --btn-fill: var(--danger);
   border-color: var(--danger);
   background: var(--danger);
   color: var(--on-ink);

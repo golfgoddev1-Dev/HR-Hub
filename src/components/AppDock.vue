@@ -239,7 +239,7 @@ const logout = createLogoutFlow({
           :aria-label="item.ariaLabel"
           :style="{ '--i': index }"
         >
-          <span class="dock-label">{{ item.label }}</span>
+          <span class="dock-label dock-roll" :data-text="item.label"><span>{{ item.label }}</span></span>
           <span v-if="item.badge > 0" class="dock-badge">{{ item.badge }}</span>
         </RouterLink>
       </nav>
@@ -345,7 +345,7 @@ const logout = createLogoutFlow({
                   :aria-label="item.ariaLabel"
                   @click="closeSheet"
                 >
-                  <span class="dock-sheet-text">{{ item.label }}</span>
+                  <span class="dock-sheet-text dock-swap" :data-text="item.label"><span>{{ item.label }}</span></span>
                   <span v-if="item.badge > 0" class="dock-badge">{{ item.badge }}</span>
                 </RouterLink>
                 <span v-else class="dock-sheet-link dock-sheet-link-disabled" aria-disabled="true">
@@ -521,6 +521,30 @@ const logout = createLogoutFlow({
   line-height: 1.3;
   white-space: nowrap;
   color: inherit;
+}
+
+/* On hover the label rolls up and its copy follows from below. The copy is CSS
+   content with empty alternative text, so it is read out once. */
+.dock-roll {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  /* Room for Thai marks above and below, inside the clipped box. */
+  line-height: 1.8;
+}
+
+.dock-roll > span,
+.dock-roll::after {
+  display: block;
+  transition: transform var(--motion-hover) var(--motion-ease);
+}
+
+.dock-roll::after {
+  content: attr(data-text);
+  content: attr(data-text) / '';
+  position: absolute;
+  top: 100%;
+  left: 0;
 }
 
 .dock-item-active {
@@ -724,9 +748,10 @@ const logout = createLogoutFlow({
 .dock-sheet-body {
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0 -8px;
-  padding: 8px;
+  margin: 0 -16px;
+  padding: 8px 16px;
   overflow-y: auto;
+  counter-reset: dock-link;
   overscroll-behavior: contain;
 }
 
@@ -759,13 +784,47 @@ const logout = createLogoutFlow({
   padding: 4px 0;
   box-sizing: border-box;
   color: var(--ink);
-  font: 600 24px/1.4 var(--font-title);
+  font: 300 clamp(26px, 2.6vw, 36px) / 1.35 var(--font-title);
   text-decoration: none;
+  counter-increment: dock-link;
+}
+
+.dock-sheet-link::before {
+  content: counter(dock-link, decimal-leading-zero);
+  content: counter(dock-link, decimal-leading-zero) / '';
+  flex: 0 0 24px;
+  align-self: flex-start;
+  padding-top: 10px;
+  color: var(--ink-muted);
+  font: 500 13px/1 'Prompt', sans-serif;
 }
 
 .dock-sheet-text {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* On hover the serif squeezes away while the sans opens in its place. */
+.dock-swap {
+  position: relative;
+}
+
+.dock-swap > span {
+  display: block;
+  transform-origin: 100% 50%;
+}
+
+.dock-swap::after {
+  content: attr(data-text);
+  content: attr(data-text) / '';
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  font-family: 'Prompt', sans-serif;
+  font-weight: 400;
+  opacity: 0;
+  transform: scaleX(0.2);
+  transform-origin: 0 50%;
 }
 
 /* The page you are on: underlined, never colour alone. */
@@ -905,9 +964,9 @@ const logout = createLogoutFlow({
     color: var(--ink);
   }
 
-  .dock-menu .dock-item:hover .dock-label {
-    text-decoration: underline;
-    text-underline-offset: 6px;
+  .dock-item:hover .dock-roll > span,
+  .dock-item:hover .dock-roll::after {
+    transform: translateY(-100%);
   }
 
   .dock-open:hover,
@@ -921,12 +980,29 @@ const logout = createLogoutFlow({
     color: #ffffff;
   }
 
-  .dock-sheet-link .dock-sheet-text {
-    transition: transform 0.25s var(--motion-ease);
+  .dock-sheet-link .dock-sheet-text,
+  .dock-sheet-close .material-symbols-outlined,
+  .dock-swap > span,
+  .dock-swap::after {
+    transition: transform var(--motion-hover) var(--motion-ease), opacity var(--motion-hover) var(--motion-ease);
+  }
+
+  .dock-sheet-close:hover .material-symbols-outlined {
+    transform: rotate(90deg);
   }
 
   a.dock-sheet-link:hover .dock-sheet-text {
     transform: translateX(8px);
+  }
+
+  a.dock-sheet-link:hover .dock-swap > span {
+    transform: scaleX(0.2);
+    opacity: 0;
+  }
+
+  a.dock-sheet-link:hover .dock-swap::after {
+    transform: none;
+    opacity: 1;
   }
 }
 
@@ -1041,7 +1117,11 @@ const logout = createLogoutFlow({
   .dock.is-entering .dock-item,
   .dock-indicator,
   .dock-tab,
-  .dock-sheet-text {
+  .dock-sheet-text,
+  .dock-roll > span,
+  .dock-roll::after,
+  .dock-swap > span,
+  .dock-swap::after {
     animation: none !important;
     transition: none !important;
   }

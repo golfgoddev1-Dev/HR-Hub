@@ -16,25 +16,26 @@
 // GSAP lives behind src/lib/motion.js, so this module stays dependency-free and
 // can be imported by a page chunk without touching the entry bundle.
 
-/** Durations in ms. Press and release are under 150ms; entrance is 440ms. */
+/** Durations in ms. Press and release are under 150ms; the rest is long on
+ * paper but lands early: the curve covers most of the way in the first third. */
 export const DURATION = Object.freeze({
   press: 120,
   release: 180,
-  hover: 240,
-  hoverOut: 280,
-  route: 320,
-  entrance: 440,
+  hover: 500,
+  hoverOut: 560,
+  route: 560,
+  entrance: 590,
 })
 
 /** Stagger between siblings: one step, at most 60ms (the rules' ceiling). */
 export const STAGGER = Object.freeze({
-  step: 40,
+  step: 60,
   max: 60,
 })
 
 /** The one entrance: rise, fade, and the same curve everywhere. */
 export const ENTRANCE = Object.freeze({
-  rise: 12,
+  rise: 40,
   opacityFrom: 0,
   opacityTo: 1,
   maxDuration: 600,
@@ -48,14 +49,14 @@ export const ENTRANCE = Object.freeze({
  * literal cubic-bezier. Any new engine must map to `css`, not to a new curve.
  */
 export const EASE = Object.freeze({
-  css: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
-  gsap: 'power2.out',
+  css: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  gsap: 'expo.out',
 })
 
 /** The one hover lift, for a real mouse only. */
 export const LIFT = Object.freeze({
-  y: -3,
-  rotation: 1.2,
+  y: -6,
+  rotation: 5,
   perspective: 900,
 })
 

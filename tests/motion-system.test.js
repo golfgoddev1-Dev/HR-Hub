@@ -56,14 +56,14 @@ describe('the token set', () => {
     expect(STAGGER.step).toBeLessThanOrEqual(60)
     expect(STAGGER.max).toBe(60)
     // The rhythm the docs already use.
-    expect(DURATION).toMatchObject({ press: 120, release: 180, hover: 240, hoverOut: 280, route: 320, entrance: 440 })
-    expect(STAGGER.step).toBe(40)
+    expect(DURATION).toMatchObject({ press: 120, release: 180, hover: 500, hoverOut: 560, route: 560, entrance: 590 })
+    expect(STAGGER.step).toBe(60)
   })
 
   it('has one easing curve, one lift, one press, one ring and one cycle step', () => {
     expect(Object.keys(EASE).sort()).toEqual(['css', 'gsap'])
-    expect(EASE.css).toBe('cubic-bezier(0.22, 0.61, 0.36, 1)')
-    expect(EASE.gsap).toBe('power2.out')
+    expect(EASE.css).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
+    expect(EASE.gsap).toBe('expo.out')
     expect(Number.isInteger(LIFT.y)).toBe(true)
     expect(PRESS.scale).toBeLessThan(1)
     expect(FOCUS).toEqual({ color: '#212121', width: 2, offset: 2, rowOffset: -2 })
@@ -271,7 +271,7 @@ describe('the shared motion helpers use the tokens', () => {
     expect(MOTION_SRC).toContain('duration: seconds(DURATION.route)')
     expect(MOTION_SRC).toContain('y: ENTRANCE.rise')
     expect(MOTION_SRC).toContain('y: LIFT.y')
-    expect(MOTION_SRC).toContain('rotationX: LIFT.rotation')
+    expect(MOTION_SRC).toContain('const turn = LIFT.rotation *')
     expect(MOTION_SRC).toContain('transformPerspective: LIFT.perspective')
     expect(MOTION_SRC).toContain('scale: PRESS.scale')
     expect(MOTION_SRC).toContain('ease: EASE.gsap')
