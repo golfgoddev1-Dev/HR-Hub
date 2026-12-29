@@ -1,13 +1,17 @@
 <script setup>
 import AppLoader from '../components/AppLoader.vue'
+import FormDialog from '../components/FormDialog.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 
-
 const route = useRoute()
 const router = useRouter()
 
+const TABS = [
+  { code: 'sup', label: 'ประชุมหัวหน้างาน' },
+  { code: 'monthly', label: 'ประชุม Monthly' },
+]
 const THAI_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์']
 const LOAD_ERROR_MESSAGE = 'ไม่สามารถโหลดข้อมูลการประชุมได้ กรุณาลองใหม่'
 
@@ -17,6 +21,7 @@ const loadError = ref('')
 const qrDataUrl = ref('')
 const qrError = ref('')
 const copyNotice = ref('')
+const copyError = ref('')
 const confirmOpen = ref(false)
 const rotateBusy = ref(false)
 const rotateError = ref('')
@@ -28,6 +33,7 @@ const windowBusy = ref(false)
 const monthlySessions = ref([])
 const monthlyLoading = ref(true)
 const monthlyError = ref('')
+const monthlyLoadError = ref('')
 const monthlyNotice = ref('')
 const monthlySaving = ref(false)
 const monthlyDate = ref(todayInBangkok())
@@ -35,13 +41,10 @@ const monthlyOpenTime = ref('')
 const monthlyCutoffTime = ref('')
 
 const activeCode = computed(() => (route.query.type === 'monthly' ? 'monthly' : 'sup'))
-const tab = computed({
-  get: () => activeCode.value,
-  set: (value) => {
-    if (value === activeCode.value) return
-    router.replace({ query: { ...route.query, type: value } })
-  },
-})
+function selectType(value) {
+  if (value === activeCode.value) return
+  router.replace({ query: { ...route.query, type: value } })
+}
 const selectedType = computed(() => types.value.find((type) => type.code === activeCode.value) ?? null)
 const weekdayText = computed(() => {
   const day = selectedType.value?.weekday
@@ -124,11 +127,12 @@ async function copyLink() {
   const url = selectedType.value?.registerUrl
   if (!url) return
   copyNotice.value = ''
+  copyError.value = ''
   try {
     await navigator.clipboard.writeText(url)
     copyNotice.value = 'คัดลอกลิงก์แล้ว'
   } catch {
-    copyNotice.value = 'คัดลอกลิงก์ไม่สำเร็จ กรุณาลองใหม่'
+    copyError.value = 'คัดลอกลิงก์ไม่สำเร็จ กรุณาลองใหม่'
   }
 }
 
@@ -142,6 +146,7 @@ async function confirmRotate() {
   rotateBusy.value = true
   rotateError.value = ''
   copyNotice.value = ''
+  copyError.value = ''
   try {
     const { status, data } = await sendJson('POST', '/api/meeting/qr/rotate', {
       code: activeCode.value,
@@ -150,6 +155,7 @@ async function confirmRotate() {
       const target = types.value.find((type) => type.code === activeCode.value)
       if (target) target.registerUrl = data.registerUrl
       confirmOpen.value = false
+      copyNotice.value = 'สร้าง QR ใหม่แล้ว QR เดิมใช้ไม่ได้แล้ว'
       return
     }
     rotateError.value = typeof data.message === 'string'
@@ -220,7 +226,7 @@ function formatCycleWindow(session) {
 
 async function loadMonthlySessions() {
   monthlyLoading.value = true
-  monthlyError.value = ''
+  monthlyLoadError.value = ''
   try {
     const response = await fetch('/api/meeting/monthly-session', {
       credentials: 'same-origin',
@@ -233,12 +239,12 @@ async function loadMonthlySessions() {
       data = {}
     }
     if (!response.ok || data.ok !== true) {
-      monthlyError.value = 'ไม่สามารถโหลดรอบประชุมได้ กรุณาลองใหม่'
+      monthlyLoadError.value = 'ไม่สามารถโหลดรอบประชุมได้ กรุณาลองใหม่'
       return
     }
     monthlySessions.value = Array.isArray(data.sessions) ? data.sessions : []
   } catch {
-    monthlyError.value = 'ไม่สามารถโหลดรอบประชุมได้ กรุณาลองใหม่'
+    monthlyLoadError.value = 'ไม่สามารถโหลดรอบประชุมได้ กรุณาลองใหม่'
   } finally {
     monthlyLoading.value = false
   }
@@ -287,6 +293,7 @@ watch(selectedType, (type) => {
   windowError.value = ''
   windowNotice.value = ''
   copyNotice.value = ''
+  copyError.value = ''
   renderQr()
 }, { immediate: true })
 
@@ -302,425 +309,412 @@ loadMonthlySessions()
 </script>
 
 <template>
-      <main class="page-main">
-        <RouterLink to="/meeting/controller" class="back-link">
-          <span class="material-symbols-outlined back-icon">arrow_back</span>
-          กลับหน้าหลัก
-        </RouterLink>
+  <main class="page-main paper-page">
+    <RouterLink to="/meeting/controller" class="back-link">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      กลับหน้าหลัก
+    </RouterLink>
 
-        <div class="page-head">
-          <h1>QR ลงทะเบียนเข้าประชุม</h1>
-          <p>สร้างและหมุน QR สำหรับผู้เข้าประชุม พร้อมกำหนดช่วงเวลาเปิดรับของรอบประชุม</p>
-        </div>
+    <div class="page-head">
+      <h1 class="form-title">QR ลงทะเบียนเข้าประชุม</h1>
+      <p class="sub">สร้างและหมุน QR สำหรับผู้เข้าประชุม พร้อมกำหนดช่วงเวลาเปิดรับของรอบประชุม</p>
+    </div>
 
-      <v-tabs v-model="tab" class="type-tabs" color="primary" density="comfortable">
-        <v-tab value="sup">ประชุมหัวหน้างาน</v-tab>
-        <v-tab value="monthly">ประชุม Monthly</v-tab>
-      </v-tabs>
-
-      <v-alert
-        v-if="loadError"
-        type="error"
-        variant="tonal"
-        density="comfortable"
-        class="page-alert"
+    <div class="tab-row" role="group" aria-label="เลือกประเภทการประชุม">
+      <button
+        v-for="tab in TABS"
+        :key="tab.code"
+        type="button"
+        class="tab"
+        :class="{ 'tab-active': activeCode === tab.code }"
+        :aria-pressed="activeCode === tab.code"
+        @click="selectType(tab.code)"
       >
-        {{ loadError }}
-      </v-alert>
+        {{ tab.label }}
+      </button>
+    </div>
 
-      <div class="panels">
-        <section class="card qr-card">
-          <AppLoader v-if="loading" label="กำลังโหลดข้อมูล…" />
+    <div v-if="loadError" class="load-error">
+      <p class="form-alert" role="alert">{{ loadError }}</p>
+      <button type="button" class="form-btn" :disabled="loading" @click="loadTypes">ลองใหม่</button>
+    </div>
 
-          <div v-else-if="!selectedType" class="state-box">
-            <span>ไม่พบข้อมูลการประชุมสำหรับรอบนี้</span>
+    <div class="panels">
+      <section class="card">
+        <AppLoader v-if="loading" label="กำลังโหลดข้อมูล…" />
+
+        <p v-else-if="!selectedType" class="empty-text">ไม่พบข้อมูลการประชุมสำหรับรอบนี้</p>
+
+        <template v-else>
+          <div class="card-head">
+            <div class="card-head-text">
+              <h2 class="card-title">{{ selectedType.name }}</h2>
+              <p class="form-hint">ให้ผู้เข้าประชุมสแกน QR นี้เพื่อลงทะเบียน</p>
+            </div>
+            <span class="live-tag">ใช้ได้ต่อเนื่อง</span>
           </div>
 
-          <template v-else>
-            <div class="card-head">
-              <div class="card-head-text">
-                <h2>{{ selectedType.name }}</h2>
-                <p>ให้ผู้เข้าประชุมสแกน QR นี้เพื่อลงทะเบียน</p>
-              </div>
-              <span class="live-tag">
-                <span class="live-dot" aria-hidden="true" />
-                ใช้ได้ต่อเนื่อง
-              </span>
-            </div>
+          <!-- Plain white and unanimated: the code has to scan from a projector. -->
+          <div class="qr-box">
+            <img
+              v-if="qrDataUrl"
+              :src="qrDataUrl"
+              class="qr-image"
+              width="240"
+              height="240"
+              alt="QR ลงทะเบียนเข้าประชุม"
+            />
+            <p v-else-if="!qrError" class="empty-text">กำลังสร้าง QR…</p>
+            <p v-else class="form-error" role="alert">{{ qrError }}</p>
+          </div>
 
-            <div class="qr-box">
-              <img
-                v-if="qrDataUrl"
-                :src="qrDataUrl"
-                class="qr-image"
-                width="240"
-                height="240"
-                alt="QR ลงทะเบียนเข้าประชุม"
-              />
-              <div v-else class="qr-placeholder">กำลังสร้าง QR…</div>
-            </div>
-
-            <p v-if="qrError" class="inline-error" role="alert">{{ qrError }}</p>
-            <p v-else-if="copyNotice" class="inline-notice">{{ copyNotice }}</p>
-
-            <div class="qr-actions">
-              <v-btn color="primary" :disabled="!qrDataUrl" @click="downloadQr">
-                ดาวน์โหลด QR (PNG)
-              </v-btn>
-              <v-btn variant="outlined" color="primary" @click="copyLink">คัดลอกลิงก์</v-btn>
-              <v-btn variant="text" color="primary" @click="openRotateDialog">สร้าง QR ใหม่</v-btn>
-            </div>
-          </template>
-        </section>
-
-        <section class="card window-card">
-          <h2 class="card-title">ช่วงเวลาเปิดรับลงทะเบียน</h2>
-
-          <AppLoader v-if="loading" />
-
-          <template v-else-if="selectedType && selectedType.code === 'sup'">
-            <p class="day-line">วันประชุม: {{ weekdayText }}</p>
-
-            <div class="time-grid">
-              <v-text-field
-                v-model="windowOpenTime"
-                class="time-field"
-                type="time"
-                step="60"
-                label="เวลาเปิดรับ"
-                variant="outlined"
-                density="comfortable"
-                hide-details
-              />
-              <v-text-field
-                v-model="windowCutoffTime"
-                class="time-field"
-                type="time"
-                step="60"
-                label="เวลาปิดรับ"
-                variant="outlined"
-                density="comfortable"
-                hide-details
-              />
-            </div>
-
-            <p v-if="windowError" class="inline-error" role="alert">{{ windowError }}</p>
-            <p v-else-if="windowNotice" class="inline-notice">{{ windowNotice }}</p>
-
-            <v-btn
-              color="primary"
-              class="window-save"
-              :loading="windowBusy"
-              @click="saveWindow"
+          <div class="qr-actions">
+            <button
+              type="button"
+              class="form-btn form-btn--primary"
+              :disabled="!qrDataUrl"
+              @click="downloadQr"
             >
-              บันทึกเวลา
-            </v-btn>
-          </template>
-
-          <p v-else-if="selectedType" class="monthly-note">กำหนดรายรอบในหน้า ประชุม Monthly</p>
-          <div v-else class="state-box">
-            <span>ไม่พบข้อมูลการประชุมสำหรับรอบนี้</span>
+              ดาวน์โหลด QR (PNG)
+            </button>
+            <button type="button" class="form-btn" @click="copyLink">คัดลอกลิงก์</button>
+            <button type="button" class="form-btn form-btn--danger" @click="openRotateDialog">
+              สร้าง QR ใหม่
+            </button>
           </div>
-        </section>
-      </div>
 
-      <section v-if="activeCode === 'monthly'" class="card monthly-card">
-        <div class="card-head">
-          <div class="card-head-text">
-            <h2>รอบประชุม Monthly</h2>
-            <p>กำหนดวันและช่วงเวลาเปิดรับลงทะเบียนของแต่ละรอบ</p>
-          </div>
-        </div>
-
-        <AppLoader v-if="monthlyLoading" />
-
-        <ul v-else-if="monthlySessions.length" class="cycle-list">
-          <li v-for="session in monthlySessions" :key="session.id" class="cycle-row">
-            <span class="cycle-date">{{ formatThaiDate(session.sessionDate) }}</span>
-            <span class="cycle-time">{{ formatCycleWindow(session) }}</span>
-          </li>
-        </ul>
-
-        <p v-else class="empty-text">ยังไม่มีรอบประชุมที่กำหนดไว้</p>
-
-        <p v-if="monthlyError" class="inline-error" role="alert">{{ monthlyError }}</p>
-        <p v-else-if="monthlyNotice" class="inline-notice">{{ monthlyNotice }}</p>
-
-        <div class="cycle-form">
-          <v-text-field
-            v-model="monthlyDate"
-            type="date"
-            label="วันที่ประชุม"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-          />
-          <v-text-field
-            v-model="monthlyOpenTime"
-            type="time"
-            step="60"
-            label="เวลาเปิดรับ"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-          />
-          <v-text-field
-            v-model="monthlyCutoffTime"
-            type="time"
-            step="60"
-            label="เวลาปิดรับ"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-          />
-        </div>
-
-        <v-btn
-          color="primary"
-          class="monthly-save"
-          :loading="monthlySaving"
-          @click="saveMonthlySession"
-        >
-          บันทึกรอบ
-        </v-btn>
+          <p v-if="copyError" class="form-error" role="alert">{{ copyError }}</p>
+          <p v-else-if="copyNotice" class="notice" role="status">{{ copyNotice }}</p>
+        </template>
       </section>
-      </main>
 
-    <v-dialog v-model="confirmOpen" max-width="440" :persistent="rotateBusy">
-      <div class="dialog-body">
-        <h2 class="dialog-title">สร้าง QR ใหม่</h2>
-        <p class="dialog-text">
-          QR เดิมจะใช้ไม่ได้ทันที ต้องแจกจ่าย QR ใหม่ให้ผู้เข้าประชุม ยืนยันหรือไม่
-        </p>
-        <p v-if="rotateError" class="inline-error" role="alert">{{ rotateError }}</p>
-        <div class="dialog-actions">
-          <v-btn variant="text" :disabled="rotateBusy" @click="confirmOpen = false">ยกเลิก</v-btn>
-          <v-btn color="primary" :loading="rotateBusy" @click="confirmRotate">ยืนยัน</v-btn>
+      <section class="card">
+        <h2 class="card-title window-title">ช่วงเวลาเปิดรับลงทะเบียน</h2>
+
+        <AppLoader v-if="loading" />
+
+        <form
+          v-else-if="selectedType && selectedType.code === 'sup'"
+          novalidate
+          @submit.prevent="saveWindow"
+        >
+          <p class="day-line">วันประชุม: {{ weekdayText }}</p>
+
+          <div class="time-grid">
+            <div class="field">
+              <label class="form-label" for="window-open">เวลาเปิดรับ</label>
+              <input id="window-open" v-model="windowOpenTime" class="form-control" type="time" step="60" />
+            </div>
+            <div class="field">
+              <label class="form-label" for="window-cutoff">เวลาปิดรับ</label>
+              <input id="window-cutoff" v-model="windowCutoffTime" class="form-control" type="time" step="60" />
+            </div>
+          </div>
+
+          <p v-if="windowError" class="form-alert" role="alert">{{ windowError }}</p>
+          <p v-else-if="windowNotice" class="notice form-notice" role="status">{{ windowNotice }}</p>
+
+          <button type="submit" class="form-btn form-btn--primary" :disabled="windowBusy">
+            {{ windowBusy ? 'กำลังบันทึก…' : 'บันทึกเวลา' }}
+          </button>
+        </form>
+
+        <p v-else-if="selectedType" class="empty-text">กำหนดรายรอบในหน้า ประชุม Monthly</p>
+        <p v-else class="empty-text">ไม่พบข้อมูลการประชุมสำหรับรอบนี้</p>
+      </section>
+    </div>
+
+    <section v-if="activeCode === 'monthly'" class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <h2 class="card-title">รอบประชุม Monthly</h2>
+          <p class="form-hint">กำหนดวันและช่วงเวลาเปิดรับลงทะเบียนของแต่ละรอบ</p>
         </div>
       </div>
-    </v-dialog>
+
+      <AppLoader v-if="monthlyLoading && !monthlySessions.length" />
+
+      <div v-else-if="monthlyLoadError" class="load-error">
+        <p class="form-alert" role="alert">{{ monthlyLoadError }}</p>
+        <button type="button" class="form-btn" @click="loadMonthlySessions">ลองใหม่</button>
+      </div>
+
+      <ul v-else-if="monthlySessions.length" class="cycle-list">
+        <li v-for="session in monthlySessions" :key="session.id" class="cycle-row">
+          <span class="cycle-date">{{ formatThaiDate(session.sessionDate) }}</span>
+          <span class="cycle-time">{{ formatCycleWindow(session) }}</span>
+        </li>
+      </ul>
+
+      <p v-else class="empty-text">ยังไม่มีรอบประชุมที่กำหนดไว้</p>
+
+      <form class="cycle-form" novalidate @submit.prevent="saveMonthlySession">
+        <div class="cycle-fields">
+            <div class="field">
+              <label class="form-label" for="monthly-date">วันที่ประชุม</label>
+              <input id="monthly-date" v-model="monthlyDate" class="form-control" type="date" />
+            </div>
+            <div class="field">
+              <label class="form-label" for="monthly-open">เวลาเปิดรับ</label>
+              <input id="monthly-open" v-model="monthlyOpenTime" class="form-control" type="time" step="60" />
+            </div>
+            <div class="field">
+              <label class="form-label" for="monthly-cutoff">เวลาปิดรับ</label>
+              <input id="monthly-cutoff" v-model="monthlyCutoffTime" class="form-control" type="time" step="60" />
+            </div>
+        </div>
+
+        <p v-if="monthlyError" class="form-alert" role="alert">{{ monthlyError }}</p>
+        <p v-else-if="monthlyNotice" class="notice form-notice" role="status">{{ monthlyNotice }}</p>
+
+        <button type="submit" class="form-btn form-btn--primary" :disabled="monthlySaving">
+          {{ monthlySaving ? 'กำลังบันทึก…' : 'บันทึกรอบ' }}
+        </button>
+      </form>
+    </section>
+
+    <FormDialog
+      :open="confirmOpen"
+      title-id="rotate-title"
+      title="สร้าง QR ใหม่"
+      :busy="rotateBusy"
+      @close="confirmOpen = false"
+    >
+      <p class="dialog-text">
+        QR เดิมจะใช้ไม่ได้ทันที ต้องแจกจ่าย QR ใหม่ให้ผู้เข้าประชุม ยืนยันหรือไม่
+      </p>
+      <p v-if="rotateError" class="form-alert" role="alert">{{ rotateError }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="form-btn" data-autofocus :disabled="rotateBusy" @click="confirmOpen = false">
+          ยกเลิก
+        </button>
+        <button type="button" class="form-btn form-btn--danger" :disabled="rotateBusy" @click="confirmRotate">
+          {{ rotateBusy ? 'กำลังสร้าง…' : 'ยืนยัน' }}
+        </button>
+      </div>
+    </FormDialog>
+  </main>
 </template>
 
 <style scoped>
-
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined', sans-serif;
-  font-weight: normal;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-}
-
-/* Main */
 .page-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  padding: 12px 0 64px;
 }
 
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
-  max-width: 100%;
+  gap: 8px;
   min-height: 44px;
-  padding: 7px 14px;
-  /* 3.5:1 on white; the old #d8e4de edge was 1.31:1. */
-  border: 1px solid #6f9085;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #ffffff;
-  color: #115447;
-  font-size: 14px;
-  font-weight: 600;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
   text-decoration: none;
 }
 
-.back-icon {
-  font-size: 18px;
-  line-height: 1;
+@media (hover: hover) and (pointer: fine) {
+  .back-link:hover {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
 }
 
-.page-head h1 {
-  margin: 0 0 6px;
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 600;
-  line-height: 1.35;
-  color: #115447;
+@media (prefers-reduced-motion: no-preference) {
+  .back-link {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
 }
 
-.page-head p {
-  margin: 0;
-  max-width: 640px;
-  color: #3d4f49;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
   font-size: 15px;
   line-height: 1.6;
+  color: var(--ink-body);
 }
 
-.type-tabs {
-  border-bottom: 1px solid #e3e8e6;
+.tab-row {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
 }
 
-.page-alert {
-  border-radius: 12px;
+.tab {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px/1.3 'Prompt', sans-serif;
+  cursor: pointer;
+}
+
+.tab-active {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not(.tab-active):hover {
+    background: var(--scene);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+}
+
+@media (max-width: 480px) {
+  .tab-row {
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1 1 0;
+    padding: 0 8px;
+  }
+}
+
+.load-error .form-alert {
+  margin-bottom: 12px;
 }
 
 .panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
 }
 
 .card {
   min-width: 0;
-  padding: 18px;
-  border: 1px solid #e3e8e6;
-  border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 10px 24px rgba(16, 40, 35, 0.06);
+  padding: 20px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .card-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 8px 12px;
+  margin-bottom: 16px;
 }
 
 .card-head-text {
   min-width: 0;
 }
 
-.card-head-text h2,
-.card-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: #115447;
-}
-
-.card-head-text p {
-  margin: 4px 0 0;
-  color: #6b7a75;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .live-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #e4f5ec;
-  color: #176c5b;
-  font-size: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #176c5b;
 }
 
 .qr-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 280px;
   padding: 16px;
-  border: 1px dashed #dfe7e3;
-  border-radius: 12px;
-  background: #f7faf8;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
 }
 
 .qr-image {
   display: block;
   width: 240px;
-  height: auto;
   max-width: 100%;
+  height: auto;
   aspect-ratio: 1 / 1;
-  background: #ffffff;
-}
-
-.qr-placeholder {
-  color: #6b7a75;
-  font-size: 13px;
 }
 
 .qr-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.qr-actions .v-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.window-card .card-title {
-  margin-bottom: 14px;
-}
-
-.day-line {
-  margin: 0 0 14px;
-  color: #12251f;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.time-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
-}
-
-.time-field :deep(input) {
-  font-variant-numeric: tabular-nums;
-}
-
-.window-save {
   margin-top: 16px;
-  width: 100%;
 }
 
-.monthly-note {
+.notice {
   margin: 0;
-  padding: 14px;
+  padding: 12px 16px;
+  border: 1px solid #1c6b3f;
   border-radius: 12px;
-  background: #eaf3ef;
-  color: #115447;
-  font-size: 14px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
   line-height: 1.6;
 }
 
-.monthly-card {
-  margin-top: 20px;
+.qr-actions + .notice {
+  margin-top: 16px;
+}
+
+.form-notice {
+  margin-bottom: 16px;
+}
+
+.window-title {
+  margin-bottom: 16px;
+}
+
+.day-line {
+  margin: 0 0 16px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.time-grid,
+.cycle-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.field {
+  min-width: 0;
 }
 
 .cycle-list {
-  margin: 0 0 14px;
-  padding: 0;
-  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   max-height: 260px;
+  margin: 0;
+  padding: 0 14px;
   overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
+  list-style: none;
 }
 
 .cycle-row {
@@ -728,128 +722,47 @@ loadMonthlySessions()
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid #eef1ef;
-  border-radius: 12px;
-  background: #f7faf8;
+  gap: 4px 12px;
+  padding: 12px 0;
+}
+
+.cycle-row + .cycle-row {
+  border-top: 1px solid var(--line);
 }
 
 .cycle-date {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .cycle-time {
-  font-size: 13px;
-  color: #6b7a75;
+  font-size: 15px;
+  color: var(--ink-body);
   font-variant-numeric: tabular-nums;
 }
 
 .cycle-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 6px;
-}
-
-.monthly-save {
-  margin-top: 16px;
-  width: 100%;
+  margin-top: 20px;
 }
 
 .empty-text {
   margin: 0;
-  color: #6b7a75;
-  font-size: 13px;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.6;
 }
 
-.state-box.small {
-  min-height: 80px;
+@media (max-width: 1023px) {
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.inline-error {
-  margin: 10px 0 0;
-  color: #b3261e;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.inline-notice {
-  margin: 10px 0 0;
-  color: #176c5b;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.state-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 160px;
-  color: #4b5b55;
-  font-size: 14px;
-  text-align: center;
-}
-
-/* Dialog */
-.dialog-body {
-  padding: 22px 20px;
-  border-radius: 18px;
-  background: #ffffff;
-}
-
-.dialog-title {
-  margin: 0 0 10px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #115447;
-}
-
-.dialog-text {
-  margin: 0;
-  color: #3d4f49;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
-}
-
-@media (min-width: 640px) {
-  .card { padding: 22px; }
-}
-
-@media (min-width: 900px) {
-  .qr-actions .v-btn { flex: 0 1 auto; }
-  .cycle-form { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr); }
-  .monthly-save { width: auto; }
-}
-
-/* The paired cards stay stacked until the layout's desktop breakpoint. */
-@media (min-width: 1025px) {
-  .panels { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 20px; }
-}
-
-@media (max-width: 1024px) {
-  .panels { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 899px) {
-  .time-grid { grid-template-columns: minmax(0, 1fr); }
-  .qr-actions .v-btn { width: 100%; }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .back-link:hover {
-    background: #eaf3ef;
+@media (max-width: 480px) {
+  .qr-actions .form-btn,
+  form > .form-btn {
+    width: 100%;
   }
 }
 </style>

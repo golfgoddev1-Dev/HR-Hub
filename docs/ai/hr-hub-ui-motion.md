@@ -134,7 +134,7 @@ draws at all; `scenePlan(config).objectCount` is what the budget test checks.
   `outline-color`, which paint without reflow.
 - **Reuse `src/lib/motion.js` first.** `countUp(element, target)` for numbers,
   `fadeRoute(element)` for a route transition, `installUiMotion(root)` for
-  delegated press feedback (`scale` 0.97 on pointerdown) and card lift (never on a card holding form fields) on
+  delegated press feedback (`scale` 0.97 on pointerdown) and card lift (never on a card holding form fields or a table) on
   `.card`, `.summary-item`, `.push-card`. Add a helper there only
   when nothing fits, and keep its contract: transform/opacity only, silent
   no-op when GSAP cannot load, final value painted when motion is off.

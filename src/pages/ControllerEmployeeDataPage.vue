@@ -1,70 +1,55 @@
 <script setup>
-
 import EmployeeDirectoryManager from '../components/EmployeeDirectoryManager.vue'
 </script>
 
 <template>
-      <main class="page-main">
-        <div class="page-head">
-          <div>
-            <h1>จัดการข้อมูลพนักงาน</h1>
-            <p class="greeting">
-              เปลี่ยนแผนกและตำแหน่งของพนักงานรายคน และเปลี่ยนชื่อรายการแผนก/ตำแหน่งที่ใช้ร่วมกัน
-            </p>
-            <p class="greeting-note">แสดงเฉพาะข้อมูลที่จำเป็น</p>
-          </div>
-          <RouterLink to="/meeting/controller" class="back">← กลับหน้าหลัก</RouterLink>
-        </div>
+  <main class="page-main paper-page">
+    <div class="page-head">
+      <div>
+        <h1 class="form-title">จัดการข้อมูลพนักงาน</h1>
+        <p class="sub">
+          เปลี่ยนแผนกและตำแหน่งของพนักงานรายคน และเปลี่ยนชื่อรายการแผนก/ตำแหน่งที่ใช้ร่วมกัน
+        </p>
+        <p class="form-hint">แสดงเฉพาะข้อมูลที่จำเป็น</p>
+      </div>
+      <RouterLink to="/meeting/controller" class="back">← กลับหน้าหลัก</RouterLink>
+    </div>
 
-        <EmployeeDirectoryManager base="/api/meeting/directory" />
-      </main>
+    <EmployeeDirectoryManager base="/api/meeting/directory" />
+  </main>
 </template>
 
 <style scoped>
 .page-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  padding: 12px 0 64px;
 }
 
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 24px;
   align-items: flex-start;
   justify-content: space-between;
 }
 
-.page-head h1 {
-  margin: 0 0 6px;
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 600;
-  color: #115447;
-}
-
-.greeting {
-  margin: 0 0 4px;
-  font-size: 14px;
-  color: #3d4f49;
-  max-width: 620px;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
-}
-
-.greeting-note {
-  margin: 0;
-  font-size: 13px;
-  color: #6b7a75;
+  color: var(--ink-body);
 }
 
 .back {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: #176c5b;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
+  text-underline-offset: 4px;
 }
 </style>

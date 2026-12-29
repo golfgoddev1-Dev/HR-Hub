@@ -56,7 +56,8 @@ export function trapTabKey(event, panel) {
   const outside = !active || active === panel.ownerDocument?.body || !panel.contains(active)
 
   if (event.shiftKey) {
-    if (outside || active === first) {
+    // The panel itself holds focus after a busy state; Shift+Tab from it would leave.
+    if (outside || active === first || active === panel) {
       event.preventDefault()
       last.focus()
       return true

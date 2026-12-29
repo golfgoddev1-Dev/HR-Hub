@@ -243,8 +243,8 @@ export async function installUiMotion(
     if (!finePointer()) return
     const card = closest(event, LIFT_SELECTOR)
     if (!card || card.contains(event.relatedTarget)) return
-    // A form stays still: a tilt skews the text being typed and its open menu.
-    if (card.querySelector('.form-control')) return
+    // Forms and tables stay still: a tilt skews the text being typed or compared.
+    if (card.querySelector('.form-control, table')) return
     tweened.add(card)
     try {
       gsap.to(card, {

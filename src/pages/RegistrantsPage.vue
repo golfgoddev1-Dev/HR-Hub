@@ -5,7 +5,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { postJson } from '../api.js'
-import { focusPanel, restoreFocus, trapTabKey } from '../lib/dialog-focus.js'
+import FormDialog from '../components/FormDialog.vue'
 
 const LOAD_ERROR_MESSAGE = 'ไม่สามารถโหลดรายชื่อผู้ลงทะเบียนได้ กรุณาลองใหม่'
 const EMPTY_MESSAGE = 'ยังไม่มีผู้ลงทะเบียนในรอบนี้'
@@ -75,9 +75,7 @@ const closing = ref(false)
 const deleteItem = ref(null)
 const deleteError = ref('')
 const deleting = ref(false)
-const deletePanel = ref(null)
-const deleteCancel = ref(null)
-let deleteOpener = null
+const noticeText = ref(null)
 
 let requestSeq = 0
 
@@ -204,25 +202,14 @@ async function saveEdit() {
 
 // Removing a row lets the person register again while the window is open; the
 // Worker resolves the row from code + cycle + employeeId and audits it.
-async function openDelete(item) {
-  deleteOpener = document.activeElement
+function openDelete(item) {
   deleteItem.value = item
   deleteError.value = ''
   notice.value = ''
-  await nextTick()
-  // The safe choice takes focus, so a stray Enter never deletes.
-  focusPanel(deletePanel.value, deleteCancel.value)
 }
 
 function cancelDelete() {
-  if (deleting.value) return
   deleteItem.value = null
-  restoreFocus(deleteOpener)
-}
-
-function onDeleteKeydown(event) {
-  if (event.key === 'Escape') cancelDelete()
-  else trapTabKey(event, deletePanel.value)
 }
 
 async function confirmDelete() {
@@ -246,6 +233,9 @@ async function confirmDelete() {
     await loadRegistrants(seq, cycle.value)
     const stillListed = items.value.some((item) => item.employeeId === target.employeeId)
     notice.value = stillListed ? DELETED_LATEST_MESSAGE : DELETED_MESSAGE
+    // The row that opened the dialog is gone, so its message takes the focus.
+    await nextTick()
+    if (!stillListed) noticeText.value?.focus({ preventScroll: true })
   } catch {
     deleteError.value = DELETE_ERROR_MESSAGE
   } finally {
@@ -310,6 +300,8 @@ async function confirmClose() {
     errorMessage.value = ''
     await loadRegistrants(seq, cycle.value)
     notice.value = `ตัดสถานะแล้ว ${inserted} คน`
+    await nextTick()
+    noticeText.value?.focus({ preventScroll: true })
   } catch {
     closeError.value = CLOSE_ERROR_MESSAGE
   } finally {
@@ -426,553 +418,461 @@ loadPage()
 </script>
 
 <template>
-      <main class="page-main">
-        <RouterLink to="/meeting/controller" class="back-link">
-          <span class="material-symbols-outlined back-icon">arrow_back</span>
-          กลับหน้าหลัก
-        </RouterLink>
+  <main class="page-main paper-page">
+    <RouterLink to="/meeting/controller" class="back-link">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      กลับหน้าหลัก
+    </RouterLink>
 
-        <div class="page-head">
-          <h1>ผู้เข้าร่วมและรายชื่อลงทะเบียน</h1>
-          <p>รายชื่อพนักงานที่ลงทะเบียนไว้ในแต่ละรอบประชุม</p>
-        </div>
+    <div class="page-head">
+      <h1 class="form-title">ผู้เข้าร่วมและรายชื่อลงทะเบียน</h1>
+      <p class="sub">รายชื่อพนักงานที่ลงทะเบียนไว้ในแต่ละรอบประชุม</p>
+    </div>
 
-        <section class="card">
-          <div class="tabs" role="group" aria-label="เลือกประเภทการประชุม">
-            <button
-              v-for="tab in TABS"
-              :key="tab.code"
-              type="button"
-              class="tab"
-              :class="{ 'tab-active': code === tab.code }"
-              :aria-pressed="code === tab.code"
-              @click="selectCode(tab.code)"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
+    <section class="card">
+      <div class="tab-row" role="group" aria-label="เลือกประเภทการประชุม">
+        <button
+          v-for="tab in TABS"
+          :key="tab.code"
+          type="button"
+          class="tab"
+          :class="{ 'tab-active': code === tab.code }"
+          :aria-pressed="code === tab.code"
+          @click="selectCode(tab.code)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
 
-          <div class="controls">
-            <label class="field">
-              <span class="field-label">รอบประชุม</span>
-              <select
-                class="select"
-                :value="cycle"
-                :disabled="summary.options.length === 0"
-                @change="selectCycle"
-              >
-                <option v-for="option in summary.options" :key="option.key" :value="option.key">
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-
-            <span v-if="cycleLabel" class="count-tag">{{ cycleLabel }}</span>
-
-            <div class="close-row">
-              <button
-                type="button"
-                class="edit-btn close-btn"
-                :disabled="closeDisabled"
-                @click="openClose"
-              >
-                ปิดรอบ: ตัดคนที่ยังไม่ลงทะเบียนเป็นไม่เข้าร่วม
-              </button>
-              <span v-if="closeBlockReason" class="gate-note">{{ closeBlockReason }}</span>
-            </div>
-          </div>
-
-          <div class="chips" role="group" aria-label="กรองตามสถานะ">
-            <button
-              v-for="status in filters"
-              :key="status"
-              type="button"
-              class="chip"
-              :class="{ 'chip-active': filter === status }"
-              :aria-pressed="filter === status"
-              @click="filter = status"
-            >
-              {{ status }}
-              <span v-if="status !== ALL_FILTER" class="chip-count">
-                {{ counts[status] ?? 0 }}
-              </span>
-            </button>
-          </div>
-
-          <SkeletonList v-if="loading" :rows="5" />
-
-          <p v-else-if="errorMessage" class="inline-error" role="alert">{{ errorMessage }}</p>
-
-          <p v-else-if="total === 0" class="empty-text">{{ EMPTY_MESSAGE }}</p>
-
-          <p v-else-if="filteredItems.length === 0" class="empty-text">{{ EMPTY_FILTER_MESSAGE }}</p>
-
-          <div v-else class="table-wrap">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th scope="col">ชื่อ-นามสกุล</th>
-                  <th scope="col">รหัสพนักงาน</th>
-                  <th scope="col">แผนก</th>
-                  <th scope="col">สถานะ</th>
-                  <th scope="col">จัดการ</th>
-                  <th scope="col">เวลาลงทะเบียน</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(item, index) in filteredItems" :key="item.id || item.employeeId || index">
-                  <td class="cell-name" data-label="ชื่อ-นามสกุล">
-                    <span class="name-stack">
-                      <span>{{ item.name || DASH }}</span>
-                      <span v-if="item.sharedDeviceCount > 0" class="device-flag">
-                        เครื่องเดียวกับอีก {{ item.sharedDeviceCount }} คน
-                      </span>
-                    </span>
-                  </td>
-                  <td class="cell-code" data-label="รหัสพนักงาน">
-                    {{ item.employeeCode || DASH }}
-                  </td>
-                  <td data-label="แผนก">{{ item.departmentName || DASH }}</td>
-                  <td data-label="สถานะ">
-                    <span class="status-pill" :class="`tone-${toneOfStatus(item.status)}`">
-                      {{ item.status || DASH }}
-                    </span>
-                  </td>
-                  <td class="cell-manage" data-label="จัดการ">
-                    <span class="manage-actions">
-                      <button
-                        type="button"
-                        class="edit-btn"
-                        :disabled="!item.employeeId"
-                        @click="openEdit(item)"
-                      >
-                        แก้สถานะ
-                      </button>
-                      <button
-                        type="button"
-                        class="edit-btn delete-btn"
-                        :disabled="!item.employeeId"
-                        @click="openDelete(item)"
-                      >
-                        ลบรายการ
-                      </button>
-                    </span>
-                  </td>
-                  <td class="cell-time" data-label="เวลาลงทะเบียน">
-                    {{ item.time ? `${item.time} น.` : DASH }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <p v-if="notice" class="notice-text" role="status">{{ notice }}</p>
-
-          <p v-if="!loading && !errorMessage && total > 0" class="total-note">
-            ทั้งหมด {{ total }} คน
-          </p>
-        </section>
-        <!-- Teleported so the backdrop covers the phone dock too. -->
-        <Teleport to="body">
-        <div v-if="closeOpen" class="modal-backdrop" @click.self="cancelClose">
-          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="close-cycle-title">
-            <h2 id="close-cycle-title" class="modal-title">ปิดรอบและตัดสถานะไม่เข้าร่วม</h2>
-            <p class="modal-subject">{{ cycleLabel || cycle }}</p>
-
-            <p class="close-summary">
-              จะตัด <strong>{{ closeCount }}</strong> คน ที่ยังไม่มีรายชื่อในรอบนี้เป็น “ไม่เข้าร่วม”
-              (จาก roster ทั้งหมด {{ summary.rosterCount }} คน)
-            </p>
-            <p class="close-summary close-warn">
-              แถวที่มีสถานะอยู่แล้วจะไม่ถูกแก้ไข และกดซ้ำจะไม่เพิ่มรายชื่อใหม่
-            </p>
-
-            <p v-if="closeError" class="inline-error" role="alert">{{ closeError }}</p>
-
-            <div class="modal-actions">
-              <button type="button" class="btn-secondary" :disabled="closing" @click="cancelClose">
-                ยกเลิก
-              </button>
-              <button type="button" class="btn-primary" :disabled="closing" @click="confirmClose">
-                {{ closing ? 'กำลังตัดสถานะ…' : 'ยืนยันปิดรอบ' }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="deleteItem" class="modal-backdrop" @click.self="cancelDelete">
-          <div
-            ref="deletePanel"
-            class="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-row-title"
-            tabindex="-1"
-            @keydown="onDeleteKeydown"
+      <div class="controls">
+        <label class="field">
+          <span class="form-label">รอบประชุม</span>
+          <select
+            class="form-control"
+            :value="cycle"
+            :disabled="summary.options.length === 0"
+            @change="selectCycle"
           >
-            <h2 id="delete-row-title" class="modal-title">ลบรายการลงทะเบียน</h2>
-            <p class="modal-subject">{{ deleteItem.name || DASH }} · {{ cycleLabel || DASH }}</p>
+            <option v-for="option in summary.options" :key="option.key" :value="option.key">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
 
-            <p class="close-summary">
-              รายชื่อนี้จะหายจากรอบนี้ ถ้ายังไม่หมดเวลาลงทะเบียน เจ้าตัวสแกน QR ลงใหม่ได้
-            </p>
-            <p v-if="deleteItem.sharedDeviceCount > 0" class="close-summary close-warn">
-              รายการนี้ลงจากเครื่องเดียวกับอีก {{ deleteItem.sharedDeviceCount }} คน
-            </p>
+        <span v-if="cycleLabel" class="count-tag">{{ cycleLabel }}</span>
 
-            <p v-if="deleteError" class="inline-error" role="alert">{{ deleteError }}</p>
-
-            <div class="modal-actions">
-              <button ref="deleteCancel" type="button" class="btn-secondary" :disabled="deleting" @click="cancelDelete">
-                ยกเลิก
-              </button>
-              <button type="button" class="btn-danger" :disabled="deleting" @click="confirmDelete">
-                {{ deleting ? 'กำลังลบ…' : 'ลบรายการ' }}
-              </button>
-            </div>
-          </div>
+        <div class="close-row">
+          <button
+            type="button"
+            class="form-btn form-btn--danger close-btn"
+            :disabled="closeDisabled"
+            @click="openClose"
+          >
+            ปิดรอบ: ตัดคนที่ยังไม่ลงทะเบียนเป็นไม่เข้าร่วม
+          </button>
+          <span v-if="closeBlockReason" class="gate-note">{{ closeBlockReason }}</span>
         </div>
+      </div>
 
-        <div v-if="editOpen" class="modal-backdrop" @click.self="closeEdit">
-          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-status-title">
-            <h2 id="edit-status-title" class="modal-title">แก้ไขสถานะการเข้าร่วมประชุม</h2>
-            <p class="modal-subject">{{ editItem?.name || DASH }} · {{ cycleLabel || DASH }}</p>
+      <div class="chips" role="group" aria-label="กรองตามสถานะ">
+        <button
+          v-for="status in filters"
+          :key="status"
+          type="button"
+          class="chip"
+          :class="{ 'chip-active': filter === status }"
+          :aria-pressed="filter === status"
+          @click="filter = status"
+        >
+          {{ status }}
+          <span v-if="status !== ALL_FILTER" class="chip-count">
+            {{ counts[status] ?? 0 }}
+          </span>
+        </button>
+      </div>
 
-            <label class="field">
-              <span class="field-label">สถานะใหม่</span>
-              <select v-model="editStatus" class="select">
-                <option value="" disabled>เลือกสถานะ</option>
-                <option v-for="status in summary.statuses" :key="status" :value="status">
-                  {{ status }}
-                </option>
-              </select>
-            </label>
+      <SkeletonList v-if="loading" :rows="5" />
 
-            <label v-if="editNeedsShift" class="field">
-              <span class="field-label">กะ</span>
-              <select v-model="editShift" class="select">
-                <option value="" disabled>เลือกกะ</option>
-                <option v-for="shift in SHIFT_VALUES" :key="shift" :value="shift">
-                  {{ shift }}
-                </option>
-              </select>
-            </label>
+      <p v-else-if="errorMessage" class="form-alert load-error" role="alert">{{ errorMessage }}</p>
 
-            <label v-if="editNeedsReason" class="field">
-              <span class="field-label">
-                เหตุผล ({{ editNeedsReasonRequired ? 'จำเป็น' : 'ไม่บังคับ' }} · ไม่เกิน
-                {{ REASON_MAX_LENGTH }} ตัวอักษร)
-              </span>
-              <textarea
-                v-model="editReason"
-                class="textarea"
-                rows="3"
-                :maxlength="REASON_MAX_LENGTH"
-              ></textarea>
-            </label>
+      <p v-else-if="total === 0" class="empty-text">{{ EMPTY_MESSAGE }}</p>
 
-            <p v-if="editError" class="inline-error" role="alert">{{ editError }}</p>
+      <p v-else-if="filteredItems.length === 0" class="empty-text">{{ EMPTY_FILTER_MESSAGE }}</p>
 
-            <div class="modal-actions">
-              <button type="button" class="btn-secondary" :disabled="saving" @click="closeEdit">
-                ยกเลิก
-              </button>
-              <button type="button" class="btn-primary" :disabled="!editCanSave" @click="saveEdit">
-                {{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}
-              </button>
-            </div>
-          </div>
-        </div>
-        </Teleport>
-      </main>
+      <div v-else class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">ชื่อ-นามสกุล</th>
+              <th scope="col">รหัสพนักงาน</th>
+              <th scope="col">แผนก</th>
+              <th scope="col">สถานะ</th>
+              <th scope="col">จัดการ</th>
+              <th scope="col">เวลาลงทะเบียน</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, index) in filteredItems" :key="item.id || item.employeeId || index">
+              <td class="cell-name" data-label="ชื่อ-นามสกุล">
+                <span class="name-stack">
+                  <span>{{ item.name || DASH }}</span>
+                  <span v-if="item.sharedDeviceCount > 0" class="device-flag">
+                    เครื่องเดียวกับอีก {{ item.sharedDeviceCount }} คน
+                  </span>
+                </span>
+              </td>
+              <td class="cell-code" data-label="รหัสพนักงาน">
+                {{ item.employeeCode || DASH }}
+              </td>
+              <td data-label="แผนก">{{ item.departmentName || DASH }}</td>
+              <td data-label="สถานะ">
+                <span class="status-pill" :class="`tone-${toneOfStatus(item.status)}`">
+                  {{ item.status || DASH }}
+                </span>
+              </td>
+              <td class="cell-manage" data-label="จัดการ">
+                <span class="manage-actions">
+                  <button
+                    type="button"
+                    class="form-btn row-btn"
+                    :disabled="!item.employeeId"
+                    :aria-label="`แก้สถานะ ${item.name || DASH}`"
+                    @click="openEdit(item)"
+                  >
+                    แก้สถานะ
+                  </button>
+                  <button
+                    type="button"
+                    class="form-btn form-btn--danger row-btn delete-btn"
+                    :disabled="!item.employeeId"
+                    :aria-label="`ลบรายการ ${item.name || DASH}`"
+                    @click="openDelete(item)"
+                  >
+                    ลบรายการ
+                  </button>
+                </span>
+              </td>
+              <td class="cell-time" data-label="เวลาลงทะเบียน">
+                {{ item.time ? `${item.time} น.` : DASH }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p v-if="notice" ref="noticeText" class="notice notice-text" role="status" tabindex="-1">{{ notice }}</p>
+
+      <p v-if="!loading && !errorMessage && total > 0" class="total-note">
+        ทั้งหมด {{ total }} คน
+      </p>
+    </section>
+
+    <FormDialog
+      :open="closeOpen"
+      title-id="close-cycle-title"
+      title="ปิดรอบและตัดสถานะไม่เข้าร่วม"
+      :busy="closing"
+      @close="cancelClose"
+    >
+      <p class="dialog-text">{{ cycleLabel || cycle }}</p>
+      <p class="dialog-text">
+        จะตัด <strong>{{ closeCount }}</strong> คน ที่ยังไม่มีรายชื่อในรอบนี้เป็น “ไม่เข้าร่วม”
+        (จาก roster ทั้งหมด {{ summary.rosterCount }} คน)
+      </p>
+      <p class="dialog-text">แถวที่มีสถานะอยู่แล้วจะไม่ถูกแก้ไข และกดซ้ำจะไม่เพิ่มรายชื่อใหม่</p>
+      <p v-if="closeError" class="form-alert" role="alert">{{ closeError }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="form-btn" data-autofocus :disabled="closing" @click="cancelClose">ยกเลิก</button>
+        <button type="button" class="form-btn form-btn--danger" :disabled="closing" @click="confirmClose">
+          {{ closing ? 'กำลังตัดสถานะ…' : 'ยืนยันปิดรอบ' }}
+        </button>
+      </div>
+    </FormDialog>
+
+    <FormDialog
+      :open="deleteItem !== null"
+      title-id="delete-row-title"
+      title="ลบรายการลงทะเบียน"
+      :busy="deleting"
+      @close="cancelDelete"
+    >
+      <p class="dialog-text">{{ deleteItem.name || DASH }} · {{ cycleLabel || DASH }}</p>
+      <p class="dialog-text">
+        รายชื่อนี้จะหายจากรอบนี้ ถ้ายังไม่หมดเวลาลงทะเบียน เจ้าตัวสแกน QR ลงใหม่ได้
+      </p>
+      <p v-if="deleteItem.sharedDeviceCount > 0" class="form-alert alert-warn">
+        รายการนี้ลงจากเครื่องเดียวกับอีก {{ deleteItem.sharedDeviceCount }} คน
+      </p>
+      <p v-if="deleteError" class="form-alert inline-error" role="alert">{{ deleteError }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="form-btn" data-autofocus :disabled="deleting" @click="cancelDelete">ยกเลิก</button>
+        <button type="button" class="form-btn form-btn--danger btn-danger" :disabled="deleting" @click="confirmDelete">
+          {{ deleting ? 'กำลังลบ…' : 'ลบรายการ' }}
+        </button>
+      </div>
+    </FormDialog>
+
+    <FormDialog
+      :open="editOpen"
+      title-id="edit-status-title"
+      title="แก้ไขสถานะการเข้าร่วมประชุม"
+      :busy="saving"
+      @close="closeEdit"
+    >
+      <p class="dialog-text">{{ editItem?.name || DASH }} · {{ cycleLabel || DASH }}</p>
+      <label class="dialog-field">
+        <span class="form-label">สถานะใหม่</span>
+        <select v-model="editStatus" class="form-control" data-autofocus :disabled="saving">
+          <option value="" disabled>เลือกสถานะ</option>
+          <option v-for="entry in summary.statuses" :key="entry" :value="entry">{{ entry }}</option>
+        </select>
+      </label>
+      <label v-if="editNeedsShift" class="dialog-field">
+        <span class="form-label">กะ</span>
+        <select v-model="editShift" class="form-control" :disabled="saving">
+          <option value="" disabled>เลือกกะ</option>
+          <option v-for="entry in SHIFT_VALUES" :key="entry" :value="entry">{{ entry }}</option>
+        </select>
+      </label>
+      <label v-if="editNeedsReason" class="dialog-field">
+        <span class="form-label">
+          เหตุผล ({{ editNeedsReasonRequired ? 'จำเป็น' : 'ไม่บังคับ' }} · ไม่เกิน
+          {{ REASON_MAX_LENGTH }} ตัวอักษร)
+        </span>
+        <textarea
+          v-model="editReason"
+          class="form-control"
+          rows="3"
+          :maxlength="REASON_MAX_LENGTH"
+          :disabled="saving"
+        ></textarea>
+      </label>
+
+      <p v-if="editError" class="form-alert" role="alert">{{ editError }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="form-btn" :disabled="saving" @click="closeEdit">ยกเลิก</button>
+        <button type="button" class="form-btn form-btn--primary" :disabled="!editCanSave" @click="saveEdit">
+          {{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}
+        </button>
+      </div>
+    </FormDialog>
+  </main>
 </template>
 
 <style scoped>
-
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined', sans-serif;
-  font-weight: normal;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-}
-
 .page-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  color: #1b2a24;
-  font-family: 'Sarabun', sans-serif;
+  min-width: 0;
+  padding: 12px 0 64px;
 }
 
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
-  max-width: 100%;
+  gap: 8px;
   min-height: 44px;
-  padding: 7px 14px;
-  /* 3.5:1 on white; the old #d8e4de edge was 1.31:1. */
-  border: 1px solid #6f9085;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #ffffff;
-  color: #115447;
-  font-size: 14px;
-  font-weight: 600;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
   text-decoration: none;
 }
 
-.back-icon {
-  font-size: 18px;
+@media (hover: hover) and (pointer: fine) {
+  .back-link:hover {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
 }
 
-.page-head h1 {
-  margin: 0;
-  font-size: var(--controller-h1-size, 22px);
-  line-height: 1.35;
-  color: #115447;
-  overflow-wrap: anywhere;
+@media (prefers-reduced-motion: no-preference) {
+  .back-link {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
 }
 
-.page-head p {
-  margin: 6px 0 0;
-  color: #5a6b64;
-  font-size: 14px;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .card {
-  padding: 16px;
-  border: 1px solid #e3e8e6;
-  border-radius: 16px;
-  background: #ffffff;
   min-width: 0;
+  padding: 20px;
+  border-radius: 20px;
 }
 
-.tabs {
+
+.tab-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
 }
 
 .tab {
   min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid #d8e4de;
+  padding: 0 22px;
+  border: 0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #3d4f49;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px/1.3 'Prompt', sans-serif;
   cursor: pointer;
 }
 
 .tab-active {
-  border-color: #176c5b;
-  background: #176c5b;
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not(.tab-active):hover {
+    background: var(--scene);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+}
+
+@media (max-width: 480px) {
+  .tab-row {
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1 1 0;
+    padding: 0 8px;
+  }
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 12px 16px;
+  margin-top: 20px;
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 240px;
+  max-width: 420px;
   min-width: 0;
-  flex: 1 1 220px;
-}
-
-.field-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #5a6b64;
-}
-
-.select {
-  width: 100%;
-  max-width: 100%;
-  padding: 9px 12px;
-  border: 1px solid #d8e4de;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #1b2a24;
-  font-family: inherit;
-  font-size: 14px;
-}
-
-.select:disabled {
-  background: #f2f5f3;
-  color: #8a9992;
 }
 
 .count-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: #eaf3ef;
-  color: #115447;
-  font-size: 13px;
+  background: var(--scene);
+  color: var(--ink);
+  margin-bottom: 9px;
+  font-size: 14px;
   font-weight: 600;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.close-row {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.close-btn {
+  min-height: 48px;
+  padding: 10px 24px;
+}
+
+.gate-note {
+  color: #8a4b06;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 20px;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
-  padding: 5px 12px;
-  border: 1px solid #dbe6e0;
+  padding: 0 16px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #ffffff;
-  color: #3d4f49;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 600 15px/1.3 'Prompt', sans-serif;
   cursor: pointer;
 }
 
 .chip-active {
-  border-color: #176c5b;
-  background: #eaf3ef;
-  color: #115447;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .chip-count {
   font-variant-numeric: tabular-nums;
-  color: #6b7a75;
 }
 
-.table-wrap {
-  margin-top: 14px;
-  width: 100%;
-  min-width: 0;
+.table-scroll {
+  margin-top: 16px;
   overflow-x: auto;
+  border-radius: 14px;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
   font-size: 14px;
 }
 
 .table th,
 .table td {
-  padding: 10px 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid #eef1ef;
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
 .table th {
-  color: #5a6b64;
-  font-size: 12px;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 600;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .cell-name {
+  font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .cell-code,
 .cell-time {
   font-variant-numeric: tabular-nums;
-  color: #3d4f49;
-}
-
-.status-pill {
-  display: inline-flex;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.tone-ok {
-  background: #e4f5ec;
-  color: #14624a;
-}
-
-.tone-muted {
-  background: #eef1ef;
-  color: #55645e;
-}
-
-.tone-warn {
-  background: #fdf0e3;
-  color: #8a4b12;
-}
-
-.tone-info {
-  background: #e8f1fb;
-  color: #1e4f86;
-}
-
-.total-note {
-  margin: 12px 0 0;
-  color: #5a6b64;
-  font-size: 13px;
-}
-
-.state-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 140px;
-  margin-top: 14px;
-  color: #4b5b55;
-  font-size: 14px;
-  text-align: center;
-}
-
-.inline-error {
-  margin: 14px 0 0;
-  color: #b3261e;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.empty-text {
-  margin: 20px 0;
-  color: #6b7a75;
-  font-size: 14px;
-  text-align: center;
-}
-
-.manage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .name-stack {
@@ -983,280 +883,145 @@ loadPage()
   min-width: 0;
 }
 
-/* Same amber pair as .tone-warn (#8a4b12 on #fdf0e3); flags a row, not a status. */
+.status-pill,
 .device-flag {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #fdf0e3;
-  color: #8a4b12;
-  font-size: 12px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.edit-btn {
-  min-height: 44px;
-  padding: 5px 12px;
-  border: 1px solid #d8e4de;
+  display: inline-block;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #115447;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.edit-btn:disabled {
-  color: #9aa8a3;
-  cursor: default;
-}
-
-.notice-text {
-  margin: 12px 0 0;
-  color: #14624a;
   font-size: 13px;
   font-weight: 600;
 }
 
-.modal-backdrop {
-  position: fixed;
-  /* Teleported out of .page-main, so the page type is restated here. */
-  font-family: 'Sarabun', sans-serif;
-  color: #1b2a24;
-  inset: 0;
-  z-index: 40;
+/* Flags a row, not a status, so it is not a pill. */
+.device-flag {
+  border-radius: 6px;
+}
+
+.tone-ok { background: #e6f4ec; color: #1c6b3f; }
+.tone-muted { background: #f1f1f1; color: #5f5f5f; }
+.tone-warn,
+.device-flag { background: #fff2df; color: #8a4b06; }
+.tone-info { background: #e6eefa; color: #234a80; }
+
+.manage-actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(17, 84, 71, 0.45);
-}
-
-.modal {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 420px;
-  max-height: calc(100vh - 32px);
-  margin: auto;
-  overflow-y: auto;
-  padding: 20px;
-  border-radius: 16px;
-  background: #ffffff;
-}
-
-/* The .field row layout uses a 220px flex basis for the page controls; inside
-   the column modal that basis would become a 220px tall gap per field. */
-.modal .field {
-  flex: 0 0 auto;
-}
-
-.modal .inline-error {
-  margin: 0;
-}
-
-.modal-title {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.4;
-  color: #115447;
-}
-
-.modal-subject {
-  margin: 0;
-  color: #5a6b64;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid #d8e4de;
-  border-radius: 10px;
-  color: #1b2a24;
-  font-family: inherit;
-  font-size: 14px;
-  resize: vertical;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
 }
 
-.modal-actions button {
+.row-btn {
   min-height: 44px;
-}
-
-.btn-primary {
-  padding: 9px 16px;
-  border: 1px solid #176c5b;
-  border-radius: 10px;
-  background: #176c5b;
-  color: #ffffff;
-  font-family: inherit;
+  padding: 0 16px;
   font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.btn-primary:disabled {
-  border-color: #c8d6d0;
-  background: #c8d6d0;
-  cursor: default;
+.load-error {
+  margin: 16px 0 0;
 }
 
-.btn-secondary {
-  padding: 9px 16px;
-  border: 1px solid #d8e4de;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #115447;
-  font-family: inherit;
+.empty-text {
+  margin: 24px 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.notice {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #1c6b3f;
+  border-radius: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* Stays in view while the list is: the pressed row can be far from the end. */
+.notice-text {
+  position: sticky;
+  bottom: 16px;
+  z-index: 1;
+  margin-top: 16px;
+}
+
+.total-note {
+  margin: 12px 0 0;
+  color: var(--ink-muted);
   font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-@media (min-width: 640px) {
-  .card {
-    padding: 22px;
+.dialog-field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:not(.chip-active):hover {
+    background: var(--scene);
   }
 }
 
-@media (max-width: 600px) {
-  .table {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    font-size: 13px;
+@media (prefers-reduced-motion: no-preference) {
+  .chip {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+}
+
+/* Phones: each row becomes a labelled card, and the notice clears the bottom dock. */
+@media (max-width: 720px) {
+  .notice-text {
+    bottom: calc(100px + env(safe-area-inset-bottom));
   }
 
   .table thead {
     display: none;
   }
 
-  .table tbody,
-  .table tr,
-  .table td {
+  .table,
+  .table tbody {
     display: block;
-    width: 100%;
-    min-width: 0;
   }
 
   .table tr {
-    margin-bottom: 10px;
-    padding: 10px 12px;
-    border: 1px solid #eef1ef;
-    border-radius: 12px;
-    background: #f7faf8;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper-raised);
   }
 
   .table td {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 4px 0;
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
     border-bottom: 0;
+    font-size: 15px;
   }
 
   .table td::before {
     content: attr(data-label);
-    flex: 0 0 auto;
-    min-width: 0;
-    color: #6b7a75;
-    font-size: 12px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
+    color: var(--ink-muted);
+    font-size: 14px;
+    font-weight: 400;
   }
 
-  .select {
-    font-size: 16px;
-  }
-}
-.close-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  flex-basis: 100%;
-}
-
-.close-btn {
-  border-color: #e0b4b0;
-  color: #8f1d17;
-  font-size: 13px;
-}
-
-.close-btn:disabled {
-  border-color: #d8e4de;
-  color: #9aa8a3;
-}
-
-.delete-btn {
-  border-color: #b3261e;
-  color: #8f1d17;
-}
-
-.delete-btn:disabled {
-  border-color: #d8e4de;
-  color: #9aa8a3;
-}
-
-.btn-danger {
-  padding: 9px 16px;
-  border: 1px solid #8f1d17;
-  border-radius: 10px;
-  background: #8f1d17;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-danger:disabled {
-  border-color: #c8d6d0;
-  background: #c8d6d0;
-  cursor: default;
-}
-
-.gate-note {
-  color: #8a4b12;
-  font-size: 12px;
-}
-
-.close-summary {
-  margin: 0;
-  color: #3d4f49;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.close-warn {
-  color: #6b7a75;
-  font-size: 13px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .back-link:hover {
-    background: #eaf3ef;
+  .table td > .status-pill {
+    justify-self: start;
   }
 
-  .edit-btn:hover:enabled {
-    background: #eaf3ef;
+  /* The actions close the card. */
+  .table .cell-manage {
+    order: 1;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .close-btn:hover:enabled,
-  .delete-btn:hover:enabled {
-    background: #fdecea;
+  .table .cell-manage::before {
+    content: none;
   }
 }
-
 </style>

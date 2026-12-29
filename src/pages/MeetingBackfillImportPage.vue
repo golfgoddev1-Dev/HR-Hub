@@ -1,6 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
-
+import { computed, nextTick, ref } from 'vue'
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const BATCH_ROWS = 500
@@ -29,6 +28,7 @@ const stage = ref('idle') // idle | checking | preview | saving | done
 const errorMessage = ref('')
 const fileError = ref('')
 const selectedFile = ref(null)
+const fileInput = ref(null)
 const preview = ref(null)
 const result = ref(null)
 const batchCount = ref(0)
@@ -47,6 +47,8 @@ function reset() {
   fileError.value = ''
   selectedFile.value = null
   batchCount.value = 0
+  // The pressed button leaves with its panel.
+  nextTick(() => fileInput.value?.focus())
 }
 
 function cellText(value) {
@@ -230,6 +232,8 @@ function mergeRounds(store, incoming) {
 
 async function onFileChange(event) {
   const file = event.target.files?.[0]
+  // Cleared so choosing the same corrected file again still fires a change.
+  event.target.value = ''
   if (!file) return
   errorMessage.value = ''
   fileError.value = ''
@@ -392,47 +396,50 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
 </script>
 
 <template>
-      <main class="content">
+      <main class="content paper-page">
         <div class="page-head">
-          <div>
-            <h1 class="page-title">นำเข้าข้อมูลย้อนหลัง</h1>
+          <span class="head-mark material-symbols-outlined" aria-hidden="true">history</span>
+          <div class="head-copy">
+            <h1 class="form-title">นำเข้าข้อมูลย้อนหลัง</h1>
             <p class="page-sub">
               อัปโหลดไฟล์ .xlsx ตามเทมเพลตเพื่อบันทึกการเข้าร่วมประชุมย้อนหลัง
               เบราว์เซอร์อ่านไฟล์และส่งให้เซิร์ฟเวอร์ตรวจทีละ 500 แถว
             </p>
           </div>
-          <a class="template-link" href="/api/meeting/backfill/template">
-            <v-icon icon="download" size="18" />
+          <a class="form-btn template-link" href="/api/meeting/backfill/template">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
             ดาวน์โหลดเทมเพลต .xlsx
           </a>
         </div>
 
-        <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">{{ errorMessage }}</v-alert>
-        <v-alert v-if="fileError" type="warning" variant="tonal" class="mb-4">{{ fileError }}</v-alert>
+        <p v-if="errorMessage && stage !== 'preview'" class="form-alert" role="alert">{{ errorMessage }}</p>
 
         <section class="card">
           <h2 class="card-title">1. เลือกไฟล์</h2>
-          <p class="hint">
+          <p class="note">
             หัวคอลัมน์ A–L ตามเทมเพลต: ประเภทการประชุม, วันที่ประชุม, เวลา, สถานที่, ชื่อพนักงาน, สถานะ,
             กะที่ลา, แผนก, ระดับ, รหัสการประชุม, ตรวจสอบ, เหตุผล · ไม่เกิน 5 MB · ไม่เกิน 5,000 แถว ·
             รับเฉพาะ .xlsx
           </p>
 
           <div class="file-row">
-            <label class="file-pick">
+            <label class="form-btn form-btn--primary file-pick">
               <input
+                ref="fileInput"
                 type="file"
                 accept=".xlsx"
                 :disabled="stage === 'checking' || stage === 'saving'"
                 @change="onFileChange"
               />
+              <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
               <span>เลือกไฟล์</span>
             </label>
             <span v-if="selectedFile" class="file-name">{{ selectedFile.name }}</span>
           </div>
 
-          <p v-if="stage === 'checking'" class="hint">
-            กำลังตรวจไฟล์… {{ batchCount > 1 ? `(ส่งตรวจ ${batchCount} ชุด ชุดละไม่เกิน 500 แถว)` : '' }}
+          <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
+          <p class="note" role="status">
+            {{ stage !== 'checking' ? '' : batchCount > 1 ? `กำลังตรวจไฟล์… (ส่งตรวจ ${batchCount} ชุด ชุดละไม่เกิน 500 แถว)` : 'กำลังตรวจไฟล์…' }}
           </p>
         </section>
 
@@ -448,10 +455,10 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
             <div class="stat"><span class="stat-value">{{ summary.skipped }}</span><span class="stat-label">แถวที่ข้าม</span></div>
           </div>
 
-          <div class="block">
-            <h3 class="block-title">รอบทั้งหมด ({{ rounds.length }})</h3>
+          <div class="group">
+            <h3 class="group-title">รอบทั้งหมด ({{ rounds.length }})</h3>
             <div class="table-wrap">
-              <table class="table">
+              <table class="table table-dense">
                 <thead>
                   <tr>
                     <th>วันที่</th><th>ประเภท</th><th>เวลาในไฟล์</th>
@@ -474,10 +481,10 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
             </div>
           </div>
 
-          <div v-if="preview.skipped?.length" class="block">
-            <h3 class="block-title">แถวที่ถูกข้าม ({{ summary.skipped }})</h3>
+          <div v-if="preview.skipped?.length" class="group">
+            <h3 class="group-title">แถวที่ถูกข้าม ({{ summary.skipped }})</h3>
             <div class="table-wrap">
-              <table class="table">
+              <table class="table table-dense">
                 <thead>
                   <tr><th>แถว</th><th>ประเภท</th><th>วันที่</th><th>ชื่อ</th><th>เหตุผล</th></tr>
                 </thead>
@@ -494,11 +501,17 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
             </div>
           </div>
 
-          <div class="actions">
-            <v-btn color="primary" :disabled="stage === 'saving'" :loading="stage === 'saving'" @click="confirmImport">
-              ยืนยันการบันทึก
-            </v-btn>
-            <v-btn variant="text" :disabled="stage === 'saving'" @click="reset">เลือกไฟล์ใหม่</v-btn>
+          <p v-if="errorMessage" class="form-alert" role="alert">{{ errorMessage }}</p>
+          <div v-if="stage !== 'done'" class="actions">
+            <button
+              type="button"
+              class="form-btn form-btn--primary"
+              :disabled="stage === 'saving'"
+              @click="confirmImport"
+            >
+              {{ stage === 'saving' ? 'กำลังบันทึก…' : 'ยืนยันการบันทึก' }}
+            </button>
+            <button type="button" class="form-btn" :disabled="stage === 'saving'" @click="reset">เลือกไฟล์ใหม่</button>
           </div>
         </section>
 
@@ -511,10 +524,10 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
             <li>ข้ามแถว {{ result.summary.skipped }} แถว</li>
           </ul>
 
-          <div v-if="result.summary.skippedRows?.length" class="block">
-            <h3 class="block-title">แถวที่ไม่ได้บันทึก</h3>
+          <div v-if="result.summary.skippedRows?.length" class="group">
+            <h3 class="group-title">แถวที่ไม่ได้บันทึก</h3>
             <div class="table-wrap">
-              <table class="table">
+              <table class="table table-dense">
                 <thead>
                   <tr><th>แถว</th><th>ประเภท</th><th>วันที่</th><th>ชื่อ</th><th>เหตุผล</th></tr>
                 </thead>
@@ -532,10 +545,8 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
           </div>
 
           <div class="actions">
-            <v-btn variant="outlined" @click="reset">นำเข้าไฟล์อื่น</v-btn>
-            <RouterLink to="/meeting/controller/backfill">
-              <v-btn variant="text">ดูข้อมูลย้อนหลัง</v-btn>
-            </RouterLink>
+            <button type="button" class="form-btn form-btn--primary" @click="reset">นำเข้าไฟล์อื่น</button>
+            <RouterLink to="/meeting/controller/backfill" class="form-btn">ดูข้อมูลย้อนหลัง</RouterLink>
           </div>
         </section>
       </main>
@@ -543,8 +554,9 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
 
 <style scoped>
 .content {
-  min-width: 0;
-  padding-bottom: 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 0 64px;
 }
 
 .page-head {
@@ -552,61 +564,64 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
   flex-wrap: wrap;
   gap: 16px;
   align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
-.page-title {
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 6px;
+.head-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 28px;
+}
+
+.head-copy {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 .page-sub {
-  margin: 0;
-  max-width: 640px;
-  color: #4c6167;
-  font-size: 14px;
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 16px;
   line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .template-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #ffffff;
-  /* 3.5:1 on white; the old #cfdcda edge was 1.41:1. */
-  border: 1px solid #6f9085;
-  color: #10504e;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+  min-height: 48px;
+}
+
+.file-pick {
+  min-height: 48px;
+}
+
+.template-link .material-symbols-outlined,
+.file-pick .material-symbols-outlined {
+  font-size: 20px;
 }
 
 .card {
-  background: #ffffff;
-  border-radius: 14px;
-  border: 1px solid #e0e8e6;
+  margin-bottom: 16px;
   padding: 20px;
-  margin-bottom: 18px;
+  border-radius: 20px;
 }
 
 .card-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
   margin: 0 0 12px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
 }
 
-.hint {
-  color: #5c7176;
-  font-size: 13px;
-  line-height: 1.7;
+.note {
   margin: 8px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-muted);
 }
 
 .file-row {
@@ -614,129 +629,155 @@ const modeLabel = (mode) => ({ new: 'รอบใหม่', existing: 'ใช�
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 10px;
+  margin-top: 20px;
 }
 
 .file-pick {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: #0f3d3e;
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+  position: relative;
 }
 
+/* Invisible but still focusable: display: none took it out of the tab order. */
 .file-pick input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file-pick:has(input:focus-visible) {
+  outline: var(--motion-focus-width) solid var(--motion-focus);
+  outline-offset: var(--motion-focus-offset);
+}
+
+.file-pick:has(input:disabled) {
+  border-color: transparent;
+  background: #ddd5d2;
+  color: var(--ink-muted);
+  cursor: progress;
+}
+
+/* A label is never :disabled, so the shared hover has to be undone here. */
+@media (hover: hover) and (pointer: fine) {
+  .file-pick.form-btn--primary:has(input:disabled):hover {
+    background: #ddd5d2;
+    color: var(--ink-muted);
+  }
 }
 
 .file-name {
-  font-size: 14px;
-  color: #12343b;
+  font-size: 15px;
+  color: var(--ink);
   word-break: break-all;
 }
 
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
 .stat {
-  background: #f4f8f7;
-  border-radius: 10px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
 }
 
 .stat-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: #0f3d3e;
+  font: 600 26px/1.2 'IBM Plex Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .stat-label {
-  font-size: 12px;
-  color: #5c7176;
-}
-
-.block {
-  margin: 18px 0;
-}
-
-.block-title {
   font-size: 14px;
-  font-weight: 700;
-  color: #12343b;
+  color: var(--ink-muted);
+}
+
+.group {
+  margin: 20px 0;
+}
+
+.group-title {
   margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .plain-list {
   margin: 0;
   padding-left: 20px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.8;
-  color: #29434a;
+  color: var(--ink-body);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-new { background: #e6f4ec; color: #1c6b3f; }
+.badge-existing { background: #f1f1f1; color: #5f5f5f; }
+
+.table-dense {
+  min-width: 640px;
 }
 
 .table-wrap {
   overflow-x: auto;
+  border-radius: 14px;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .table th,
 .table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #e6edeb;
   vertical-align: top;
 }
 
 .table th {
-  background: #f4f8f7;
-  font-weight: 700;
-  color: #12343b;
-  white-space: nowrap;
-}
-
-.badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 600;
   white-space: nowrap;
-}
-
-.badge-new {
-  background: #e6f4ec;
-  color: #17694a;
-}
-
-.badge-existing {
-  background: #eaf0f7;
-  color: #2c4f7c;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 12px;
 }
 
+.actions {
+  margin-top: 20px;
+}
 
+@media (max-width: 640px) {
+  .head-copy {
+    flex-basis: 200px;
+  }
+
+  .template-link,
+  .file-pick,
+  .actions .form-btn {
+    width: 100%;
+  }
+}
 </style>

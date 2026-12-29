@@ -2,7 +2,6 @@
 import AppLoader from '../components/AppLoader.vue'
 import { computed, reactive, ref } from 'vue'
 
-
 const LOAD_ERROR_MESSAGE = 'ไม่สามารถโหลดข้อมูลภาพรวมได้ กรุณาลองใหม่'
 const PENDING_ERROR_MESSAGE = 'ไม่สามารถโหลดรายชื่อที่ยังไม่ลงทะเบียนได้ กรุณาลองใหม่'
 
@@ -28,7 +27,10 @@ const pending = reactive({
   monthly: { open: false, loading: false, loaded: false, error: '', items: [] },
 })
 const sup = computed(() => overview.value?.today?.sup ?? null)
-const monthly = computed(() => overview.value?.today?.monthly ?? null)
+const cards = computed(() => [
+  { code: 'sup', title: 'ประชุมหัวหน้างาน วันนี้', empty: 'วันนี้ไม่มีการประชุมหัวหน้างาน', data: sup.value },
+  { code: 'monthly', title: 'ประชุม Monthly วันนี้', empty: 'ยังไม่ได้ตั้งรอบวันนี้', data: overview.value?.today?.monthly ?? null },
+])
 const dateText = computed(() => overview.value?.today?.dateText ?? '')
 const rosterCount = computed(() => sup.value?.rosterCount ?? 0)
 
@@ -118,360 +120,276 @@ loadOverview()
 </script>
 
 <template>
-      <main class="page-main">
-        <div class="page-head">
-          <div>
-            <h1>ภาพรวมการประชุม</h1>
-            <p class="greeting">สวัสดี ผู้ควบคุมการประชุม</p>
-            <p v-if="dateText" class="today-text">{{ dateText }}</p>
-          </div>
-          <v-btn variant="outlined" color="primary" :loading="loading" @click="loadOverview">
-            รีเฟรช
-          </v-btn>
+  <main class="page-main paper-page">
+    <div class="page-head">
+      <div>
+        <h1 class="form-title">ภาพรวมการประชุม</h1>
+        <p class="sub">สวัสดี ผู้ควบคุมการประชุม</p>
+        <p v-if="dateText" class="today-text">{{ dateText }}</p>
+      </div>
+      <button type="button" class="form-btn" :disabled="loading" @click="loadOverview">
+        {{ loading ? 'กำลังโหลด…' : 'รีเฟรช' }}
+      </button>
+    </div>
+
+    <p v-if="errorMessage" class="form-alert page-alert" role="alert">{{ errorMessage }}</p>
+
+    <AppLoader v-if="loading && !overview" label="กำลังโหลดภาพรวม…" />
+
+    <template v-else-if="overview">
+      <section v-for="card in cards" :key="card.code" class="card">
+        <div class="card-head">
+          <h2 class="card-title">{{ card.title }}</h2>
+          <span v-if="card.data?.hasSession" class="phase-badge" :class="`phase-${card.data.phase}`">
+            {{ phaseLabel(card.data) }}
+          </span>
         </div>
 
-        <v-alert
-          v-if="errorMessage"
-          type="error"
-          variant="tonal"
-          density="comfortable"
-          class="page-alert"
-        >
-          {{ errorMessage }}
-        </v-alert>
-
-        <AppLoader v-if="loading && !overview" label="กำลังโหลดภาพรวม…" />
-
-        <template v-else-if="overview">
-          <section class="card">
-            <div class="card-head">
-              <h2 class="card-title">ประชุมหัวหน้างาน วันนี้</h2>
-              <span v-if="sup?.hasSession" class="phase-badge" :class="`phase-${sup.phase}`">
-                {{ phaseLabel(sup) }}
-              </span>
-            </div>
-
-            <p v-if="!sup?.hasSession" class="empty-text">วันนี้ไม่มีการประชุมหัวหน้างาน</p>
-
-            <template v-else>
-              <p class="window-line">ช่วงเวลาลงทะเบียน {{ formatWindow(sup) }}</p>
-
-              <div class="count-grid">
-                <div v-for="field in STATUS_FIELDS" :key="field.key" class="count-item" :class="`tone-${field.tone}`">
-                  <span class="count-label">{{ field.label }}</span>
-                  <span class="count-value">{{ sup.counts?.[field.key] ?? 0 }}</span>
-                </div>
-              </div>
-
-              <div class="pending-row">
-                <span class="pending-text">ยังไม่ลงทะเบียน: {{ pendingCount(sup) }} คน</span>
-                <v-btn size="small" variant="tonal" color="primary" @click="togglePending('sup')">
-                  {{ pending.sup.open ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ' }}
-                </v-btn>
-              </div>
-
-              <div v-if="pending.sup.open" class="pending-box">
-                <AppLoader v-if="pending.sup.loading" label="กำลังโหลดรายชื่อ…" />
-                <p v-else-if="pending.sup.error" class="inline-error" role="alert">{{ pending.sup.error }}</p>
-                <p v-else-if="!pending.sup.items.length" class="empty-text">ไม่มีรายชื่อที่ยังไม่ลงทะเบียน</p>
-                <ul v-else class="pending-list">
-                  <li v-for="person in pending.sup.items" :key="`${person.fullName}-${person.positionName}`" class="pending-item">
-                    <span class="person-name">{{ person.fullName }}</span>
-                    <span class="person-sub">{{ person.departmentName }} · {{ person.positionName }}</span>
-                  </li>
-                </ul>
-              </div>
-
-            </template>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <h2 class="card-title">ประชุม Monthly วันนี้</h2>
-              <span v-if="monthly?.hasSession" class="phase-badge" :class="`phase-${monthly.phase}`">
-                {{ phaseLabel(monthly) }}
-              </span>
-            </div>
-
-            <template v-if="!monthly?.hasSession">
-              <p class="empty-text">ยังไม่ได้ตั้งรอบวันนี้</p>
-              <v-btn
-                color="primary"
-                class="card-action"
-                to="/meeting/controller/qr?type=monthly"
-              >
-                ตั้งรอบ Monthly
-              </v-btn>
-            </template>
-
-            <template v-else>
-              <p class="window-line">ช่วงเวลาลงทะเบียน {{ formatWindow(monthly) }}</p>
-
-              <div class="count-grid">
-                <div v-for="field in STATUS_FIELDS" :key="field.key" class="count-item" :class="`tone-${field.tone}`">
-                  <span class="count-label">{{ field.label }}</span>
-                  <span class="count-value">{{ monthly.counts?.[field.key] ?? 0 }}</span>
-                </div>
-              </div>
-
-              <div class="pending-row">
-                <span class="pending-text">ยังไม่ลงทะเบียน: {{ pendingCount(monthly) }} คน</span>
-                <v-btn size="small" variant="tonal" color="primary" @click="togglePending('monthly')">
-                  {{ pending.monthly.open ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ' }}
-                </v-btn>
-              </div>
-
-              <div v-if="pending.monthly.open" class="pending-box">
-                <AppLoader v-if="pending.monthly.loading" label="กำลังโหลดรายชื่อ…" />
-                <p v-else-if="pending.monthly.error" class="inline-error" role="alert">{{ pending.monthly.error }}</p>
-                <p v-else-if="!pending.monthly.items.length" class="empty-text">ไม่มีรายชื่อที่ยังไม่ลงทะเบียน</p>
-                <ul v-else class="pending-list">
-                  <li v-for="person in pending.monthly.items" :key="`${person.fullName}-${person.positionName}`" class="pending-item">
-                    <span class="person-name">{{ person.fullName }}</span>
-                    <span class="person-sub">{{ person.departmentName }} · {{ person.positionName }}</span>
-                  </li>
-                </ul>
-              </div>
-
-            </template>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <h2 class="card-title">รายชื่อประชุม</h2>
-              <span class="count-tag">{{ rosterCount }} คน</span>
-            </div>
-            <p class="card-text">รายชื่อนี้ใช้กับทั้งประชุมหัวหน้างานและประชุม Monthly</p>
-            <v-btn
-              variant="outlined"
-              color="primary"
-              class="card-action"
-              to="/meeting/controller/roster"
-            >
-              จัดการรายชื่อ
-            </v-btn>
-          </section>
-
-          <section class="quick-actions">
-            <v-btn color="primary" to="/meeting/controller/qr">ดู QR</v-btn>
-            <v-btn variant="outlined" color="primary" to="/meeting/controller/qr?type=monthly">
-              ตั้งรอบ Monthly
-            </v-btn>
-          </section>
+        <template v-if="!card.data?.hasSession">
+          <p class="text">{{ card.empty }}</p>
+          <RouterLink
+            v-if="card.code === 'monthly'"
+            to="/meeting/controller/qr?type=monthly"
+            class="form-btn card-action"
+          >
+            ตั้งรอบ Monthly
+          </RouterLink>
         </template>
-      </main>
+
+        <template v-else>
+          <p class="text">ช่วงเวลาลงทะเบียน {{ formatWindow(card.data) }}</p>
+
+          <dl class="count-grid">
+            <div v-for="field in STATUS_FIELDS" :key="field.key" class="count-item">
+              <dt class="count-label">
+                <span class="count-dot" :class="`tone-${field.tone}`" aria-hidden="true"></span>{{ field.label }}
+              </dt>
+              <dd class="count-value">{{ card.data.counts?.[field.key] ?? 0 }}</dd>
+            </div>
+          </dl>
+
+          <div class="pending-row">
+            <span class="pending-text">ยังไม่ลงทะเบียน: {{ pendingCount(card.data) }} คน</span>
+            <button
+              type="button"
+              class="form-btn pending-toggle"
+              :aria-expanded="pending[card.code].open"
+              :aria-label="`${pending[card.code].open ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ'} ${card.title}`"
+              @click="togglePending(card.code)"
+            >
+              {{ pending[card.code].open ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ' }}
+            </button>
+          </div>
+
+          <div v-if="pending[card.code].open" class="pending-box">
+            <AppLoader v-if="pending[card.code].loading" label="กำลังโหลดรายชื่อ…" />
+            <div v-else-if="pending[card.code].error" class="pending-error">
+              <p class="form-error" role="alert">{{ pending[card.code].error }}</p>
+              <button type="button" class="form-btn" @click="loadPending(card.code)">ลองใหม่</button>
+            </div>
+            <p v-else-if="!pending[card.code].items.length" class="text">ไม่มีรายชื่อที่ยังไม่ลงทะเบียน</p>
+            <ul v-else class="pending-list">
+              <li
+                v-for="person in pending[card.code].items"
+                :key="`${person.fullName}-${person.positionName}`"
+                class="pending-item"
+              >
+                <span class="person-name">{{ person.fullName }}</span>
+                <span class="person-sub">{{ person.departmentName }} · {{ person.positionName }}</span>
+              </li>
+            </ul>
+          </div>
+        </template>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">รายชื่อประชุม</h2>
+          <span class="count-tag">{{ rosterCount }} คน</span>
+        </div>
+        <p class="text">รายชื่อนี้ใช้กับทั้งประชุมหัวหน้างานและประชุม Monthly</p>
+        <RouterLink to="/meeting/controller/roster" class="form-btn card-action">จัดการรายชื่อ</RouterLink>
+      </section>
+
+      <section class="card quick-actions">
+        <RouterLink to="/meeting/controller/qr" class="form-btn form-btn--primary">ดู QR</RouterLink>
+        <RouterLink to="/meeting/controller/qr?type=monthly" class="form-btn">ตั้งรอบ Monthly</RouterLink>
+      </section>
+    </template>
+  </main>
 </template>
 
 <style scoped>
-
-/* Vuetify's default button height is 36px here; the page's action rows grow to
-   the 44px tap target instead of the label shrinking. */
-:deep(.v-btn) {
-  min-height: 44px;
-}
-
 .page-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  padding: 12px 0 64px;
 }
 
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 24px;
   align-items: flex-start;
   justify-content: space-between;
 }
 
-.page-head h1 {
-  margin: 0 0 6px;
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 600;
-  color: #115447;
-}
-
-.greeting {
-  margin: 0 0 4px;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
   font-size: 15px;
-  color: #3d4f49;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .today-text {
-  margin: 0;
-  font-size: 14px;
-  color: #1f6f5e;
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 15px;
   font-weight: 600;
 }
 
 .page-alert {
-  margin-bottom: 4px;
-}
-
-.state-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 18px;
-  color: #4b5b55;
-  font-size: 14px;
+  margin: 0;
 }
 
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  background: #ffffff;
-  border: 1px solid #e3e8e6;
-  border-radius: 18px;
-  box-shadow: 0 10px 24px rgba(16, 40, 35, 0.06);
+  min-width: 0;
+  padding: 20px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .card-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
   justify-content: space-between;
-}
-
-.card-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  color: #115447;
+  gap: 8px 12px;
+  margin-bottom: 16px;
 }
 
 .count-tag {
   padding: 4px 12px;
   border-radius: 999px;
-  background: #eaf3ef;
-  color: #115447;
-  font-size: 13px;
+  background: var(--scene);
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .phase-badge {
   padding: 4px 12px;
   border-radius: 999px;
-  font-size: 12px;
+  background: #f1f1f1;
+  color: #5f5f5f;
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
 }
 
-.phase-not_open {
-  background: #fdf1e4;
-  color: #a75c11;
-}
+.phase-not_open { background: #fff2df; color: #8a4b06; }
+.phase-open { background: #e6f4ec; color: #1c6b3f; }
 
-.phase-open {
-  background: #e4f5ec;
-  color: #176c5b;
-}
-
-.phase-closed {
-  background: #f1f3f2;
-  color: #5d6d67;
-}
-
-.phase-none {
-  background: #f1f3f2;
-  color: #8a9793;
-}
-
-.window-line {
+.text {
   margin: 0;
-  font-size: 14px;
-  color: #3d4f49;
-}
-
-.empty-text {
-  margin: 0;
-  font-size: 14px;
-  color: #6b7a75;
-}
-
-.card-text {
-  margin: 0;
-  font-size: 14px;
-  color: #6b7a75;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-body);
 }
 
 .count-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
+  margin: 16px 0;
 }
 
 .count-item {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 4px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid #eef1ef;
   min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
 }
 
 .count-label {
-  font-size: 12px;
-  color: #5d6d67;
+  font-size: 14px;
+  color: var(--ink-body);
 }
+
+/* The dot repeats the label for the eye; the words carry the meaning. */
+.count-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.tone-ok { background: #1f7a4d; }
+.tone-muted { background: var(--edge); }
+.tone-warn { background: #c97f14; }
+.tone-info { background: #3a6bb0; }
 
 .count-value {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.tone-ok .count-value {
-  color: #176c5b;
-}
-
-.tone-muted .count-value {
-  color: #6b7a75;
-}
-
-.tone-warn .count-value {
-  color: #c46a12;
-}
-
-.tone-info .count-value {
-  color: #1f5f9c;
+  margin: 0;
+  color: var(--ink);
+  font: 600 28px/1.2 'IBM Plex Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .pending-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f7faf8;
-  border: 1px solid #eef1ef;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 .pending-text {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: #115447;
+  color: var(--ink);
 }
 
 .pending-box {
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid #eef1ef;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-raised);
+}
+
+.pending-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pending-error .form-error {
+  margin: 0;
 }
 
 .pending-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 12px 20px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -482,38 +400,39 @@ loadOverview()
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .person-name {
   font-size: 15px;
   font-weight: 600;
-  color: #12251f;
+  color: var(--ink);
 }
 
 .person-sub {
-  font-size: 13px;
-  color: #6b7a75;
-}
-
-.inline-error {
-  margin: 0;
   font-size: 14px;
-  color: #b3261e;
+  color: var(--ink-muted);
 }
 
 .card-action {
-  align-self: flex-start;
+  margin-top: 16px;
 }
 
 .quick-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 @media (max-width: 1023px) {
   .count-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .quick-actions .form-btn {
+    width: 100%;
   }
 }
 </style>

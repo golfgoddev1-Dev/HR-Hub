@@ -1,7 +1,7 @@
 <script setup>
 import AppLoader from '../components/AppLoader.vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { showNow } from '../lib/scroll-into-view.js'
 
 const MIN_SEARCH_LENGTH = 2
 const SEARCH_DEBOUNCE_MS = 300
@@ -12,7 +12,12 @@ const SAVE_ERROR_MESSAGE = 'ไม่สามารถบันทึกได�
 const members = ref([])
 const loadingMembers = ref(true)
 const loadError = ref('')
-const alertMessage = ref('')
+const addError = ref('')
+const removeError = ref('')
+const notice = ref('')
+const noticeEl = ref(null)
+const addTitle = ref(null)
+const rosterTitle = ref(null)
 const searchQuery = ref('')
 const searchResults = ref([])
 const searchLoading = ref(false)
@@ -20,6 +25,8 @@ const searchError = ref('')
 const hasSearched = ref(false)
 const addBusyId = ref('')
 const removeBusyId = ref('')
+// One change at a time: the reload after an add would bring back a row removed meanwhile.
+const rosterBusy = computed(() => addBusyId.value !== '' || removeBusyId.value !== '')
 
 let debounceId = null
 let searchSeq = 0
@@ -47,7 +54,8 @@ async function requestJson(method, url, body) {
 }
 
 async function loadMembers() {
-  loadingMembers.value = true
+  // A reload after adding keeps the list on screen.
+  loadingMembers.value = members.value.length === 0
   loadError.value = ''
   try {
     const { ok, data } = await requestJson('GET', '/api/meeting/roster')
@@ -87,42 +95,57 @@ async function runSearch(term) {
   }
 }
 
+// The pressed row leaves its list, so focus would fall to <body>. The heading takes
+// it, not the search field, which would open the keyboard on a phone.
+async function keepFocus(target) {
+  await nextTick()
+  target.value?.focus({ preventScroll: true })
+}
+
 async function addMember(candidate) {
-  if (addBusyId.value) return
+  if (rosterBusy.value) return
   addBusyId.value = candidate.employeeId
-  alertMessage.value = ''
+  addError.value = ''
+  notice.value = ''
   try {
     const { ok, data } = await requestJson('POST', '/api/meeting/roster/add', {
       employeeId: candidate.employeeId,
     })
     if (!ok || data.ok !== true) {
-      alertMessage.value = typeof data.message === 'string' ? data.message : SAVE_ERROR_MESSAGE
+      addError.value = typeof data.message === 'string' ? data.message : SAVE_ERROR_MESSAGE
       return
     }
     searchResults.value = searchResults.value.filter((item) => item.employeeId !== candidate.employeeId)
+    notice.value = `เพิ่ม ${candidate.fullName} แล้ว`
+    keepFocus(addTitle)
     await loadMembers()
+    showNow(noticeEl)
   } catch {
-    alertMessage.value = SAVE_ERROR_MESSAGE
+    addError.value = SAVE_ERROR_MESSAGE
   } finally {
     addBusyId.value = ''
   }
 }
 
 async function removeMember(member) {
-  if (removeBusyId.value) return
+  if (rosterBusy.value) return
   removeBusyId.value = member.employeeId
-  alertMessage.value = ''
+  removeError.value = ''
+  notice.value = ''
   try {
     const { ok, data } = await requestJson('POST', '/api/meeting/roster/remove', {
       employeeId: member.employeeId,
     })
     if (!ok || data.ok !== true) {
-      alertMessage.value = typeof data.message === 'string' ? data.message : SAVE_ERROR_MESSAGE
+      removeError.value = typeof data.message === 'string' ? data.message : SAVE_ERROR_MESSAGE
       return
     }
     members.value = members.value.filter((item) => item.employeeId !== member.employeeId)
+    notice.value = `นำ ${member.fullName} ออกแล้ว`
+    keepFocus(rosterTitle)
+    showNow(noticeEl)
   } catch {
-    alertMessage.value = SAVE_ERROR_MESSAGE
+    removeError.value = SAVE_ERROR_MESSAGE
   } finally {
     removeBusyId.value = ''
   }
@@ -155,196 +178,181 @@ loadMembers()
 </script>
 
 <template>
-      <main class="page-main">
-        <RouterLink to="/meeting/controller" class="back-link">
-          <span class="material-symbols-outlined back-icon">arrow_back</span>
-          กลับหน้าหลัก
-        </RouterLink>
+  <main class="page-main paper-page">
+    <RouterLink to="/meeting/controller" class="back-link">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      กลับหน้าหลัก
+    </RouterLink>
 
-        <div class="page-head">
-          <h1>รายชื่อผู้เข้าประชุม</h1>
-          <p>จัดการรายชื่อที่ใช้ลงทะเบียนของแต่ละรอบประชุม</p>
-          <p class="shared-note">รายชื่อนี้ใช้กับทั้งประชุมหัวหน้างานและประชุม Monthly</p>
+    <div class="page-head">
+      <h1 class="form-title">รายชื่อผู้เข้าประชุม</h1>
+      <p class="sub">จัดการรายชื่อที่ใช้ลงทะเบียนของแต่ละรอบประชุม</p>
+      <p class="form-hint">รายชื่อนี้ใช้กับทั้งประชุมหัวหน้างานและประชุม Monthly</p>
+    </div>
+
+    <p v-if="notice" ref="noticeEl" class="notice" role="status">{{ notice }}</p>
+
+    <div class="panels">
+      <section class="card">
+        <div class="card-head">
+          <h2 ref="rosterTitle" class="card-title" tabindex="-1">รายชื่อที่ใช้งานอยู่</h2>
+          <span class="count-tag">{{ memberCount }} คน</span>
         </div>
 
-      <v-alert
-        v-if="alertMessage"
-        type="error"
-        variant="tonal"
-        density="comfortable"
-        closable
-        class="page-alert"
-        @click:close="alertMessage = ''"
-      >
-        {{ alertMessage }}
-      </v-alert>
+        <p v-if="removeError" class="form-alert" role="alert">{{ removeError }}</p>
 
-      <div class="panels">
-        <section class="card roster-card">
-          <div class="card-head">
-            <h2 class="card-title">รายชื่อที่ใช้งานอยู่</h2>
-            <span class="count-tag">{{ memberCount }} คน</span>
-          </div>
+        <AppLoader v-if="loadingMembers" label="กำลังโหลดรายชื่อ…" />
 
-          <AppLoader v-if="loadingMembers" label="กำลังโหลดรายชื่อ…" />
+        <div v-else-if="loadError">
+          <p class="form-alert" role="alert">{{ loadError }}</p>
+          <button type="button" class="form-btn" @click="loadMembers">ลองใหม่</button>
+        </div>
 
-          <p v-else-if="loadError" class="inline-error" role="alert">{{ loadError }}</p>
+        <p v-else-if="!members.length" class="empty-text">ยังไม่มีรายชื่อในรอบนี้</p>
 
-          <div v-else-if="!members.length" class="state-box">
-            <span>ยังไม่มีรายชื่อในรอบนี้</span>
-          </div>
-
-          <ul v-else class="list">
-            <li v-for="member in members" :key="member.employeeId" class="row">
+        <TransitionGroup v-else tag="ul" name="row" class="list">
+          <li v-for="member in members" :key="member.employeeId" class="row">
               <div class="row-info">
                 <span class="row-name">{{ member.fullName }}</span>
-                <span class="row-code">{{ member.employeeCode }}</span>
-                <span class="row-sub">{{ member.departmentName }} · {{ member.positionName }}</span>
+                <span class="row-sub">
+                  <span class="row-code">{{ member.employeeCode }}</span>
+                  · {{ member.departmentName }} · {{ member.positionName }}
+                </span>
               </div>
-              <v-btn
-                variant="text"
-                color="error"
-                size="small"
-                :loading="removeBusyId === member.employeeId"
+              <button
+                type="button"
+                class="form-btn form-btn--danger row-btn"
+                :disabled="rosterBusy"
+                :aria-label="`นำออก ${member.fullName}`"
                 @click="removeMember(member)"
               >
-                นำออก
-              </v-btn>
-            </li>
-          </ul>
-        </section>
+                {{ removeBusyId === member.employeeId ? 'กำลังนำออก…' : 'นำออก' }}
+              </button>
+          </li>
+        </TransitionGroup>
+      </section>
 
-        <section class="card add-card">
-          <h2 class="card-title">เพิ่มพนักงาน</h2>
+      <section class="card">
+        <h2 ref="addTitle" class="card-title add-title" tabindex="-1">เพิ่มพนักงาน</h2>
 
-          <v-text-field
-            v-model="searchQuery"
-            class="search-field"
-            label="ค้นหาพนักงาน"
-            placeholder="ชื่อหรือรหัสพนักงาน"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-            autocomplete="off"
-          />
+        <label class="form-label" for="roster-search">ค้นหาพนักงาน</label>
+        <input
+          id="roster-search"
+          v-model="searchQuery"
+          class="form-control"
+          type="text"
+          placeholder="ชื่อหรือรหัสพนักงาน"
+          autocomplete="off"
+          aria-describedby="roster-search-hint"
+        />
+        <p id="roster-search-hint" class="form-hint">{{ SEARCH_HINT }}</p>
+        <p v-if="searchError" class="form-error" role="alert">{{ searchError }}</p>
+        <p v-if="addError" class="form-error" role="alert">{{ addError }}</p>
 
-          <p class="hint">{{ SEARCH_HINT }}</p>
+        <AppLoader v-if="searchLoading" label="กำลังค้นหา…" />
 
-          <p v-if="searchError" class="inline-error" role="alert">{{ searchError }}</p>
-
-          <AppLoader v-if="searchLoading" />
-
-          <ul v-else-if="searchResults.length" class="list">
-            <li v-for="candidate in searchResults" :key="candidate.employeeId" class="row">
+        <TransitionGroup v-else-if="searchResults.length" tag="ul" name="row" class="list results">
+          <li v-for="candidate in searchResults" :key="candidate.employeeId" class="row">
               <div class="row-info">
                 <span class="row-name">{{ candidate.fullName }}</span>
-                <span class="row-code">{{ candidate.employeeCode }}</span>
-                <span class="row-sub">{{ candidate.departmentName }} · {{ candidate.positionName }}</span>
+                <span class="row-sub">
+                  <span class="row-code">{{ candidate.employeeCode }}</span>
+                  · {{ candidate.departmentName }} · {{ candidate.positionName }}
+                </span>
               </div>
-              <v-btn
-                size="small"
-                color="primary"
-                :loading="addBusyId === candidate.employeeId"
+              <button
+                type="button"
+                class="form-btn row-btn"
+                :disabled="rosterBusy"
+                :aria-label="`เพิ่ม ${candidate.fullName}`"
                 @click="addMember(candidate)"
               >
-                เพิ่ม
-              </v-btn>
-            </li>
-          </ul>
+                {{ addBusyId === candidate.employeeId ? 'กำลังเพิ่ม…' : 'เพิ่ม' }}
+              </button>
+          </li>
+        </TransitionGroup>
 
-          <p v-else-if="hasSearched" class="empty-text">ไม่พบพนักงานที่ตรงกัน</p>
-        </section>
-      </div>
-      </main>
+        <p v-else-if="hasSearched" class="empty-text" role="status">ไม่พบพนักงานที่ตรงกัน</p>
+      </section>
+    </div>
+  </main>
 </template>
 
 <style scoped>
-
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined', sans-serif;
-  font-weight: normal;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-}
-
 .page-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  padding: 12px 0 64px;
 }
 
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
-  max-width: 100%;
+  gap: 8px;
   min-height: 44px;
-  padding: 7px 14px;
-  /* 3.5:1 on white; the old #d8e4de edge was 1.31:1. */
-  border: 1px solid #6f9085;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #ffffff;
-  color: #115447;
-  font-size: 14px;
-  font-weight: 600;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 600 15px/1.4 'Prompt', sans-serif;
   text-decoration: none;
 }
 
-.back-icon {
-  font-size: 18px;
-  line-height: 1;
+@media (hover: hover) and (pointer: fine) {
+  .back-link:hover {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
 }
 
-.page-head h1 {
-  margin: 0 0 6px;
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 600;
-  line-height: 1.35;
-  color: #115447;
+@media (prefers-reduced-motion: no-preference) {
+  .back-link {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
 }
 
-.page-head p {
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-body);
+}
+
+.notice {
+  scroll-margin: 16px;
   margin: 0;
-  max-width: 640px;
-  color: #3d4f49;
+  padding: 12px 16px;
+  border: 1px solid #1c6b3f;
+  border-radius: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
   font-size: 15px;
   line-height: 1.6;
 }
 
-.page-head .shared-note {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: #eaf3ef;
-  color: #115447;
-  font-size: 13px;
-}
-
-.page-alert {
-  border-radius: 12px;
-}
-
 .panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 16px;
+  align-items: start;
 }
 
 .card {
   min-width: 0;
-  padding: 18px;
-  border: 1px solid #e3e8e6;
-  border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 10px 24px rgba(16, 40, 35, 0.06);
+  padding: 20px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .card-head {
@@ -352,56 +360,49 @@ loadMembers()
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.card-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: #115447;
-}
-
-.add-card .card-title {
-  margin-bottom: 14px;
+  gap: 8px 12px;
+  margin-bottom: 16px;
 }
 
 .count-tag {
-  display: inline-flex;
-  align-items: center;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #eaf3ef;
-  color: #115447;
-  font-size: 13px;
+  background: var(--scene);
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-title {
+  margin-bottom: 16px;
 }
 
 .list {
+  position: relative;
+  max-height: 560px;
   margin: 0;
   padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 520px;
+  overflow-x: hidden;
   overflow-y: auto;
+  list-style: none;
+}
+
+.results {
+  margin-top: 12px;
 }
 
 .row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid #eef1ef;
-  border-radius: 12px;
-  background: #f7faf8;
+  gap: 12px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.row:first-child {
+  border-top: 0;
 }
 
 .row-info {
@@ -409,88 +410,61 @@ loadMembers()
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .row-name {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.row-code {
-  font-size: 12px;
-  color: #6b7a75;
-  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .row-sub {
-  font-size: 12px;
-  color: #6b7a75;
-  overflow-wrap: anywhere;
-}
-
-.search-field {
-  margin-bottom: 8px;
-}
-
-.hint {
-  margin: 0 0 12px;
-  color: #6b7a75;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.state-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 160px;
-  color: #4b5b55;
   font-size: 14px;
-  text-align: center;
-}
-
-.state-box.small {
-  min-height: 80px;
-}
-
-.inline-error {
-  margin: 8px 0 0;
-  color: #b3261e;
-  font-size: 13px;
   line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.row-code {
+  font-variant-numeric: tabular-nums;
+}
+
+.row-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
 }
 
 .empty-text {
-  margin: 4px 0 0;
-  color: #6b7a75;
-  font-size: 13px;
-  text-align: center;
+  margin: 12px 0;
+  font-size: 15px;
+  color: var(--ink-muted);
 }
 
-@media (min-width: 640px) {
-  .card { padding: 22px; }
+@media (prefers-reduced-motion: no-preference) {
+  .row-enter-active {
+    transition: opacity var(--motion-hover) var(--motion-ease), transform var(--motion-hover) var(--motion-ease);
+  }
+
+  .row-leave-active {
+    transition: opacity var(--motion-release) ease, transform var(--motion-release) ease;
+  }
+
+  .row-enter-from,
+  .row-leave-to {
+    opacity: 0.001;
+    transform: translate3d(0, 8px, 0);
+  }
 }
 
-/* The paired cards stay stacked until the layout's desktop breakpoint. */
-@media (min-width: 1025px) {
-  .panels { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 20px; }
-}
+@media (max-width: 1023px) {
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-@media (max-width: 1024px) {
-  .panels { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 899px) {
-  .list { max-height: none; }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .back-link:hover {
-    background: #eaf3ef;
+  .list {
+    max-height: 420px;
   }
 }
 </style>

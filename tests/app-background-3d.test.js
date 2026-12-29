@@ -1191,7 +1191,7 @@ describe('motion', () => {
     expect(MOTION_SOURCE).toContain('rotationX: LIFT.rotation')
     expect(MOTION_SOURCE).toContain('transformPerspective: LIFT.perspective')
     expect(MOTION_SOURCE).toContain('if (!finePointer()) return')
-    expect(MOTION_SOURCE).toContain("if (card.querySelector('.form-control')) return")
+    expect(MOTION_SOURCE).toContain("if (card.querySelector('.form-control, table')) return")
     // No CSS tilt is left that could double up with it.
     expect(STYLES_SOURCE).not.toContain('perspective(900px)')
   })

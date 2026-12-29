@@ -144,35 +144,8 @@ onBeforeUnmount(() => releaseApprovals())
      the signed-in surface rules in src/styles.css), so the scene is visible in
      the margins and between panels without ever sitting under text. */
   background: transparent;
-  overflow-x: hidden;
-}
-
-/* The meeting-controller pages draw with this console palette (the dashboard
-   widgets read it by name), so it is defined on the shell they now live in. The
-   old fixed top bar is gone, so nothing needs reserving above a sticky panel. */
-.app-layout.is-controller {
-  --primary: #004337;
-  --primary-container: #105c4d;
-  --secondary: #006b56;
-  --secondary-container: #98f4d7;
-  --on-secondary-container: #00725c;
-  --surface: #f3fbf8;
-  --surface-low: #edf6f2;
-  --surface-container: #e7f0ec;
-  --surface-high: #e1eae6;
-  --surface-variant: #dce4e1;
-  --on-surface: #151d1b;
-  --on-surface-variant: #3f4945;
-  --outline: #6f7975;
-  --outline-variant: #bfc9c4;
-  --error: #ba1a1a;
-  --error-container: #ffdad6;
-  --tertiary-fixed-dim: #eec14b;
-  --tertiary-container: #674e00;
-  --primary-fixed-dim: #90d4c0;
-  --controller-topbar-height: 0px;
-  --controller-gutter: 20px;
-  --controller-h1-size: 28px;
+  /* clip, not hidden: hidden makes this box a scroller, which kills position: sticky. */
+  overflow-x: clip;
 }
 
 /* The page header of a controller page used to sit under a fixed top bar; it

@@ -49,11 +49,16 @@ const CASES = [
   { file: 'src/pages/RegistrantsPage.vue', selector: '.back-link', properties: ['min-height'] },
   { file: 'src/pages/RegistrantsPage.vue', selector: '.tab', properties: ['min-height'] },
   { file: 'src/pages/RegistrantsPage.vue', selector: '.chip', properties: ['min-height'] },
+  { file: 'src/pages/RegistrantsPage.vue', selector: '.row-btn', properties: ['min-height'] },
+  { file: 'src/pages/ControllerRosterPage.vue', selector: '.row-btn', properties: ['min-height'] },
+  { file: 'src/pages/ControllerQrPage.vue', selector: '.tab', properties: ['min-height'] },
+  { file: 'src/pages/ControllerDashboardPage.vue', selector: '.mode-btn', properties: ['min-height'] },
+  { file: 'src/pages/ControllerDashboardPage.vue', selector: '.dept-btn', properties: ['min-height'] },
+  // the shared button and field most forms use
+  { file: 'src/styles.css', selector: '.form-btn', properties: ['min-height'] },
+  { file: 'src/styles.css', selector: '.form-control', properties: ['min-height'] },
   // controller toolbar, filters and file pickers
-  { file: 'src/pages/MeetingBackfillHistoryPage.vue', selector: '.export-link', properties: ['min-height'] },
-  { file: 'src/pages/MeetingBackfillHistoryPage.vue', selector: '.field input,\n.field select,\n.search-row input', properties: ['min-height'] },
   { file: 'src/pages/MeetingBackfillHistoryPage.vue', selector: '.tab', properties: ['min-height'] },
-  { file: 'src/pages/MeetingBackfillHistoryPage.vue', selector: ':deep(.v-btn)', properties: ['min-height'] },
   { file: 'src/pages/MeetingBackfillImportPage.vue', selector: '.template-link', properties: ['min-height'] },
   { file: 'src/pages/MeetingBackfillImportPage.vue', selector: '.file-pick', properties: ['min-height'] },
   { file: 'src/pages/HrEmployeeImportPage.vue', selector: '.template-link', properties: ['min-height'] },
@@ -61,7 +66,6 @@ const CASES = [
   { file: 'src/pages/HrEmployeeImportPage.vue', selector: '.radio', properties: ['min-height'] },
   { file: 'src/pages/HrLeaveApproversPage.vue', selector: '.tab', properties: ['min-height'] },
   { file: 'src/pages/HrLeaveApproversPage.vue', selector: ':deep(.v-field)', properties: ['min-height'] },
-  { file: 'src/pages/ControllerOverviewPage.vue', selector: ':deep(.v-btn)', properties: ['min-height'] },
   // the calendar's own toolbar, header row and day grid
   { file: 'src/components/LeaveCalendarView.vue', selector: ':deep(.fc .fc-button)', properties: ['min-height', 'min-width'] },
   { file: 'src/components/LeaveCalendarView.vue', selector: ':deep(.fc .fc-col-header-cell-cushion)', properties: ['min-height'] },

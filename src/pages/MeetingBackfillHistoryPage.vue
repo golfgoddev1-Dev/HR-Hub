@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { showNow } from '../lib/scroll-into-view.js'
 import AppLoader from '../components/AppLoader.vue'
-
 
 const LOAD_ERROR = 'โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่'
 
@@ -27,6 +27,7 @@ const roundsState = reactive({ page: 1, hasMore: false, rows: [], loading: false
 const personQuery = ref('')
 const people = ref([])
 const peopleError = ref('')
+const peopleBusy = ref(false)
 const person = ref(null)
 const personState = reactive({ page: 1, hasMore: false, items: [], loading: false })
 
@@ -83,12 +84,14 @@ async function loadRounds(page = 1) {
 }
 
 async function searchPeople() {
+  if (peopleBusy.value) return
   peopleError.value = ''
   people.value = []
   if (personQuery.value.trim().length < 2) {
     peopleError.value = 'กรุณาพิมพ์อย่างน้อย 2 ตัวอักษร'
     return
   }
+  peopleBusy.value = true
   try {
     const params = new URLSearchParams({ q: personQuery.value.trim() })
     const response = await fetch(`/api/meeting/backfill/history/people?${params.toString()}`, {
@@ -103,6 +106,8 @@ async function searchPeople() {
     if (people.value.length === 0) peopleError.value = 'ไม่พบพนักงานที่ค้นหา'
   } catch {
     peopleError.value = LOAD_ERROR
+  } finally {
+    peopleBusy.value = false
   }
 }
 
@@ -132,9 +137,17 @@ async function loadPerson(page = 1) {
   }
 }
 
+const personTitle = ref(null)
+
 function choosePerson(entry) {
   person.value = entry
   loadPerson(1)
+  showNow(personTitle)
+}
+
+function applyFilters() {
+  loadRounds(1)
+  if (person.value) loadPerson(1)
 }
 
 function clearFilters() {
@@ -154,76 +167,74 @@ onMounted(async () => {
 </script>
 
 <template>
-      <main class="content">
+      <main class="page-main paper-page">
         <div class="page-head">
           <div>
-            <h1 class="page-title">ข้อมูลย้อนหลัง</h1>
-            <p class="page-sub">
+            <h1 class="form-title">ข้อมูลย้อนหลัง</h1>
+            <p class="sub">
               สรุปการประชุมย้อนหลังรายรอบและรายคน พร้อมตัวกรองและส่งออกเป็นไฟล์ Excel ที่นำกลับเข้าได้
             </p>
           </div>
-          <a class="export-link" :href="exportHref">
-            <v-icon icon="download" size="18" />
+          <a class="form-btn" :href="exportHref">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
             ส่งออก Excel ตามตัวกรอง
           </a>
         </div>
-
-        <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">{{ errorMessage }}</v-alert>
 
         <section class="card">
           <h2 class="card-title">ตัวกรอง</h2>
           <div class="filter-grid">
             <label class="field">
-              <span>ปี (ค.ศ.)</span>
-              <input v-model="filters.year" type="number" min="2000" max="2200" placeholder="2026" />
+              <span class="form-label">ปี (ค.ศ.)</span>
+              <input class="form-control" v-model="filters.year" type="number" min="2000" max="2200" placeholder="2026" />
             </label>
             <label class="field">
-              <span>เดือน</span>
-              <input v-model="filters.month" type="month" />
+              <span class="form-label">เดือน</span>
+              <input class="form-control" v-model="filters.month" type="month" />
             </label>
             <label class="field">
-              <span>ตั้งแต่วันที่</span>
-              <input v-model="filters.from" type="date" />
+              <span class="form-label">ตั้งแต่วันที่</span>
+              <input class="form-control" v-model="filters.from" type="date" />
             </label>
             <label class="field">
-              <span>ถึงวันที่</span>
-              <input v-model="filters.to" type="date" />
+              <span class="form-label">ถึงวันที่</span>
+              <input class="form-control" v-model="filters.to" type="date" />
             </label>
             <label class="field">
-              <span>ประเภท</span>
-              <select v-model="filters.type">
+              <span class="form-label">ประเภท</span>
+              <select class="form-control" v-model="filters.type">
                 <option value="">ทั้งหมด</option>
                 <option v-for="type in meta.types" :key="type.code" :value="type.code">{{ type.name }}</option>
               </select>
             </label>
             <label class="field">
-              <span>สถานที่</span>
-              <input v-model="filters.location" type="text" maxlength="120" />
+              <span class="form-label">สถานที่</span>
+              <input class="form-control" v-model="filters.location" type="text" maxlength="120" />
             </label>
             <label class="field">
-              <span>แผนก</span>
-              <select v-model="filters.dept">
+              <span class="form-label">แผนก</span>
+              <select class="form-control" v-model="filters.dept">
                 <option value="">ทั้งหมด</option>
                 <option v-for="dept in meta.departments" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
               </select>
             </label>
             <label class="field">
-              <span>ระดับ</span>
-              <select v-model="filters.position">
+              <span class="form-label">ระดับ</span>
+              <select class="form-control" v-model="filters.position">
                 <option value="">ทั้งหมด</option>
                 <option v-for="position in meta.positions" :key="position.id" :value="position.id">{{ position.name }}</option>
               </select>
             </label>
             <label class="field">
-              <span>สถานะ</span>
-              <select v-model="filters.status">
+              <span class="form-label">สถานะ</span>
+              <select class="form-control" v-model="filters.status">
                 <option value="">ทั้งหมด</option>
                 <option v-for="status in meta.statuses" :key="status.code" :value="status.code">{{ status.label }}</option>
               </select>
             </label>
             <label class="field">
-              <span>กะ (ลาประชุม)</span>
-              <select v-model="filters.shift">
+              <span class="form-label">กะ (ลาประชุม)</span>
+              <select class="form-control" v-model="filters.shift">
                 <option value="">ทั้งหมด</option>
                 <option v-for="shift in meta.shifts" :key="shift" :value="shift">{{ shift }}</option>
               </select>
@@ -231,24 +242,28 @@ onMounted(async () => {
           </div>
 
           <div class="actions">
-            <v-btn color="primary" size="small" @click="loadRounds(1); person && loadPerson(1)">ใช้ตัวกรอง</v-btn>
-            <v-btn variant="text" size="small" @click="clearFilters">ล้างตัวกรอง</v-btn>
-            <span class="hint-inline">ค่าเริ่มต้นไม่กรองวันที่ และแสดงทีละ 20 รอบ</span>
+            <button type="button" class="form-btn form-btn--primary" :disabled="roundsState.loading" @click="applyFilters">
+              {{ roundsState.loading ? 'กำลังโหลด…' : 'ใช้ตัวกรอง' }}
+            </button>
+            <button type="button" class="form-btn" :disabled="roundsState.loading" @click="clearFilters">ล้างตัวกรอง</button>
+            <span class="page-note">ค่าเริ่มต้นไม่กรองวันที่ และแสดงทีละ 20 รอบ</span>
           </div>
         </section>
 
-        <div class="tabs">
-          <button type="button" class="tab" :class="{ 'tab-active': tab === 'rounds' }" @click="tab = 'rounds'">
+        <p v-if="errorMessage" class="form-alert page-alert" role="alert">{{ errorMessage }}</p>
+
+        <div class="tab-row" role="group" aria-label="มุมมองข้อมูล">
+          <button type="button" class="tab" :class="{ 'tab-active': tab === 'rounds' }" :aria-pressed="tab === 'rounds'" @click="tab = 'rounds'">
             สรุปรายรอบ
           </button>
-          <button type="button" class="tab" :class="{ 'tab-active': tab === 'person' }" @click="tab = 'person'">
+          <button type="button" class="tab" :class="{ 'tab-active': tab === 'person' }" :aria-pressed="tab === 'person'" @click="tab = 'person'">
             ประวัติรายคน
           </button>
         </div>
 
         <section v-if="tab === 'rounds'" class="card">
           <h2 class="card-title">สรุปรายรอบ</h2>
-          <div class="table-wrap">
+          <div class="table-wrap" :aria-busy="roundsState.loading">
             <table class="table">
               <thead>
                 <tr>
@@ -269,48 +284,48 @@ onMounted(async () => {
                   <td>{{ round.counts.total }}</td>
                 </tr>
                 <tr v-if="roundsState.rows.length === 0">
-                  <td colspan="9" class="empty"><AppLoader v-if="roundsState.loading" /><template v-else>ไม่พบข้อมูลตามตัวกรอง</template></td>
+                  <td colspan="9" class="table-empty"><AppLoader v-if="roundsState.loading" /><template v-else>ไม่พบข้อมูลตามตัวกรอง</template></td>
                 </tr>
               </tbody>
             </table>
           </div>
 
           <div class="actions">
-            <v-btn variant="text" size="small" :disabled="roundsState.page <= 1 || roundsState.loading" @click="loadRounds(roundsState.page - 1)">
-              ก่อนหน้า
-            </v-btn>
-            <span class="hint-inline">หน้า {{ roundsState.page }}</span>
-            <v-btn variant="text" size="small" :disabled="!roundsState.hasMore || roundsState.loading" @click="loadRounds(roundsState.page + 1)">
-              ถัดไป
-            </v-btn>
+            <button type="button" class="form-btn pager" :disabled="roundsState.page <= 1" @click="roundsState.loading || loadRounds(roundsState.page - 1)">ก่อนหน้า</button>
+            <span class="page-note" role="status">{{ roundsState.loading ? 'กำลังโหลด…' : `หน้า ${roundsState.page}` }}</span>
+            <button type="button" class="form-btn pager" :disabled="!roundsState.hasMore" @click="roundsState.loading || loadRounds(roundsState.page + 1)">ถัดไป</button>
           </div>
         </section>
 
         <section v-else class="card">
           <h2 class="card-title">ประวัติรายคน</h2>
-          <div class="search-row">
+          <label class="form-label" for="person-query">ค้นหาพนักงาน</label>
+          <form class="search-row" novalidate @submit.prevent="searchPeople">
             <input
+              id="person-query"
               v-model="personQuery"
+              class="form-control"
               type="text"
               placeholder="พิมพ์ชื่อพนักงานอย่างน้อย 2 ตัวอักษร"
               maxlength="120"
-              @keyup.enter="searchPeople"
             />
-            <v-btn color="primary" size="small" @click="searchPeople">ค้นหา</v-btn>
-          </div>
-          <p v-if="peopleError" class="hint">{{ peopleError }}</p>
+            <button type="submit" class="form-btn form-btn--primary" :disabled="peopleBusy">
+              {{ peopleBusy ? 'กำลังค้นหา…' : 'ค้นหา' }}
+            </button>
+          </form>
+          <p v-if="peopleError" class="form-error" role="alert">{{ peopleError }}</p>
 
           <ul v-if="people.length" class="people-list">
             <li v-for="entry in people" :key="entry.id">
-              <button type="button" class="person-button" :class="{ 'person-selected': person?.id === entry.id }" @click="choosePerson(entry)">
+              <button type="button" class="person-button" :class="{ 'person-selected': person?.id === entry.id }" :aria-pressed="person?.id === entry.id" @click="choosePerson(entry)">
                 <span class="person-name">{{ entry.name }}</span>
                 <span class="person-sub">{{ entry.departmentName || '—' }} · {{ entry.positionName || '—' }}</span>
               </button>
             </li>
           </ul>
 
-          <div v-if="person" class="block">
-            <h3 class="block-title">ประวัติของ {{ person.name }}</h3>
+          <div v-if="person" class="group">
+            <h3 ref="personTitle" class="group-title">ประวัติของ {{ person.name }}</h3>
             <div class="table-wrap">
               <table class="table">
                 <thead>
@@ -327,21 +342,17 @@ onMounted(async () => {
                     <td>{{ item.reason || '—' }}</td>
                   </tr>
                   <tr v-if="personState.items.length === 0">
-                    <td colspan="7" class="empty"><AppLoader v-if="personState.loading" /><template v-else>ไม่พบข้อมูลตามตัวกรอง</template></td>
+                    <td colspan="7" class="table-empty"><AppLoader v-if="personState.loading" /><template v-else>ไม่พบข้อมูลตามตัวกรอง</template></td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             <div class="actions">
-              <v-btn variant="text" size="small" :disabled="personState.page <= 1 || personState.loading" @click="loadPerson(personState.page - 1)">
-                ก่อนหน้า
-              </v-btn>
-              <span class="hint-inline">หน้า {{ personState.page }}</span>
-              <v-btn variant="text" size="small" :disabled="!personState.hasMore || personState.loading" @click="loadPerson(personState.page + 1)">
-                ถัดไป
-              </v-btn>
-              <a class="export-link" :href="exportHref">ส่งออก Excel ของคนนี้</a>
+              <button type="button" class="form-btn pager" :disabled="personState.page <= 1" @click="personState.loading || loadPerson(personState.page - 1)">ก่อนหน้า</button>
+              <span class="page-note" role="status">{{ personState.loading ? 'กำลังโหลด…' : `หน้า ${personState.page}` }}</span>
+              <button type="button" class="form-btn pager" :disabled="!personState.hasMore" @click="personState.loading || loadPerson(personState.page + 1)">ถัดไป</button>
+              <a class="form-btn" :href="exportHref">ส่งออก Excel ของคนนี้</a>
             </div>
           </div>
         </section>
@@ -349,240 +360,257 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.content {
+.page-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
-  padding-bottom: 48px;
+  padding: 12px 0 64px;
 }
 
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 16px 24px;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 20px;
 }
 
-.page-title {
-  font-size: var(--controller-h1-size, 26px);
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 6px;
+.page-head > div {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
-.page-sub {
-  margin: 0;
-  max-width: 640px;
-  color: #4c6167;
-  font-size: 14px;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 15px;
   line-height: 1.6;
-}
-
-/* The Vuetify buttons on this toolbar are `size="small"`; the toolbar row grows
-   to 44px rather than the button keeping a 28px hit area. */
-:deep(.v-btn) {
-  min-height: 44px;
-}
-
-.export-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  background: #ffffff;
-  /* 3.5:1 on white; the old #cfdcda edge was 1.41:1. */
-  border: 1px solid #6f9085;
-  color: #10504e;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
+  color: var(--ink-body);
 }
 
 .card {
-  background: #ffffff;
-  border-radius: 14px;
-  border: 1px solid #e0e8e6;
+  min-width: 0;
   padding: 20px;
-  margin-bottom: 18px;
+  border-radius: 20px;
 }
 
 .card-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #12343b;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
+  font: 600 18px/1.4 'Prompt', sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: #5c7176;
-}
-
-.field input,
-.field select,
-.search-row input {
-  min-height: 44px;
-  padding: 8px 10px;
-  /* 3.5:1 on white; the old #cfdcda edge was 1.41:1. */
-  border: 1px solid #6f9085;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #12343b;
-  background: #ffffff;
-}
-
-/* Slate-600 instead of the browser's #757575, the placeholder ink the rest of
-   the app uses: 7.58:1 on this white fill. */
-.field input::placeholder,
-.search-row input::placeholder {
-  color: #475569;
-  opacity: 1;
-}
-
-.tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.tab {
-  min-height: 44px;
-  padding: 9px 16px;
-  border-radius: 999px;
-  border: 1px solid #cfdcda;
-  background: #ffffff;
-  color: #18564a;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tab-active {
-  background: #176c5b;
-  border-color: #176c5b;
-  color: #ffffff;
-}
-
-.search-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.search-row input {
-  flex: 1;
-  min-width: 220px;
-}
-
-.people-list {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.person-button {
-  width: 100%;
-  text-align: left;
-  border: 1px solid #e6edeb;
-  border-radius: 10px;
-  background: #ffffff;
-  padding: 10px 12px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.person-selected {
-  border-color: #176c5b;
-  background: #eef6f2;
-}
-
-.person-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: #12343b;
-}
-
-.person-sub {
-  font-size: 12px;
-  color: #5c7176;
-}
-
-.table-wrap {
-  overflow-x: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.table th,
-.table td {
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #e6edeb;
-  vertical-align: top;
-}
-
-.table th {
-  background: #f4f8f7;
-  font-weight: 700;
-  color: #12343b;
-  white-space: nowrap;
-}
-
-.empty {
-  text-align: center;
-  color: #5c7176;
-}
-
-.block {
-  margin-top: 6px;
-}
-
-.block-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #12343b;
-  margin: 8px 0;
+  min-width: 0;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
-.hint-inline {
-  font-size: 12px;
-  color: #5c7176;
+.page-note {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-muted);
 }
 
-.hint {
-  font-size: 13px;
-  color: #5c7176;
+.page-alert {
+  margin: 0;
 }
 
+.tab-row {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+}
 
+.tab {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px/1.3 'Prompt', sans-serif;
+  cursor: pointer;
+}
+
+.tab-active {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not(.tab-active):hover {
+    background: var(--scene);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab {
+    transition: background-color var(--motion-release) ease, color var(--motion-release) ease;
+  }
+}
+
+@media (max-width: 480px) {
+  .tab-row {
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1 1 0;
+    padding: 0 8px;
+  }
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.search-row .form-control {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+
+.people-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.person-selected {
+  border-color: var(--ink);
+  background: var(--scene);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.person-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.person-sub {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.group {
+  margin-top: 20px;
+}
+
+.group-title {
+  scroll-margin: 16px;
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border-radius: 14px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table {
+  min-width: 860px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table .table-empty {
+  padding: 24px 12px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.pager {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .person-button:hover {
+    background: var(--scene);
+  }
+}
+
+@media (max-width: 480px) {
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .page-head .form-btn,
+  .search-row .form-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 380px) {
+  .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

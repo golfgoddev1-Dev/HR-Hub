@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest'
 import { readSource } from './helpers/read-source.js'
 
 const SEARCH = readSource('src/components/EmployeeDirectoryManager.vue')
-const BACKFILL = readSource('src/pages/MeetingBackfillHistoryPage.vue')
 const CALENDAR = readSource('src/components/LeaveCalendarView.vue')
 const SWITCH = readSource('src/components/NotificationSwitch.vue')
 const PILLS = [
@@ -22,15 +21,11 @@ const PILLS = [
   'src/pages/RegistrantsPage.vue',
 ].map((path) => ({ path, css: styles(readSource(path)) }))
 
-// The two links the first pass left out: the export on the backfill page and the
-// template download on the meeting import page. The HR one is a shared .form-btn.
-const LINK_FILES = [
-  { path: 'src/pages/MeetingBackfillHistoryPage.vue', selector: '.export-link' },
-  { path: 'src/pages/MeetingBackfillImportPage.vue', selector: '.template-link' },
-].map(({ path, selector }) => ({ path, selector, css: styles(readSource(path)) }))
-
-const BORDER = '#6f9085'
-const PLACEHOLDER = '#475569'
+// Every page draws its fields and links with the shared form classes.
+const SHARED = readSource('src/styles.css')
+const BORDER = '#8a8380' // --edge
+const PLACEHOLDER = '#5f5a58' // --ink-muted
+const PAPERS = ['#f1edeb', '#faf6f4']
 
 function styles(source) {
   return [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
@@ -111,31 +106,29 @@ describe('the shared tokens', () => {
 
 describe('the placeholder ink', () => {
   it('reaches 4.5:1 on the fill it sits on', () => {
-    expect(contrast(PLACEHOLDER, '#f8fbfa')).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(PLACEHOLDER, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    for (const paper of PAPERS) expect(contrast(PLACEHOLDER, paper)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('is set explicitly on the employees search, which both pages share', () => {
     // /hr/employees/manage and /meeting/controller/employees render
     // EmployeeDirectoryManager, so one rule covers both.
     const body = ruleBody(styles(SEARCH), '.search input::placeholder')
-    // The shared muted ink for HR; the controller's own scope keeps #475569.
     expect(body).toContain('var(--ink-muted)')
-    expect(styles(SEARCH)).toContain(`--ink-muted: ${PLACEHOLDER}`)
-    expect(contrast('#5f5a58', '#faf6f4')).toBeGreaterThanOrEqual(4.5)
     expect(body).toContain('opacity: 1')
   })
 
-  it('is set explicitly on the backfill filters', () => {
-    const css = styles(BACKFILL)
-    expect(ruleBody(css, '.field input::placeholder')).toContain(PLACEHOLDER)
-    expect(ruleBody(css, '.search-row input::placeholder')).toContain(PLACEHOLDER)
+  it('is set explicitly on the shared field, which the backfill filters use', () => {
+    const body = ruleBody(SHARED, '.form-control::placeholder')
+    expect(body).toContain('var(--ink-muted)')
+    expect(body).toContain('opacity: 1')
+    const page = readSource('src/pages/MeetingBackfillHistoryPage.vue')
+    for (const [control] of page.matchAll(/<(?:input|select)\b[^>]*>/g)) expect(control).toContain('form-control')
   })
 })
 
 describe('the control borders', () => {
   it('reach 3:1 on every light background they sit on', () => {
-    for (const background of ['#ffffff', '#f8fbfa', '#f0f7f6']) {
+    for (const background of PAPERS) {
       expect(contrast(BORDER, background)).toBeGreaterThanOrEqual(3)
     }
   })
@@ -146,11 +139,8 @@ describe('the control borders', () => {
     }
   })
 
-  it('are on the backfill input and select', () => {
-    const body = ruleBody(styles(BACKFILL), '.field input')
-    expect(body).toContain(BORDER)
-    expect(body).not.toContain('#cfdcda')
-    expect(ruleBody(styles(BACKFILL), '.field select')).toContain(BORDER)
+  it('are on the shared field', () => {
+    expect(ruleBody(SHARED, '.form-control')).toContain('border: 1px solid var(--edge)')
   })
 
   it('are on the calendar buttons', () => {
@@ -165,19 +155,10 @@ describe('the control borders', () => {
     for (const paper of ['#f1edeb', '#faf6f4']) expect(contrast('#8a8380', paper)).toBeGreaterThanOrEqual(3)
   })
 
-  it('are on the import and export links', () => {
-    for (const { path, selector, css } of LINK_FILES) {
-      const body = ruleBody(css, selector)
-      expect(body, path).toContain(`border: 1px solid ${BORDER}`)
-      expect(body, path).not.toContain('#cfdcda')
-    }
-  })
-
   it('are on every controller pill and the menu button', () => {
     for (const { path, css } of PILLS) {
       const body = ruleBody(css, '.back-link')
-      expect(body, path).toContain(`border: 1px solid ${BORDER}`)
-      expect(body, path).not.toContain('#d8e4de')
+      expect(body, path).toContain('border: 1px solid var(--edge)')
     }
   })
 })
@@ -191,23 +172,35 @@ describe('the employee import file picker', () => {
 })
 
 describe('the employee directory palettes', () => {
-  it('keeps the HR and meeting controller inks and borders above the floor', () => {
+  it('gives HR and the meeting controller the one paper palette, above the floor', () => {
     const css = styles(SEARCH)
-    for (const token of ['--accent-deep: var(--ink)', '--wash: var(--scene)', '--control-line: var(--edge)', '--accent-deep: #115447']) {
+    for (const token of ['--accent-deep: var(--ink)', '--wash: var(--scene)', '--control-line: var(--edge)']) {
       expect(css).toContain(token)
     }
+    expect(css).not.toContain(':not(.is-full)')
     for (const [ink, fill] of [
       ['#212121', '#f0dedb'],
       ['#5f5a58', '#f0dedb'],
       ['#faf6f4', '#212121'],
-      ['#12343b', '#f0f7f6'],
-      ['#115447', '#f0f7f6'],
-      ['#ffffff', '#176c5b'],
     ]) {
       expect(contrast(ink, fill), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5)
     }
-    for (const border of ['#8a8380', BORDER]) {
-      expect(contrast(border, '#faf6f4'), border).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('the meeting status colours', () => {
+  it('keep every label readable on its fill, and one fill per status on both charts', () => {
+    const page = readSource('src/pages/ControllerDashboardPage.vue')
+    const css = styles(page)
+    const inks = { ok: '#ffffff', muted: '#212121', warn: '#212121', info: '#ffffff' }
+    for (const [tone, ink] of Object.entries(inks)) {
+      const fill = /background: (#[0-9a-f]{6})/.exec(ruleBody(css, `.fill-${tone}`))[1]
+      expect(contrast(ink, fill), tone).toBeGreaterThanOrEqual(4.5)
+      expect(page).toContain(`${tone}: '${fill}'`)
+    }
+    // The pills on the registrants page.
+    for (const [ink, fill] of [['#1c6b3f', '#e6f4ec'], ['#5f5f5f', '#f1f1f1'], ['#8a4b06', '#fff2df'], ['#234a80', '#e6eefa']]) {
+      expect(contrast(ink, fill), ink).toBeGreaterThanOrEqual(4.5)
     }
   })
 })

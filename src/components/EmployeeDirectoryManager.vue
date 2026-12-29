@@ -1,6 +1,7 @@
 <script setup>
 import AppLoader from './AppLoader.vue'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { showNow } from '../lib/scroll-into-view.js'
 import { getCached } from '../lib/data-cache.js'
 import {
   SHARED_TTL_MS,
@@ -61,6 +62,8 @@ const detailError = ref('')
 const saveError = ref('')
 const saveErrors = ref({})
 const saveMessage = ref('')
+const saveMessageEl = ref(null)
+watch(saveMessage, (text) => text && showNow(saveMessageEl))
 
 let detailSeq = 0
 
@@ -114,17 +117,26 @@ const confirmDeactivate = ref(false)
 const purgeDays = ref(null)
 let purgeDaysRequested = false
 
+// A button that swaps itself out leaves focus on <body>: hand it to what took its place.
+async function focusNext(selector) {
+  await nextTick()
+  document.querySelector(selector)?.focus()
+}
+
 function askDeactivate() {
   if (busy.value) return
   saveError.value = ''
   saveErrors.value = {}
   confirmDeactivate.value = true
+  // The safe choice takes focus, so a stray Enter never deactivates.
+  focusNext('.deactivate-cancel')
 }
 
 function cancelDeactivate() {
   if (saving.value) return
   confirmDeactivate.value = false
   form.value.isActive = selected.value ? selected.value.isActive !== false : true
+  focusNext('.deactivate-open')
 }
 
 function confirmDeactivation() {
@@ -335,7 +347,11 @@ async function saveQuotas() {
     quotaError.value = QUOTA_SAVE_ERROR
     quotaFix.value = QUOTA_SAVE_FIX
   } finally {
-    if (seq === detailSeq) quotaSaving.value = false
+    if (seq === detailSeq) {
+      quotaSaving.value = false
+      // The button was disabled while saving, which drops its focus.
+      if (document.activeElement === document.body) focusNext('.quota-save')
+    }
   }
 }
 
@@ -707,11 +723,14 @@ function startRename(kind, item) {
   renameValue.value = item.name
   renameError.value = ''
   renameMessage.value = ''
+  focusNext('.rename-input')
 }
 
 function cancelRename() {
   if (renameBusy.value) return
+  const { id } = renaming.value
   renaming.value = { kind: '', id: '' }
+  focusNext(`[data-rename="${id}"]`)
   renameValue.value = ''
   renameError.value = ''
 }
@@ -758,6 +777,7 @@ async function submitRename() {
       }
     }
     renaming.value = { kind: '', id: '' }
+    focusNext(`[data-rename="${id}"]`)
     renameValue.value = ''
     renameMessage.value = RENAMED_TEXT
     // The department name is cached by the catalog and the profile form.
@@ -804,7 +824,7 @@ onBeforeUnmount(() => {
       <p v-if="hint" class="tip">{{ hint }}</p>
       <p v-if="searching" class="tip">กำลังค้นหา…</p>
       <p v-if="searchError" class="inline-error" role="alert">{{ searchError }}</p>
-      <p v-if="saveMessage" class="inline-ok" role="status">{{ saveMessage }}</p>
+      <p v-if="saveMessage" ref="saveMessageEl" class="inline-ok" role="status">{{ saveMessage }}</p>
 
       <!-- The export follows the search above: 2 letters or more narrows the file. -->
       <div v-if="props.full" class="toolbar">
@@ -893,7 +913,7 @@ onBeforeUnmount(() => {
               </template>
               <template v-else>
                 <span class="catalog-name">{{ dept.name }}</span>
-                <button type="button" class="btn btn-ghost btn-small" @click="startRename('departments', dept)">
+                <button type="button" class="btn btn-ghost btn-small" :data-rename="dept.id" @click="startRename('departments', dept)">
                   เปลี่ยนชื่อ
                 </button>
               </template>
@@ -931,7 +951,7 @@ onBeforeUnmount(() => {
               </template>
               <template v-else>
                 <span class="catalog-name">{{ pos.name }}</span>
-                <button type="button" class="btn btn-ghost btn-small" @click="startRename('positions', pos)">
+                <button type="button" class="btn btn-ghost btn-small" :data-rename="pos.id" @click="startRename('positions', pos)">
                   เปลี่ยนชื่อ
                 </button>
               </template>
@@ -1181,7 +1201,7 @@ onBeforeUnmount(() => {
                   ระยะเวลาเก็บข้อมูลตั้งได้ที่หน้า “ตั้งค่าการลา” · การแก้ไขอื่นในฟอร์มนี้จะถูกบันทึกไปพร้อมกัน
                 </p>
                 <div class="confirm-actions">
-                  <button type="button" class="btn btn-ghost" :disabled="saving" @click="cancelDeactivate">
+                  <button type="button" class="btn btn-ghost deactivate-cancel" :disabled="saving" @click="cancelDeactivate">
                     ไม่ปิดการใช้งาน
                   </button>
                   <button
@@ -1290,7 +1310,7 @@ onBeforeUnmount(() => {
                 <div v-if="quotaRows.length" class="quota-actions">
                   <button
                     type="button"
-                    class="btn btn-ghost"
+                    class="btn btn-ghost quota-save"
                     :disabled="quotaSaving || saving || !quotaValid"
                     @click="saveQuotas"
                   >
@@ -1334,9 +1354,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* HR (is-full) takes the shared ink and paper; the meeting controller shares this
-   component and keeps its teal. The dialog is teleported, so it needs the tokens
-   too. */
+/* The dialog is teleported, so it needs the tokens too. */
 .manager,
 .editor-card {
   --accent: var(--ink);
@@ -1344,18 +1362,6 @@ onBeforeUnmount(() => {
   --accent-hover: var(--ink-body);
   --wash: var(--scene);
   --control-line: var(--edge);
-}
-
-.manager:not(.is-full),
-.editor-card:not(.is-full) {
-  --ink: #12343b;
-  --ink-muted: #475569;
-  --accent: #176c5b;
-  --accent-deep: #115447;
-  --accent-hover: #115447;
-  --wash: #f0f7f6;
-  --line: #e0e8e6;
-  --control-line: #6f9085;
 }
 
 .manager {
@@ -1467,6 +1473,7 @@ onBeforeUnmount(() => {
 }
 
 .inline-ok {
+  scroll-margin: 16px;
   margin: 10px 0 0;
   font-size: 14px;
   color: #1c6b3f;
