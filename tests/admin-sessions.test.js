@@ -73,7 +73,7 @@ describe('sessions page source', () => {
   const STYLE = PAGE.slice(PAGE.indexOf('<style'))
 
   it('asks twice before signing someone out, and never for the own session', () => {
-    expect(PAGE).toContain('confirmId = session.id')
+    expect(PAGE).toContain('askRevoke(session.id)')
     expect(PAGE).toContain('ยืนยันออกจากระบบ')
     expect(PAGE).toMatch(/v-if="session\.isOwn"/)
   })
@@ -83,10 +83,8 @@ describe('sessions page source', () => {
     expect(PAGE).not.toMatch(/token|pin_hash|nationalId/i)
   })
 
-  it('follows the touch, hover and motion rules', () => {
-    expect(STYLE.indexOf(':hover')).toBeGreaterThan(STYLE.indexOf('@media (hover: hover) and (pointer: fine)'))
-    expect(STYLE).toContain('min-height: var(--tap-target)')
-    expect(STYLE).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(STYLE).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding)/)
+  it('uses the shared controls and adds no hover or motion of its own', () => {
+    for (const button of PAGE.match(/<button[\s\S]*?>/g)) expect(button).toMatch(/class="form-btn/)
+    expect(STYLE).not.toMatch(/:hover|transition|animation/)
   })
 })

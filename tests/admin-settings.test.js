@@ -68,9 +68,8 @@ describe('settings page', () => {
     expect(PAGE).not.toContain('<input')
   })
 
-  it('keeps hover inside the precise-pointer query', () => {
-    const firstHover = PAGE.indexOf(':hover')
-    expect(firstHover).toBeGreaterThan(PAGE.indexOf('@media (hover: hover) and (pointer: fine)'))
-    expect(PAGE).toContain('@media (prefers-reduced-motion: reduce)')
+  it('uses the shared button and adds no hover or motion of its own', () => {
+    for (const button of PAGE.match(/<button[\s\S]*?>/g)) expect(button).toMatch(/class="form-btn/)
+    expect(PAGE.slice(PAGE.indexOf('<style'))).not.toMatch(/:hover|transition|animation/)
   })
 })

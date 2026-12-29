@@ -17,7 +17,8 @@ import {
   requiresSystemAdminConfirm,
   searchResultRows,
 } from '../lib/admin-permissions.js'
-import { invalidateSession } from '../lib/shared-data.js'
+import { showNow } from '../lib/scroll-into-view.js'
+import { invalidateAdminOverview, invalidateSession } from '../lib/shared-data.js'
 
 const LOAD_ERROR = 'ค้นหาไม่สำเร็จ กรุณาลองใหม่'
 const SAVE_ERROR = 'บันทึกสิทธิ์ไม่สำเร็จ กรุณาลองใหม่'
@@ -38,6 +39,8 @@ const pendingSystemOff = ref(false)
 const statusMessage = ref('')
 const errorMessage = ref('')
 
+const personCard = ref(null)
+const confirmBox = ref(null)
 let debounceTimer = null
 let searchTicket = 0
 
@@ -46,7 +49,12 @@ const hasChanges = computed(() =>
   Boolean(saved.value) && hasPermissionChanges(saved.value, draft.value)
 )
 const canSave = computed(
-  () => Boolean(selected.value) && !saving.value && !pendingSystemOff.value && hasChanges.value
+  () =>
+    Boolean(selected.value) &&
+    !saving.value &&
+    !loadingPerson.value &&
+    !pendingSystemOff.value &&
+    hasChanges.value
 )
 
 // 300 ms after the last keystroke; a shorter query clears the list instead of
@@ -55,6 +63,8 @@ watch(query, () => {
   window.clearTimeout(debounceTimer)
   resetMessages()
   if (!isSearchable(query.value)) {
+    // An answer still on its way belongs to a longer query.
+    searchTicket += 1
     results.value = []
     searched.value = false
     searchError.value = ''
@@ -103,7 +113,6 @@ async function runSearch() {
 async function select(person) {
   if (!person || loadingPerson.value) return
   loadingPerson.value = true
-  pendingSystemOff.value = false
   resetMessages()
 
   try {
@@ -119,6 +128,10 @@ async function select(person) {
     selected.value = data.employee
     saved.value = { ...emptyPermissionFlags(), ...data.employee.flags }
     draft.value = { ...saved.value }
+    // Only now: until the new person is in, the open question still belongs to the old draft.
+    pendingSystemOff.value = false
+    // On a phone the person opens below the list.
+    showNow(personCard)
   } catch {
     errorMessage.value = LOAD_ERROR
   } finally {
@@ -136,19 +149,29 @@ function onToggle(key, checked) {
   if (requiresSystemAdminConfirm(draft.value, next)) {
     draft.value = next
     pendingSystemOff.value = true
+    showNow(confirmBox).then(() => confirmBox.value?.focus({ preventScroll: true }))
     return
   }
 
   draft.value = next
+  // Turning it back on answers the open question.
+  if (key === 'systemAdmin' && checked === true) pendingSystemOff.value = false
+}
+
+// The confirm block disappears with its buttons, so focus goes back to the switch.
+function focusSwitch() {
+  document.getElementById('permission-systemAdmin')?.focus()
 }
 
 function confirmSystemOff() {
   pendingSystemOff.value = false
+  focusSwitch()
 }
 
 function cancelSystemOff() {
   if (draft.value) draft.value = { ...draft.value, systemAdmin: true }
   pendingSystemOff.value = false
+  focusSwitch()
 }
 
 function resetDraft() {
@@ -190,6 +213,7 @@ async function save() {
     // The edited user's role rights changed, so the cached session (and the
     // admin landing counts) must be read again by their next page.
     invalidateSession()
+    invalidateAdminOverview()
   } catch {
     errorMessage.value = SAVE_ERROR
   } finally {
@@ -201,508 +225,352 @@ onBeforeUnmount(() => window.clearTimeout(debounceTimer))
 </script>
 
 <template>
-  <main class="content">
+  <main class="content paper-page">
     <header class="head">
-      <span class="eyebrow">
-        <span class="material-symbols-outlined eyebrow-icon">shield_person</span>
-        ศูนย์ควบคุมระบบ
-      </span>
-      <h1 class="title">จัดการสิทธิ์ผู้ใช้</h1>
+      <h1 class="form-title">จัดการสิทธิ์ผู้ใช้</h1>
       <p class="sub">
-        ค้นหาพนักงานด้วยชื่อหรือรหัสพนักงาน แล้วกำหนดสิทธิ์ทั้งสี่ประเภท
-        การเปลี่ยนแปลงมีผลกับคำขอถัดไปของผู้ใช้คนนั้นทันที
+        ค้นหาพนักงาน แล้วเปิดหรือปิดสิทธิ์ทีละเรื่อง มีผลทันทีเมื่อผู้ใช้คนนั้นเปิดหน้าถัดไป
       </p>
     </header>
 
-    <section class="card">
-      <label class="label" for="permission-search">ค้นหาพนักงาน</label>
-      <div class="search-box">
-        <span class="material-symbols-outlined search-icon">search</span>
+    <div class="console">
+      <section class="card search" aria-label="ค้นหาพนักงาน">
+        <label class="form-label" for="permission-search">ค้นหาพนักงาน</label>
         <input
           id="permission-search"
           v-model="query"
-          class="input"
+          class="form-control"
           type="search"
           autocomplete="off"
           placeholder="ชื่อ หรือรหัสพนักงาน"
+          aria-describedby="permission-search-state"
         />
-      </div>
 
-      <p v-if="query.length > 0 && !canSearch" class="hint">
-        พิมพ์อย่างน้อย {{ MIN_SEARCH_LENGTH }} ตัวอักษรเพื่อค้นหา
-      </p>
-      <p v-if="searching" class="hint" role="status">กำลังค้นหา…</p>
-      <p v-else-if="searchError" class="hint error" role="alert">{{ searchError }}</p>
-
-      <ul v-if="results.length > 0" class="results">
-        <li v-for="person in results" :key="person.id">
-          <button
-            type="button"
-            class="result"
-            :class="{ 'result-active': selected !== null && selected.id === person.id }"
-            @click="select(person)"
-          >
-            <span class="result-name">{{ person.fullName || '—' }}</span>
-            <span class="result-meta">
-              <span class="material-symbols-outlined meta-icon">badge</span>
-              {{ person.employeeCode || '—' }}
-              <span class="dot">·</span>
-              {{ person.departmentName || '—' }}
-            </span>
-            <span v-if="person.isActive === false" class="chip chip-off">ปิดใช้งาน</span>
-          </button>
-        </li>
-      </ul>
-      <p v-else-if="searched && !searching && !searchError" class="hint">
-        ไม่พบพนักงานที่ตรงกับคำค้น
-      </p>
-    </section>
-
-    <section v-if="selected && draft" class="card" :aria-busy="loadingPerson ? 'true' : 'false'">
-      <div class="card-head">
-        <div class="person">
-          <span class="material-symbols-outlined avatar">person</span>
-          <span class="person-text">
-            <span class="person-name">{{ selected.fullName || '—' }}</span>
-            <span class="person-meta">
-              {{ selected.employeeCode || '—' }} · {{ selected.departmentName || '—' }}
-            </span>
-          </span>
+        <div id="permission-search-state">
+          <p v-if="searchError" class="form-error" role="alert">{{ searchError }}</p>
+          <p v-else class="form-hint" role="status">
+            <template v-if="searching">กำลังค้นหา…</template>
+            <template v-else-if="searched && results.length === 0">ไม่พบพนักงานที่ตรงกับคำค้น</template>
+            <template v-else-if="results.length > 0">พบ {{ results.length }} คน</template>
+            <template v-else>พิมพ์อย่างน้อย {{ MIN_SEARCH_LENGTH }} ตัวอักษรเพื่อค้นหา</template>
+          </p>
         </div>
-        <span v-if="selected.isActive === false" class="chip chip-off">ปิดใช้งาน</span>
-      </div>
 
-      <p v-if="selected.isActive === false" class="notice">
-        <span class="material-symbols-outlined notice-icon">info</span>
-        <span>พนักงานคนนี้ปิดใช้งานอยู่ จึงเพิ่มสิทธิ์ใหม่ไม่ได้ (ถอดสิทธิ์เดิมได้)</span>
-      </p>
+        <ul v-if="results.length > 0" class="results">
+          <li v-for="person in results" :key="person.id">
+            <button
+              type="button"
+              class="result"
+              :aria-pressed="selected !== null && selected.id === person.id"
+              :disabled="saving"
+              @click="select(person)"
+            >
+              <span class="result-name">{{ person.fullName || '—' }}</span>
+              <span class="result-meta">{{ person.employeeCode || '—' }}, {{ person.departmentName || '—' }}</span>
+              <span v-if="person.isActive === false" class="chip-off">ปิดใช้งาน</span>
+            </button>
+          </li>
+        </ul>
+        <p v-if="!selected && errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
+      </section>
 
-      <div class="switches">
-        <label
-          v-for="field in PERMISSION_FIELDS"
-          :key="field.key"
-          class="switch-row"
-          :for="`permission-${field.key}`"
-        >
-          <span class="switch-text">
-            <span class="switch-title">
-              <span class="material-symbols-outlined switch-icon">{{ field.icon }}</span>
-              {{ field.label }}
-            </span>
-            <span class="switch-desc">{{ field.description }}</span>
-          </span>
-          <span class="switch-control">
-            <input
-              :id="`permission-${field.key}`"
-              class="switch-input"
-              type="checkbox"
-              role="switch"
-              :checked="draft[field.key] === true"
-              :disabled="saving || loadingPerson"
-              @change="onToggle(field.key, $event.target.checked)"
-            />
-            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-          </span>
-        </label>
-      </div>
+      <section
+        v-if="selected && draft"
+        ref="personCard"
+        class="card person"
+        :aria-busy="loadingPerson ? 'true' : 'false'"
+        aria-labelledby="person-name"
+      >
+        <div class="person-head">
+          <div class="person-text">
+            <h2 id="person-name" class="person-name">{{ selected.fullName || '—' }}</h2>
+            <p class="person-meta">{{ selected.employeeCode || '—' }}, {{ selected.departmentName || '—' }}</p>
+          </div>
+          <span v-if="selected.isActive === false" class="chip-off">ปิดใช้งาน</span>
+        </div>
 
-      <div v-if="pendingSystemOff" class="confirm">
-        <p class="confirm-text">
-          ยืนยันถอดสิทธิ์ “ผู้ดูแลระบบ” ของ {{ selected.fullName || 'พนักงานคนนี้' }}?
-          ผู้ใช้จะไม่สามารถเข้าถึงหน้าผู้ดูแลได้อีก
+        <p v-if="selected.isActive === false" class="form-alert alert-warn">
+          พนักงานคนนี้ปิดใช้งานอยู่ จึงเพิ่มสิทธิ์ใหม่ไม่ได้ (ถอดสิทธิ์เดิมได้)
         </p>
-        <div class="confirm-actions">
-          <button type="button" class="danger-btn" @click="confirmSystemOff">
-            ยืนยันถอดสิทธิ์
-          </button>
-          <button type="button" class="ghost-btn" @click="cancelSystemOff">ยกเลิก</button>
+
+        <div class="switches">
+          <label
+            v-for="field in PERMISSION_FIELDS"
+            :key="field.key"
+            class="switch-row"
+            :for="`permission-${field.key}`"
+          >
+            <span class="material-symbols-outlined switch-icon" aria-hidden="true">{{ field.icon }}</span>
+            <span class="switch-text">
+              <span class="switch-title">{{ field.label }}</span>
+              <span class="switch-desc">{{ field.description }}</span>
+            </span>
+            <span class="switch-control">
+              <input
+                :id="`permission-${field.key}`"
+                class="switch-input"
+                type="checkbox"
+                role="switch"
+                :checked="draft[field.key] === true"
+                :disabled="saving || loadingPerson"
+                @change="onToggle(field.key, $event.target.checked)"
+              />
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            </span>
+          </label>
         </div>
-      </div>
 
-      <div class="actions">
-        <button type="button" class="primary-btn" :disabled="!canSave" @click="save">
-          {{ saving ? 'กำลังบันทึก…' : 'บันทึกสิทธิ์' }}
-        </button>
-        <button
-          type="button"
-          class="ghost-btn"
-          :disabled="saving || !hasChanges"
-          @click="resetDraft"
+        <div
+          v-if="pendingSystemOff"
+          ref="confirmBox"
+          class="form-alert alert-warn confirm"
+          role="group"
+          tabindex="-1"
+          aria-labelledby="confirm-text"
         >
-          ยกเลิกการแก้ไข
-        </button>
-      </div>
+          <p id="confirm-text" class="confirm-text">
+            ยืนยันถอดสิทธิ์ “ผู้ดูแลระบบ” ของ {{ selected.fullName || 'พนักงานคนนี้' }}?
+            ผู้ใช้จะไม่สามารถเข้าถึงหน้าผู้ดูแลได้อีก
+          </p>
+          <div class="actions">
+            <button type="button" class="form-btn form-btn--danger" @click="confirmSystemOff">
+              ยืนยันถอดสิทธิ์
+            </button>
+            <button type="button" class="form-btn" @click="cancelSystemOff">ยกเลิก</button>
+          </div>
+        </div>
 
-      <p v-if="statusMessage" class="status" role="status">{{ statusMessage }}</p>
-      <p v-if="errorMessage" class="hint error" role="alert">{{ errorMessage }}</p>
-    </section>
+        <p v-if="errorMessage" class="form-alert" role="alert">{{ errorMessage }}</p>
+        <p v-if="statusMessage" class="saved" role="status">{{ statusMessage }}</p>
+
+        <div class="actions">
+          <button type="button" class="form-btn form-btn--primary" :disabled="!canSave" @click="save">
+            {{ saving ? 'กำลังบันทึก…' : 'บันทึกสิทธิ์' }}
+          </button>
+          <button type="button" class="form-btn" :disabled="saving || !hasChanges" @click="resetDraft">
+            ยกเลิกการแก้ไข
+          </button>
+        </div>
+      </section>
+
+      <p v-else class="card idle">
+        {{ loadingPerson ? 'กำลังโหลดสิทธิ์…' : 'เลือกพนักงานจากผลค้นหา เพื่อดูและแก้สิทธิ์ของคนนั้น' }}
+      </p>
+    </div>
   </main>
 </template>
 
 <style scoped>
-
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  line-height: 1;
+  font: normal normal 20px/1 'Material Symbols Outlined';
   letter-spacing: normal;
   text-transform: none;
-  display: inline-block;
   white-space: nowrap;
-  word-wrap: normal;
   direction: ltr;
-  -webkit-font-smoothing: antialiased;
   font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
 }
 
 .content {
-  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1120px;
+  min-width: 0;
   margin: 0 auto;
-  padding: 24px 0 64px;
-}
-
-.content,
-.content * {
-  box-sizing: border-box;
-}
-
-.head {
-  margin-bottom: 18px;
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(133, 248, 196, 0.18);
-  border: 1px solid rgba(16, 80, 78, 0.12);
-  color: #10504e;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.eyebrow-icon {
-  font-size: 15px;
-}
-
-.title {
-  margin: 0 0 8px;
-  font-size: 24px;
-  font-weight: 700;
-  color: #12343b;
-  letter-spacing: -0.01em;
+  padding: 12px 0 64px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 640px;
-  font-size: 13px;
-  line-height: 1.65;
-  color: #5c7176;
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+
+/* Find on the left, change on the right; a phone reads them in that order. */
+.console {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
 }
 
 .card {
-  margin-bottom: 16px;
-  padding: 18px;
-  border: 1px solid #e0e8e6;
-  border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(18, 52, 59, 0.05);
-}
-
-.label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #12343b;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
-  padding: 0 12px;
-  border: 1px solid #cfdcda;
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.search-icon {
-  font-size: 19px;
-  color: #5c7176;
-  flex: 0 0 auto;
-}
-
-.input {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-  padding: 12px 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: inherit;
-  font-size: 14px;
-  color: #12343b;
-}
-
-.search-box:focus-within {
-  border-color: #0f6f63;
-  box-shadow: 0 0 0 3px rgba(15, 111, 99, 0.12);
-}
-
-.hint {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  /* Was #7c8f93 (3.38:1). */
-  color: #5c7176;
-  overflow-wrap: anywhere;
-}
-
-.hint.error {
-  color: #b3261e;
+  margin: 0;
+  padding: 24px;
+  border-radius: 20px;
 }
 
 .results {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 12px 0 0;
+  display: grid;
+  gap: 4px;
+  margin: 12px -12px -8px;
   padding: 0;
   list-style: none;
 }
 
 .result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
   width: 100%;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid #e4ecea;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: #ffffff;
+  background: transparent;
+  color: var(--ink);
   font-family: inherit;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.result-active {
-  border-color: #0f6f63;
-  background: #f0f7f6;
+.result[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--paper-raised);
+}
+
+.result:disabled {
+  cursor: not-allowed;
 }
 
 .result-name {
-  flex: 1 1 140px;
-  min-width: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
-  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
-.result-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  font-size: 12.5px;
-  color: #5c7176;
-  overflow-wrap: anywhere;
-}
-
-.meta-icon {
+.result-meta,
+.person-meta {
+  margin: 0;
   font-size: 15px;
-  /* Was #7c8f93 (3.38:1). */
-  color: #5c7176;
-}
-
-.dot {
-  /* Was #b3c2c0 (1.84:1). */
-  color: #5c7176;
-}
-
-.chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.5;
+  color: var(--ink-muted);
 }
 
 .chip-off {
-  border: 1px solid #e2c7a6;
-  background: #fdf5ea;
-  color: #8a5a17;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #f1f1f1;
+  color: #5f5f5f;
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.card-head {
+.idle {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-body);
+}
+
+.person-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.person {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: #f0f7f6;
-  color: #10504e;
-  font-size: 21px;
+  gap: 8px 16px;
+  margin-bottom: 12px;
 }
 
 .person-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
 .person-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #12343b;
+  margin: 0;
+  font: 600 20px/1.35 'Prompt', sans-serif;
+  color: var(--ink);
   overflow-wrap: anywhere;
-}
-
-.person-meta {
-  font-size: 12.5px;
-  color: #5c7176;
-  overflow-wrap: anywhere;
-}
-
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid #f0d6a8;
-  border-radius: 12px;
-  background: #fffaf0;
-  color: #7a5216;
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-.notice-icon {
-  font-size: 18px;
-  flex: 0 0 auto;
 }
 
 .switches {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  margin-bottom: 20px;
 }
 
 .switch-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid #e8efed;
-  border-radius: 12px;
-  background: #ffffff;
+  gap: 14px;
+  min-height: 72px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
   cursor: pointer;
 }
 
+.switch-icon {
+  flex: none;
+  font-size: 24px;
+}
+
 .switch-text {
-  display: flex;
-  flex: 1 1 180px;
-  flex-direction: column;
+  display: grid;
+  flex: 1;
   gap: 2px;
   min-width: 0;
 }
 
 .switch-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #12343b;
-}
-
-.switch-icon {
-  font-size: 18px;
-  color: #10504e;
+  line-height: 1.4;
 }
 
 .switch-desc {
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.5;
-  /* Was #7c8f93 (3.38:1). */
-  color: #5c7176;
+  color: var(--ink-muted);
 }
 
 .switch-control {
   position: relative;
-  flex: 0 0 auto;
-  width: 46px;
-  height: 26px;
+  flex: none;
+  width: 52px;
+  height: 30px;
 }
 
 .switch-input {
   position: absolute;
-  inset: 0;
+  inset: -7px 0;
   width: 100%;
-  height: 100%;
+  height: 44px;
   margin: 0;
-  opacity: 0;
+  /* Seen through, not removed: the track below draws it. */
+  opacity: 0.001;
   cursor: pointer;
 }
 
 .switch-track {
   display: block;
-  width: 46px;
-  height: 26px;
+  pointer-events: none;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #cfdad8;
-  transition: background-color var(--motion-release) ease;
+  background: #ddd5d2;
 }
 
 .switch-knob {
   display: block;
-  width: 20px;
-  height: 20px;
-  margin: 3px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  transition: transform var(--motion-release) ease;
+  background: var(--ink-muted);
 }
 
 .switch-input:checked + .switch-track {
-  background: #0f6f63;
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .switch-input:checked + .switch-track .switch-knob {
-  transform: translateX(20px);
+  background: var(--on-ink);
+  transform: translateX(22px);
 }
 
 .switch-input:focus-visible + .switch-track {
@@ -718,97 +586,57 @@ onBeforeUnmount(() => window.clearTimeout(debounceTimer))
   opacity: 0.55;
 }
 
+/* Clear of the phone's bottom menu. */
 .confirm {
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid #f0d6a8;
-  border-radius: 12px;
-  background: #fffaf0;
+  scroll-margin-bottom: 120px;
 }
 
 .confirm-text {
-  margin: 0 0 10px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #7a5216;
+  margin: 0 0 12px;
   overflow-wrap: anywhere;
-}
-
-.confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 12px;
 }
 
-.primary-btn,
-.danger-btn,
-.ghost-btn {
-  padding: 10px 16px;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: 13.5px;
+.saved {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
   font-weight: 600;
-  cursor: pointer;
-}
-
-.primary-btn {
-  border: 1px solid #0f6f63;
-  background: #0f6f63;
-  color: #ffffff;
-}
-
-.primary-btn:disabled {
-  border-color: #cfdad8;
-  background: #e6edec;
-  color: #94a5a7;
-  cursor: not-allowed;
-}
-
-.danger-btn {
-  border: 1px solid #b3261e;
-  background: #b3261e;
-  color: #ffffff;
-}
-
-.ghost-btn {
-  border: 1px solid #cfdcda;
-  background: #ffffff;
-  color: #12343b;
-}
-
-.ghost-btn:disabled {
-  color: #94a5a7;
-  cursor: not-allowed;
-}
-
-.status {
-  margin: 12px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f6f63;
-}
-
-@media (max-width: 420px) {
-  .title {
-    font-size: 21px;
-  }
-
-  .card {
-    padding: 14px;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .result:hover {
-    border-color: #b7cecb;
-    background: #f7fbfa;
+  .result:not(:disabled):hover {
+    background: var(--paper-raised);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch-knob {
+    transition: transform var(--motion-release) var(--motion-ease);
+  }
+}
+
+@media (max-width: 860px) {
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 18px;
+  }
+
+  .actions .form-btn {
+    width: 100%;
   }
 }
 </style>

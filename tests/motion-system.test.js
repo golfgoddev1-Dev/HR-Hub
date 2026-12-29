@@ -309,13 +309,11 @@ describe('no page polls', () => {
   })
 
   it('allows a steady loop only for a progress cue or the ambient backdrop', () => {
-    // Spinners, pulses and a progress sweep are state
+    // Spinners and pulses are state
     // cues, not entrances. Nothing else may loop, and none of them carries text.
     const ALLOWED_LOOPS = new Set([
       'spin',
       'pulse',
-      'admin-gradient-move',
-      'admin-progress-sweep',
     ])
     for (const page of PAGES) {
       for (const value of animations(page.source)) {

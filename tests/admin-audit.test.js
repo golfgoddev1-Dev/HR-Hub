@@ -111,26 +111,23 @@ describe('audit page source', () => {
 
   it('checks its contrast maths against known pairs first', () => {
     expect(ratio('#000000', '#ffffff')).toBeCloseTo(21, 1)
-    expect(ratio('#475569', '#ffffff')).toBeCloseTo(7.58, 1)
-    expect(ratio('#1e1b4b', '#ffffff')).toBeCloseTo(15.99, 1)
-    expect(ratio('#ffffff', '#4f46e5')).toBeCloseTo(6.29, 1)
+    expect(ratio('#767676', '#ffffff')).toBeCloseTo(4.54, 1)
   })
 
-  it('keeps every page ink at AA on white and the control border at 3:1', () => {
-    for (const ink of ['#1e1b4b', '#334155', '#475569', '#4338ca', '#a01b1b']) {
-      expect(STYLE).toContain(ink)
-      expect(ratio(ink, '#ffffff'), ink).toBeGreaterThanOrEqual(4.5)
+  it('takes every colour from the shared tokens, whose inks are AA on paper', () => {
+    expect(STYLE).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    const token = (name) => readSource('src/styles.css').match(new RegExp(`--${name}: (#[0-9a-f]{6})`))[1]
+    for (const ink of ['ink', 'ink-body', 'ink-muted']) {
+      expect(STYLE).toContain(`var(--${ink})`)
+      expect(ratio(token(ink), token('paper')), ink).toBeGreaterThanOrEqual(4.5)
     }
-    expect(ratio('#a01b1b', '#fdecec')).toBeGreaterThanOrEqual(4.5)
-    expect(ratio('#64748b', '#ffffff')).toBeGreaterThanOrEqual(3)
+    expect(ratio(token('edge'), token('paper'))).toBeGreaterThanOrEqual(3)
   })
 
-  it('puts hover behind a precise-pointer query and sizes controls to the tap token', () => {
-    expect(STYLE.indexOf(':hover')).toBeGreaterThan(STYLE.indexOf('@media (hover: hover) and (pointer: fine)'))
-    expect(STYLE).toContain('--tap-target: 44px')
-    expect(STYLE.match(/min-height: var\(--tap-target\)/g)).toHaveLength(2)
-    expect(STYLE).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(STYLE).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding)/)
+  it('uses the shared controls and adds no hover or motion of its own', () => {
+    expect(PAGE.match(/class="form-control"/g)).toHaveLength(3)
+    for (const button of PAGE.match(/<button[\s\S]*?>/g)) expect(button).toMatch(/class="form-btn/)
+    expect(STYLE).not.toMatch(/:hover|transition|animation/)
   })
 
   it('never renders audit detail', () => {

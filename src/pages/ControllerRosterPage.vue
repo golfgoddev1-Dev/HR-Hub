@@ -324,7 +324,8 @@ loadMembers()
 }
 
 .notice {
-  scroll-margin: 16px;
+  /* It is scrolled to while still rising, so the rise counts too. */
+  scroll-margin: calc(var(--motion-rise) + 16px) 16px 16px;
   margin: 0;
   padding: 12px 16px;
   border: 1px solid #1c6b3f;

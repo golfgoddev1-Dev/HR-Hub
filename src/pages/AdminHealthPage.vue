@@ -2,6 +2,7 @@
 // System-admin only: are the push and email queues keeping up? Read-only; one
 // request on open and one each time "ตรวจอีกครั้ง" is pressed. Wording and rules
 // live in src/lib/admin-health.js.
+import AppLoader from '../components/AppLoader.vue'
 import { onMounted, ref } from 'vue'
 import {
   HEALTH_FIGURES,
@@ -44,13 +45,19 @@ function lastSent(queue) {
   return `${formatBangkokDate(queue.lastSentAt)} เวลา ${formatBangkokTime(queue.lastSentAt)}`
 }
 
+// The button is disabled while it works, which drops its focus; hand it back after.
+async function refocus(button, run) {
+  await run()
+  button?.focus()
+}
+
 onMounted(check)
 </script>
 
 <template>
-  <main class="content health">
+  <main class="content paper-page">
     <header class="head">
-      <h1 class="title">สถานะการส่งแจ้งเตือน</h1>
+      <h1 class="form-title">สถานะการส่งแจ้งเตือน</h1>
       <p class="sub">
         ดูว่าแจ้งเตือนและอีเมลของระบบใบลาส่งทันหรือไม่ ถ้ามีรายการค้างหรือส่งไม่สำเร็จ
         ให้ตรวจที่ Cloudflare และ Supabase ตามคู่มือ deploy
@@ -60,8 +67,8 @@ onMounted(check)
       </p>
     </header>
 
-    <p v-if="loading && !health" class="hint" role="status">กำลังตรวจสถานะ…</p>
-    <p v-else-if="errorMessage" class="hint hint-error" role="alert">{{ errorMessage }}</p>
+    <div v-if="loading && !health" class="card"><AppLoader label="กำลังตรวจสถานะ…" /></div>
+    <p v-else-if="errorMessage" class="form-alert page-alert" role="alert">{{ errorMessage }}</p>
 
     <template v-if="health">
       <section
@@ -73,8 +80,8 @@ onMounted(check)
       >
         <div class="queue-head">
           <div class="queue-name">
-            <h2 :id="`queue-${meta.key}`" class="queue-title">{{ meta.title }}</h2>
-            <p class="queue-note">{{ meta.note }}</p>
+            <h2 :id="`queue-${meta.key}`" class="card-title">{{ meta.title }}</h2>
+            <p class="text">{{ meta.note }}</p>
           </div>
           <p class="status" role="status">
             <span class="material-symbols-outlined status-icon" aria-hidden="true">
@@ -91,12 +98,12 @@ onMounted(check)
           </div>
         </dl>
 
-        <p class="last">ส่งสำเร็จล่าสุด {{ lastSent(health.queues[meta.key]) }}</p>
+        <p class="text last">ส่งสำเร็จล่าสุด {{ lastSent(health.queues[meta.key]) }}</p>
       </section>
     </template>
 
     <div class="actions">
-      <button type="button" class="recheck" :disabled="loading" @click="check">
+      <button type="button" class="form-btn form-btn--primary" :disabled="loading" @click="refocus($event.currentTarget, check)">
         {{ loading ? 'กำลังตรวจ…' : 'ตรวจอีกครั้ง' }}
       </button>
     </div>
@@ -104,89 +111,63 @@ onMounted(check)
 </template>
 
 <style scoped>
-.health {
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-strong: #4338ca;
-  --accent-ink: #ffffff;
-  --focus: #8b5cf6;
-  --line: rgba(30, 27, 75, 0.16);
-  --ok-fill: #e6f4ec;
-  --ok-ink: #1c6b3f;
-  --late-fill: #fff2df;
-  --late-ink: #8a4b06;
-  --failed-fill: #fdecec;
-  --failed-ink: #a01b1b;
-  --tap-target: 44px;
+.material-symbols-outlined {
+  font: normal normal 20px/1 'Material Symbols Outlined';
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
 
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 24px 0 64px;
+.content {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  font-family: 'Sarabun', sans-serif;
-  color: var(--ink-body);
+  width: 100%;
+  max-width: 960px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 12px 0 64px;
 }
 
-.health,
-.health * {
-  box-sizing: border-box;
+.sub {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
 }
 
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  direction: ltr;
-  -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'liga';
-}
 
-.title {
-  margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 28px;
+.checked {
+  margin: 6px 0 0;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.15;
+}
+
+.page-alert {
+  margin: 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 24px;
+  border-radius: 20px;
+}
+
+.card-title {
+  margin: 0;
+  font: 600 20px/1.35 'Prompt', sans-serif;
   color: var(--ink);
 }
 
-.sub,
-.checked {
-  margin: 0;
-  max-width: 68ch;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-}
-
-.checked {
-  margin-top: 8px;
-  font-size: 15px;
-}
-
-.hint {
+.text {
   margin: 0;
   font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-}
-
-.hint-error {
-  color: var(--failed-ink);
-}
-
-.queue {
-  padding: 24px;
-  border-radius: 20px;
+  line-height: 1.6;
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
 }
 
 .queue-head {
@@ -194,29 +175,12 @@ onMounted(check)
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px 24px;
 }
 
 .queue-name {
   flex: 1 1 260px;
   min-width: 0;
-}
-
-.queue-title {
-  margin: 0 0 4px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--ink);
-}
-
-.queue-note {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-muted);
 }
 
 /* The one bold element: the state, in its own semantic fill. */
@@ -225,102 +189,46 @@ onMounted(check)
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 8px 16px;
+  padding: 6px 14px;
   border-radius: 999px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 16px;
-  font-weight: 600;
+  font: 600 15px/1.4 'Prompt', sans-serif;
 }
 
 .status-icon {
-  font-size: 22px;
+  font-size: 20px;
 }
 
-.level-ok .status {
-  background: var(--ok-fill);
-  color: var(--ok-ink);
-}
-
-.level-late .status {
-  background: var(--late-fill);
-  color: var(--late-ink);
-}
-
-.level-failed .status {
-  background: var(--failed-fill);
-  color: var(--failed-ink);
-}
+.level-ok .status { background: #e6f4ec; color: #1c6b3f; }
+.level-late .status { background: #fff2df; color: #8a4b06; }
+.level-failed .status { background: #fdecec; color: #a01b1b; }
 
 .figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  margin: 0 0 16px;
+  margin: 20px 0 16px;
 }
 
 .figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   min-width: 0;
-  padding-top: 8px;
-  border-top: 2px solid rgba(79, 70, 229, 0.28);
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
 }
 
 .figure-label {
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-body);
 }
 
 .figure-value {
-  margin: 4px 0 0;
-  font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans', sans-serif;
-  font-size: 28px;
-  font-weight: 600;
+  margin: 6px 0 0;
+  font: 600 36px/1.1 'IBM Plex Sans', sans-serif;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
   color: var(--ink);
-}
-
-.last {
-  margin: 0;
-  font-size: 15px;
-  color: var(--ink-body);
-  overflow-wrap: anywhere;
-}
-
-.actions {
-  display: flex;
-}
-
-.recheck {
-  min-height: var(--tap-target);
-  padding: 8px 24px;
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent);
-  font-family: 'Prompt', sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--accent-ink);
-  cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.recheck:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-.recheck:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .recheck:hover:not(:disabled) {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-  }
 }
 
 @media (max-width: 767px) {
@@ -330,22 +238,12 @@ onMounted(check)
 }
 
 @media (max-width: 480px) {
-  .health {
-    padding-top: 16px;
+  .card {
+    padding: 18px;
   }
 
-  .queue {
-    padding: 16px;
-  }
-
-  .actions .recheck {
+  .actions .form-btn {
     width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .recheck {
-    transition: none;
   }
 }
 </style>

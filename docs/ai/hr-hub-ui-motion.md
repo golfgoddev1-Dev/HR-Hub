@@ -296,8 +296,8 @@ Run all of these and report the numbers:
   (`--edge`), 3.2:1 on paper.
 - **Dusty pink is the scene:** `#F0DEDB` (`--scene`), the 3D field and small
   decorative fills. It is never text.
-- Indigo, violet, slate and teal are legacy. They stay only on pages the redesign
-  has not reached; do not add new uses.
+- Indigo, violet, slate and teal are legacy. No page uses them as an accent any
+  more; do not bring them back.
 - **Status colours are semantic and never repurposed:** pending amber
   `#FFF2DF` / `#8A4B06`, approved green `#E6F4EC` / `#1C6B3F`, rejected red
   `#FDECEC` / `#A01B1B`, cancelled grey `#F1F1F1` / `#6A6A6A`. Each pair is AA

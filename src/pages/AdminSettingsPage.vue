@@ -2,7 +2,8 @@
 // System-admin only: every organisation-wide setting the system runs on, read-only.
 // HR edits the leave values and holidays on its own pages; the sign-in rules
 // are fixed in the Worker. Wording and parsing live in src/lib/admin-settings.js.
-import { onMounted, ref } from 'vue'
+import AppLoader from '../components/AppLoader.vue'
+import { nextTick, onMounted, ref } from 'vue'
 import {
   SECURITY_ROWS,
   SETTINGS_LOAD_ERROR,
@@ -15,6 +16,9 @@ import { formatBangkokDate, formatBangkokTime } from '../time.js'
 const settings = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
+
+const retryButton = ref(null)
+const firstGroup = ref(null)
 
 async function load() {
   loading.value = true
@@ -44,27 +48,34 @@ function changedText(leave) {
   return `แก้ล่าสุด ${when} โดย ${leave.updatedBy.fullName} (${leave.updatedBy.employeeCode})`
 }
 
+// The retry button is replaced while it loads; focus goes back to it, or to the first group.
+async function retry() {
+  await load()
+  await nextTick()
+  ;(retryButton.value ?? firstGroup.value)?.focus()
+}
+
 onMounted(load)
 </script>
 
 <template>
-  <main class="content settings">
+  <main class="content paper-page">
     <header class="head">
-      <h1 class="title">ตั้งค่าระบบ</h1>
+      <h1 class="form-title">ตั้งค่าระบบ</h1>
       <p class="sub">
         ค่าที่ระบบใช้อยู่ตอนนี้ หน้านี้ดูได้อย่างเดียว การเก็บข้อมูลการลาและวันหยุดแก้ได้ที่เมนูของฝ่ายบุคคล
       </p>
     </header>
 
-    <p v-if="loading && !settings" class="hint" role="status">กำลังโหลดค่าตั้งค่า…</p>
-    <div v-else-if="errorMessage" class="hint hint-error" role="alert">
-      <p class="hint-text">{{ errorMessage }}</p>
-      <button type="button" class="retry" :disabled="loading" @click="load">โหลดอีกครั้ง</button>
+    <div v-if="loading && !settings" class="card"><AppLoader label="กำลังโหลดค่าตั้งค่า…" /></div>
+    <div v-else-if="errorMessage" class="card failed" role="alert">
+      <p class="form-error">{{ errorMessage }}</p>
+      <button ref="retryButton" type="button" class="form-btn" :disabled="loading" @click="retry">โหลดอีกครั้ง</button>
     </div>
 
     <template v-if="settings">
-      <section class="card group" aria-labelledby="group-leave">
-        <h2 id="group-leave" class="group-title">การเก็บข้อมูลการลา</h2>
+      <section ref="firstGroup" class="card" tabindex="-1" aria-labelledby="group-leave">
+        <h2 id="group-leave" class="card-title">การเก็บข้อมูลการลา</h2>
 
         <div class="purge" :class="{ 'purge-on': settings.leave.leaveRetentionEnabled }">
           <p class="purge-label">ลบใบลาเก่าอัตโนมัติ</p>
@@ -83,11 +94,11 @@ onMounted(load)
           </div>
         </dl>
 
-        <p class="note">{{ changedText(settings.leave) }}</p>
+        <p class="text note">{{ changedText(settings.leave) }}</p>
       </section>
 
-      <section class="card group" aria-labelledby="group-holidays">
-        <h2 id="group-holidays" class="group-title">วันหยุดบริษัท</h2>
+      <section class="card" aria-labelledby="group-holidays">
+        <h2 id="group-holidays" class="card-title">วันหยุดบริษัท</h2>
         <dl class="rows">
           <div class="row">
             <dt class="row-label">วันหยุดในปีนี้</dt>
@@ -104,152 +115,101 @@ onMounted(load)
             </dd>
           </div>
         </dl>
-        <p v-if="settings.holidays.count === 0" class="note">
+        <p v-if="settings.holidays.count === 0" class="text note">
           ยังไม่มีวันหยุดของปีนี้ ฝ่ายบุคคลเพิ่มได้ที่หน้าวันหยุดบริษัท
         </p>
       </section>
 
-      <section class="card group" aria-labelledby="group-security">
-        <h2 id="group-security" class="group-title">การเข้าสู่ระบบ</h2>
+      <section class="card" aria-labelledby="group-security">
+        <h2 id="group-security" class="card-title">การเข้าสู่ระบบ</h2>
         <dl class="rows">
           <div v-for="row in SECURITY_ROWS" :key="row.key" class="row">
             <dt class="row-label">{{ row.label }}</dt>
             <dd class="row-value">{{ settings.security[row.key] }} {{ row.unit }}</dd>
           </div>
         </dl>
-        <p class="note">ค่าในส่วนนี้เปลี่ยนได้เมื่อแก้โค้ดของระบบเท่านั้น</p>
+        <p class="text note">ค่าในส่วนนี้เปลี่ยนได้เมื่อแก้โค้ดของระบบเท่านั้น</p>
       </section>
     </template>
   </main>
 </template>
 
 <style scoped>
-.settings {
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-strong: #4338ca;
-  --accent-ink: #ffffff;
-  --focus: #8b5cf6;
-  --line: rgba(30, 27, 75, 0.16);
-  --error-ink: #a01b1b;
-  --tap-target: 44px;
-
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 24px 0 64px;
+.content {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  font-family: 'Sarabun', sans-serif;
-  color: var(--ink-body);
-}
-
-.settings,
-.settings * {
-  box-sizing: border-box;
-}
-
-.title {
-  margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.15;
-  color: var(--ink);
+  width: 100%;
+  max-width: 960px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 12px 0 64px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 68ch;
+  max-width: 62ch;
+  margin: 8px 0 0;
   font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
+  line-height: 1.6;
 }
 
-.hint {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-}
 
-.hint-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  color: var(--error-ink);
-}
-
-.hint-text {
-  margin: 0;
-}
-
-.retry {
-  min-height: var(--tap-target);
-  padding: 8px 24px;
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent);
-  font-family: 'Prompt', sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--accent-ink);
-  cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.retry:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-.retry:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.group {
+.card {
+  min-width: 0;
   padding: 24px;
   border-radius: 20px;
 }
 
-.group-title {
-  margin: 0 0 16px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
+.card-title {
+  margin: 0;
+  font: 600 20px/1.35 'Prompt', sans-serif;
   color: var(--ink);
+}
+
+.text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+
+.card-title {
+  margin-bottom: 12px;
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.failed .form-error {
+  margin: 0;
 }
 
 /* The one bold element: the only setting here that deletes data. */
 .purge {
-  margin: 0 0 16px;
-  padding: 16px;
-  border-left: 4px solid var(--line);
-  border-radius: 4px;
+  margin: 0 0 8px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--paper-raised);
 }
 
 .purge-on {
-  border-left-color: var(--accent);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .purge-label {
   margin: 0 0 4px;
   font-size: 15px;
-  color: var(--ink-muted);
 }
 
 .purge-value {
   margin: 0;
-  font-family: 'Prompt', sans-serif;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--ink);
+  font: 600 22px/1.4 'Prompt', sans-serif;
   overflow-wrap: anywhere;
 }
 
@@ -262,23 +222,23 @@ onMounted(load)
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   padding: 12px 0;
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.row + .row {
   border-top: 1px solid var(--line);
 }
 
 .row-label {
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  color: var(--ink-body);
 }
 
 .row-value {
   margin: 0;
-  font-size: 16px;
   font-weight: 600;
-  line-height: 1.55;
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .row-detail {
@@ -288,42 +248,19 @@ onMounted(load)
 }
 
 .note {
-  margin: 12px 0 0;
+  margin-top: 12px;
   font-size: 15px;
-  line-height: 1.55;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .retry:hover:not(:disabled) {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-  }
 }
 
 @media (max-width: 480px) {
-  .settings {
-    padding-top: 16px;
-  }
-
-  .group {
-    padding: 16px;
+  .card {
+    padding: 18px;
   }
 
   .row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .purge-value {
-    font-size: 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .retry {
-    transition: none;
+    gap: 2px;
   }
 }
 </style>

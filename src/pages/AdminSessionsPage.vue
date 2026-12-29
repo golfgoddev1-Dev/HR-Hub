@@ -3,7 +3,8 @@
 // failed PIN attempts. Signing someone out takes a second press to confirm; an
 // unlock is one press because it only lets the person try their PIN again.
 // Wording and reply reading live in src/lib/admin-sessions.js.
-import { computed, onMounted, ref } from 'vue'
+import AppLoader from '../components/AppLoader.vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { adminRoleLabel } from '../lib/admin-overview.js'
 import {
   IDLE_MINUTES,
@@ -17,6 +18,7 @@ import {
   revokeUrl,
   unlockUrl,
 } from '../lib/admin-sessions.js'
+import { showNow } from '../lib/scroll-into-view.js'
 import { formatBangkokTime } from '../time.js'
 
 const data = ref(null)
@@ -26,6 +28,7 @@ const busyKey = ref('')
 const confirmId = ref('')
 const statusMessage = ref('')
 const errorMessage = ref('')
+const notice = ref(null)
 
 const truncated = computed(() => isListTruncated(data.value))
 
@@ -50,6 +53,24 @@ async function load() {
   }
 }
 
+// The button that was pressed is replaced, so focus moves to what replaced it.
+async function askRevoke(id) {
+  confirmId.value = id
+  await nextTick()
+  document.getElementById(`confirm-${id}`)?.focus()
+}
+
+async function cancelRevoke(id) {
+  confirmId.value = ''
+  await nextTick()
+  document.getElementById(`revoke-${id}`)?.focus()
+}
+
+async function announce() {
+  await showNow(notice)
+  notice.value?.focus({ preventScroll: true })
+}
+
 async function post(url, key, failMessage, doneMessage) {
   if (busyKey.value) return
   busyKey.value = key
@@ -70,6 +91,7 @@ async function post(url, key, failMessage, doneMessage) {
     errorMessage.value = failMessage
   } finally {
     busyKey.value = ''
+    announce()
   }
 }
 
@@ -91,29 +113,35 @@ function unlock(person) {
   )
 }
 
+// The button is disabled while it works, which drops its focus; hand it back after.
+async function refocus(button, run) {
+  await run()
+  button?.focus()
+}
+
 onMounted(load)
 </script>
 
 <template>
-  <main class="content sessions">
+  <main class="content paper-page">
     <header class="head">
-      <h1 class="title">เซสชันผู้ใช้</h1>
+      <h1 class="form-title">เซสชันผู้ใช้</h1>
       <p class="sub">
         ดูว่าใครกำลังใช้งานระบบอยู่ ออกจากระบบให้ผู้ใช้ที่น่าสงสัย และปลดล็อกบัญชีที่ใส่ PIN ผิดครบ 5 ครั้ง
         รายชื่อแสดงเฉพาะผู้ที่ใช้งานภายใน {{ IDLE_MINUTES }} นาทีล่าสุด
       </p>
     </header>
 
-    <p v-if="statusMessage" class="notice notice-ok" role="status">{{ statusMessage }}</p>
-    <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
+    <p v-if="errorMessage" ref="notice" class="form-alert notice" role="alert" tabindex="-1">{{ errorMessage }}</p>
+    <p v-else-if="statusMessage" ref="notice" class="notice notice-ok" role="status" tabindex="-1">{{ statusMessage }}</p>
 
-    <p v-if="loading && !data" class="hint" role="status">กำลังโหลด…</p>
-    <p v-else-if="loadError" class="hint hint-error" role="alert">{{ loadError }}</p>
+    <div v-if="loading && !data" class="card"><AppLoader label="กำลังโหลด…" /></div>
+    <p v-else-if="loadError" class="form-alert notice" role="alert">{{ loadError }}</p>
 
     <template v-if="data">
-      <section class="card block" aria-labelledby="locked-title">
-        <h2 id="locked-title" class="block-title">บัญชีที่ถูกล็อก</h2>
-        <p v-if="data.locked.length === 0" class="none">ไม่มีบัญชีที่ถูกล็อกในตอนนี้</p>
+      <section class="card" aria-labelledby="locked-title">
+        <h2 id="locked-title" class="card-title">บัญชีที่ถูกล็อก</h2>
+        <p v-if="data.locked.length === 0" class="text">ไม่มีบัญชีที่ถูกล็อกในตอนนี้</p>
         <ul v-else class="rows">
           <li v-for="person in data.locked" :key="person.employeeId" class="row">
             <div class="who">
@@ -123,8 +151,9 @@ onMounted(load)
             <div class="actions">
               <button
                 type="button"
-                class="btn btn-primary"
+                class="form-btn form-btn--primary"
                 :disabled="busyKey !== ''"
+                :aria-label="`ปลดล็อกบัญชีของ ${personName(person)}`"
                 @click="unlock(person)"
               >
                 {{ busyKey === person.employeeId ? 'กำลังปลดล็อก…' : 'ปลดล็อก' }}
@@ -134,9 +163,9 @@ onMounted(load)
         </ul>
       </section>
 
-      <section class="card block" aria-labelledby="sessions-title">
-        <h2 id="sessions-title" class="block-title">ผู้ที่กำลังใช้งาน</h2>
-        <p v-if="data.sessions.length === 0" class="none">ไม่มีผู้ใช้งานในช่วง {{ IDLE_MINUTES }} นาทีล่าสุด</p>
+      <section class="card" aria-labelledby="sessions-title">
+        <h2 id="sessions-title" class="card-title">ผู้ที่กำลังใช้งาน</h2>
+        <p v-if="data.sessions.length === 0" class="text">ไม่มีผู้ใช้งานในช่วง {{ IDLE_MINUTES }} นาทีล่าสุด</p>
         <ul v-else class="rows">
           <li v-for="session in data.sessions" :key="session.id" class="row">
             <div class="who">
@@ -152,36 +181,40 @@ onMounted(load)
               <template v-else-if="confirmId === session.id">
                 <button
                   type="button"
-                  class="btn btn-primary"
+                  :id="`confirm-${session.id}`"
+                  class="form-btn form-btn--danger"
                   :disabled="busyKey !== ''"
+                  :aria-label="`ยืนยันออกจากระบบให้ ${personName(session)}`"
                   @click="revoke(session)"
                 >
                   {{ busyKey === session.id ? 'กำลังดำเนินการ…' : 'ยืนยันออกจากระบบ' }}
                 </button>
-                <button type="button" class="btn btn-quiet" :disabled="busyKey !== ''" @click="confirmId = ''">
+                <button type="button" class="form-btn" :disabled="busyKey !== ''" @click="cancelRevoke(session.id)">
                   ยกเลิก
                 </button>
               </template>
               <button
                 v-else
                 type="button"
-                class="btn btn-quiet"
+                :id="`revoke-${session.id}`"
+                class="form-btn"
                 :disabled="busyKey !== ''"
-                @click="confirmId = session.id"
+                :aria-label="`ออกจากระบบให้ ${personName(session)}`"
+                @click="askRevoke(session.id)"
               >
                 ออกจากระบบ
               </button>
             </div>
           </li>
         </ul>
-        <p v-if="truncated" class="none">
+        <p v-if="truncated" class="text">
           แสดง {{ data.sessionsLimit }} รายการล่าสุดเท่านั้น อาจมีผู้ใช้งานอยู่อีก
         </p>
       </section>
     </template>
 
     <div class="refresh">
-      <button type="button" class="btn btn-quiet" :disabled="loading || busyKey !== ''" @click="load">
+      <button type="button" class="form-btn" :disabled="loading || busyKey !== ''" @click="refocus($event.currentTarget, load)">
         {{ loading ? 'กำลังโหลด…' : 'โหลดใหม่' }}
       </button>
     </div>
@@ -189,102 +222,64 @@ onMounted(load)
 </template>
 
 <style scoped>
-.sessions {
-  --ink: #1e1b4b;
-  --ink-body: #334155;
-  --ink-muted: #475569;
-  --accent: #4f46e5;
-  --accent-strong: #4338ca;
-  --accent-ink: #ffffff;
-  --focus: #8b5cf6;
-  --line: rgba(30, 27, 75, 0.16);
-  --ok-fill: #e6f4ec;
-  --ok-ink: #1c6b3f;
-  --error-fill: #fdecec;
-  --error-ink: #a01b1b;
-  --tap-target: 44px;
-
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 24px 0 64px;
+.content {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  font-family: 'Sarabun', sans-serif;
-  color: var(--ink-body);
-}
-
-.sessions,
-.sessions * {
-  box-sizing: border-box;
-}
-
-.title {
-  margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.15;
-  color: var(--ink);
+  width: 100%;
+  max-width: 960px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 12px 0 64px;
 }
 
 .sub {
-  margin: 0;
-  max-width: 68ch;
+  max-width: 62ch;
+  margin: 8px 0 0;
   font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
+  line-height: 1.6;
 }
 
-.hint {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-}
 
-.hint-error {
-  color: var(--error-ink);
-}
-
-.notice {
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 14px;
-  font-size: 16px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.notice-ok {
-  background: var(--ok-fill);
-  color: var(--ok-ink);
-}
-
-.notice-error {
-  background: var(--error-fill);
-  color: var(--error-ink);
-}
-
-.block {
+.card {
+  min-width: 0;
   padding: 24px;
   border-radius: 20px;
 }
 
-.block-title {
-  margin: 0 0 8px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
+.card-title {
+  margin: 0;
+  font: 600 20px/1.35 'Prompt', sans-serif;
   color: var(--ink);
 }
 
-.none {
-  margin: 8px 0 0;
+.text {
+  margin: 0;
   font-size: 16px;
-  line-height: 1.55;
-  color: var(--ink-muted);
+  line-height: 1.6;
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+
+.card-title {
+  margin-bottom: 8px;
+}
+
+.notice {
+  /* It is scrolled to while still rising, so the rise counts too. */
+  scroll-margin-top: calc(var(--motion-rise) + 16px);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-ok {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #e6f4ec;
+  color: #1c6b3f;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
 }
 
 .rows {
@@ -299,7 +294,7 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  padding: 12px 0;
+  padding: 14px 0;
   border-top: 1px solid var(--line);
 }
 
@@ -310,23 +305,22 @@ onMounted(load)
 .who {
   flex: 1 1 260px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .name {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .meta {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
 }
 
 .meta-split {
@@ -344,79 +338,25 @@ onMounted(load)
 
 .own {
   font-size: 15px;
-  color: var(--ink-muted);
+  font-weight: 600;
+  color: var(--ink-body);
 }
 
-.btn {
-  min-height: var(--tap-target);
-  padding: 8px 16px;
-  border-radius: 12px;
-  font-family: 'Prompt', sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.btn-primary {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.btn-quiet {
-  border: 1px solid var(--accent);
-  background: #ffffff;
-  color: var(--accent-strong);
-}
-
-.btn:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-.btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.refresh {
-  display: flex;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-  }
-
-  .btn-quiet:hover:not(:disabled) {
-    background: #eef2ff;
-  }
+.refresh .form-btn:not(:disabled) {
+  background: var(--paper-raised);
 }
 
 @media (max-width: 480px) {
-  .sessions {
-    padding-top: 16px;
+  .card {
+    padding: 18px;
   }
 
-  .block {
-    padding: 16px;
-  }
-
-  .actions,
-  .actions .btn {
+  .actions {
     width: 100%;
   }
 
-  .actions .btn {
-    flex: 1 1 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn {
-    transition: none;
+  .actions .form-btn {
+    flex: 1 1 auto;
   }
 }
 </style>

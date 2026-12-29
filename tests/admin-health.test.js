@@ -81,11 +81,9 @@ describe('health page source', () => {
     expect(ratio('#475569', '#ffffff')).toBeCloseTo(7.58, 1)
   })
 
-  it('follows the touch, hover and motion rules', () => {
-    expect(STYLE.indexOf(':hover')).toBeGreaterThan(STYLE.indexOf('@media (hover: hover) and (pointer: fine)'))
-    expect(STYLE).toContain('min-height: var(--tap-target)')
-    expect(STYLE).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(STYLE).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding)/)
+  it('uses the shared controls and adds no hover or motion of its own', () => {
+    for (const button of PAGE.match(/<button[\s\S]*?>/g)) expect(button).toMatch(/class="form-btn/)
+    expect(STYLE).not.toMatch(/:hover|transition|animation/)
   })
 
   it('shows state with an icon and words, not colour alone', () => {

@@ -96,6 +96,12 @@ describe('permission page', () => {
     expect(PAGE).toContain('hasPermissionChanges')
     expect(PAGE).toContain(':disabled="!canSave"')
   })
+
+  it('cannot save while another person is loading, and keeps the system-admin question until they are in', () => {
+    expect(PAGE).toMatch(/const canSave = computed\([\s\S]*?!loadingPerson\.value[\s\S]*?!pendingSystemOff\.value/)
+    const select = PAGE.slice(PAGE.indexOf('async function select('), PAGE.indexOf('function onToggle('))
+    expect(select.indexOf('pendingSystemOff.value = false')).toBeGreaterThan(select.indexOf('saved.value ='))
+  })
 })
 
 describe('query building', () => {

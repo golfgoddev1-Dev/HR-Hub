@@ -72,7 +72,7 @@ describe('system_admin landing page', () => {
     expect(ADMIN_PAGE).toContain('ADMIN_STATS')
     expect(ADMIN_PAGE).toContain('ADMIN_SHORTCUTS')
     // A card without a number must show a dash, never a substitute value.
-    expect(ADMIN_PAGE).toContain('ADMIN_NO_VALUE')
+    expect(ADMIN_PAGE).toContain('formatStatValue(')
     expect(ADMIN_PAGE).not.toContain('หน้านี้อยู่ระหว่างพัฒนา')
   })
 
